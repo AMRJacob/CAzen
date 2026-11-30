@@ -3793,3 +3793,8 @@ Jacob, 17:01: rearrange the columns by dragging; Status between Type and Subject
 - Kept per device (`cazen.pref.changeRegisterColumns`); a stored order is made whole if columns are added later. **Reset columns** appears in the last heading when the order isn't the default.
 - Rows, the edit row and both totals rows follow the order (`RegHead`, `TotalRow`, cells keyed by column in `Row`). A PR's indent under its change order now hangs off the Number cell wherever it is.
 - `checks/t_regcols.py`; `t_pr.py` updated. Test browser only; dragging by a real finger not driven.
+
+## 2026-11-30 — Corner menus sized to their labels on a desktop
+Jacob, 10:42 (screenshot of a notebook's contents menu at a desk: "Duplicate a page", "Group pages", "Delete a page" running into each other): make these menus look right on a desktop, wider if needed.
+- From 760 px wide every corner menu — notebook contents, notebook page, Arrange, the sketch pad, the tagging screen — opens to the width its items need (`max-content`, up to the window), each label on one line at 12 px with room either side; the width still slides open where the browser supports `interpolate-size`. Phones keep their fixed bars.
+- `checks/t_cornerwide.py` at 1600 and 1024 px: contents 495 px, page 688, Arrange 515, pad 528 — no item overlapping another, none outside its bar, no label overflowing. The tagging screen shares the same styles and was not opened by the check.

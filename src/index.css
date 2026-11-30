@@ -4009,3 +4009,18 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .register th.reg-drop-before { box-shadow: inset 3px 0 0 var(--moss); }
 .register th.reg-drop-after { box-shadow: inset -3px 0 0 var(--moss); }
 .reg-cols-reset { font-weight: 400; text-transform: none; letter-spacing: 0; }
+
+/* ---------- Corner menus on a desktop: as wide as their contents ----------
+   (Jacob, 11/30: on a desktop the labels ran into each other — "Duplicate a page", "Group
+   pages" — in a bar of fixed width.) From 760 px wide each open menu takes the width its items
+   need, every label on one line with room round it, up to the window's width. The phone keeps
+   its fixed bars. `interpolate-size` lets the width still slide open where the browser has it. */
+@media (min-width: 760px) {
+  :root { interpolate-size: allow-keywords; }
+  .nb-menu.open, .nb-menu-contents.open, .nb-menu-arrange, .spot .spot-menu.open, .padmenu.open {
+    width: max-content; max-width: calc(100vw - var(--corner-room));
+  }
+  .nb-menu.open .nb-menu-bar, .nb-menu-arrange .nb-menu-bar { flex: none; justify-content: flex-start; gap: 4px; padding-left: 12px; padding-right: 16px; }
+  .nb-menu-spot, .nb-menu-contents .nb-menu-spot { font-size: 12px; min-width: 64px; padding: 5px 10px; }
+  .padmenu.open .padbar { width: auto; flex: none; gap: 2px; padding: 0 8px; }
+}
