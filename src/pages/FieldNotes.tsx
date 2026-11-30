@@ -24,6 +24,12 @@ import type { Project } from '../lib/types'
 import { openFile } from '../lib/files'
 import { useProject } from '../lib/project'
 import { message } from '../lib/errors'
+import { buildingKey, buildingsOf, byBuilding, inBuilding, type BuildingFilter } from '../lib/buildings'
+import { BuildingGlyph } from '../components/BuildingGlyph'
+import { usePref } from '../lib/prefs'
+
+/** Observations listed under a heading per building — kept on this device. */
+const GROUP_BY_BUILDING = 'cazen.pref.obsGroupByBuilding'
 import type { FormKind } from '../lib/templates/types'
 
 /**
@@ -400,6 +406,20 @@ function Observations() {
   }, [all, view, pages, pageId, types])
   const page = pages.find((p) => p.id === pageId) ?? null
 
+  // Buildings (Jacob, 11/30): the list narrowed to one, under a heading per building, or both.
+  const buildings = useMemo(() => buildingsOf(all ?? []), [all])
+  // Chosen per project: another project's list starts at all of them.
+  const [chosen, setChosen] = useState<{ projectId?: string; f: BuildingFilter }>({ f: { kind: 'all' } })
+  const setInB = (f: BuildingFilter) => setChosen({ projectId, f })
+  // A building no longer named by anything (renamed or cleared) stops narrowing the list.
+  const filter = useMemo<BuildingFilter>(() => {
+    const f = chosen.projectId === projectId ? chosen.f : { kind: 'all' as const }
+    return f.kind === 'one' && !buildings.some((b) => buildingKey(b) === f.key) ? { kind: 'all' } : f
+  }, [chosen, projectId, buildings])
+  const [grouped, setGrouped] = usePref<boolean>(GROUP_BY_BUILDING, false)
+  const listed = useMemo(() => inBuilding(shown, filter), [shown, filter])
+  const groups = useMemo(() => (grouped && buildings.length ? byBuilding(listed) : [{ name: undefined as string | null | undefined, items: listed }]), [grouped, buildings.length, listed])
+
   if (current && (writing || editing)) {
     return (
       <section>
@@ -483,11 +503,43 @@ function Observations() {
           }} />
       )}
 
+      {buildings.length > 0 && (
+        <div className="obs-building-bar" role="group" aria-label="Building">
+          <button type="button" className={`chip${filter.kind === 'all' ? ' on' : ''}`} onClick={() => setInB({ kind: 'all' })}>
+            All buildings <span className="muted">{shown.length}</span>
+          </button>
+          {buildings.map((b) => {
+            const key = buildingKey(b)
+            const n = inBuilding(shown, { kind: 'one', key }).length
+            return (
+              <button key={key} type="button" className={`chip${filter.kind === 'one' && filter.key === key ? ' on' : ''}`}
+                onClick={() => setInB({ kind: 'one', key })}>
+                <BuildingGlyph />{b} <span className="muted">{n}</span>
+              </button>
+            )
+          })}
+          {shown.some((o) => !buildingKey(o.area)) && (
+            <button type="button" className={`chip${filter.kind === 'none' ? ' on' : ''}`} onClick={() => setInB({ kind: 'none' })}>
+              No building <span className="muted">{inBuilding(shown, { kind: 'none' }).length}</span>
+            </button>
+          )}
+          <label className="small obs-group-toggle">
+            <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} /> Group by building
+          </label>
+        </div>
+      )}
+
       {!all ? <p className="muted">Loading…</p>
-        : !shown.length ? <div className="card muted">Nothing here yet.</div> : (
+        : !listed.length ? <div className="card muted">{shown.length ? 'Nothing in this building here.' : 'Nothing here yet.'}</div> : groups.map((g) => (
+          <div key={g.name ?? (g.name === null ? '—none' : '—all')}>
+          {g.name !== undefined && (
+            <h3 className="obs-building-head">
+              {g.name ? <><BuildingGlyph />{g.name}</> : 'No building'} <span className="muted small">{g.items.length}</span>
+            </h3>
+          )}
           <div className="obs-list">
-            {shown.map((o) => (
-              <ObservationRow key={o.id} o={o} types={types} project={current}
+            {g.items.map((o) => (
+              <ObservationRow key={o.id} o={o} types={types} project={current} hideBuilding={!!g.name || filter.kind === 'one'}
                 onOpen={() => setEditing(o)}
                 // Put on the punch list or on this page by hand: it can be taken off again here.
                 takeOff={view === 'punch' && o.on_punch && !punchByType(o, types)
@@ -503,13 +555,16 @@ function Observations() {
                 }} />
             ))}
           </div>
-        )}
+          </div>
+        ))}
     </section>
   )
 }
 
-function ObservationRow({ o, types, project, onOpen, onStatus, takeOff }: {
+function ObservationRow({ o, types, project, onOpen, onStatus, takeOff, hideBuilding }: {
   o: Observation
+  /** Under its building's heading, or narrowed to it: the building would only repeat it. */
+  hideBuilding?: boolean
   types: ObservationType[]
   project: Project | null
   onOpen: () => void
@@ -529,7 +584,7 @@ function ObservationRow({ o, types, project, onOpen, onStatus, takeOff }: {
         {takeOff && <button className="link small" onClick={takeOff} title="Added by hand — take it off this list">Take off</button>}
       </div>
       <div className="obs-row-side">
-        {o.area && <span className="muted small">{o.area}</span>}
+        {o.area && !hideBuilding && <span className="muted small obs-row-building"><BuildingGlyph size={12} />{o.area}</span>}
         {o.trade && <span className="muted small">{o.trade}</span>}
         <span className="muted small nowrap">{usDate(o.observed_on)}</span>
         <select value={o.status} aria-label={`Status of ${o.title}`}

@@ -5,6 +5,8 @@ import { byTrade, listCustomTags, markOf, markOfTag, type Mark, type Tag } from 
 import { TagMark } from './TagMark'
 import { useFirm } from '../lib/firm'
 import { listPeople } from '../lib/people'
+import { buildingsOf, settle } from '../lib/buildings'
+import { BuildingGlyph } from './BuildingGlyph'
 
 /**
  * Who it was talked over with, kept as the last line of the detail — "Discussed with: …" — so
@@ -24,13 +26,16 @@ import { message } from '../lib/errors'
 import {
   buildObservation, editObservation, saveObservation, STATUS_LABELS,
   type Observation, type ObservationStatus, type ObservationType, type Region,
-  canLinkPages,
+  canLinkPages, listObservations,
 } from '../lib/observations'
 import type { ProjectStore } from '../lib/files'
 import { readPref, writePref } from '../lib/prefs'
 
 /** The type last used on this device: a punch walk is forty of the same kind in a row. */
 const LAST_TYPE = 'cazen.pref.lastObservationType'
+/** The building last chosen on a project on this device, and the day: a walk is usually one
+ *  building at a time, so a new observation that day starts in it. Kept per project. */
+const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectId}`
 
 
 /**
@@ -40,7 +45,7 @@ const LAST_TYPE = 'cazen.pref.lastObservationType'
  * fills in are what it is and what kind of thing it is. Everything else is there when it
  * matters and out of the way when it doesn't.
  */
-export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, onSaved, onCancel, onTrouble, onMark }: {
+export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark }: {
   /** Told the mark the observation would wear, as the kind of tag is chosen — so a tag being
    *  placed on a sheet behind the form can wear it too. */
   onMark?: (m: Mark | null) => void
@@ -55,7 +60,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   existing?: Observation
   /** Where on a sheet it was raised, when it was raised from one. */
   pin?: { sheetId: string; revisionId: string; region: { x: number; y: number } } | null
-  /** What is already on the project. (It offered areas and trades typed before; those fields are gone.) */
+  /** What is already on the project: the buildings it names are offered. Read here when not given. */
   known?: Observation[] | null
   /** `another` is true when the form has stayed open for the next one. */
   onSaved: (o: Observation, another?: boolean) => void
@@ -72,8 +77,26 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   const [discussed, setDiscussed] = useState(() => splitDetail(existing?.detail).discussed)
   const [people, setPeople] = useState<string[]>([])
   useEffect(() => { listPeople(project.id).then((p) => setPeople(p.map((x) => x.name))).catch(() => setPeople([])) }, [project.id])
-  // Area and "wanted by" are no longer asked for (Jacob, 11/20); one already on an observation is kept as it is.
-  const [area] = useState(existing?.area ?? '')
+  // The building is the `area` column (src/lib/buildings.ts). A new one starts in the building
+  // last chosen on this project today, on this device.
+  const [area, setArea] = useState(() => {
+    if (existing) return existing.area ?? ''
+    const last = readPref<{ day: string; name: string } | null>(LAST_BUILDING(project.id), null)
+    return last && last.day === today() ? last.name : ''
+  })
+  const [read, setRead] = useState<Observation[]>([])
+  useEffect(() => {
+    if (known) return
+    listObservations(project.id).then(setRead).catch(() => setRead([]))
+  }, [known, project.id])
+  const buildings = useMemo(() => buildingsOf(known ?? read), [known, read])
+  const [placing, setPlacing] = useState(false)
+  const [newBuilding, setNewBuilding] = useState('')
+  const chooseBuilding = (name: string | null) => {
+    const b = name ? settle(name, buildings) ?? '' : ''
+    setArea(b); setPlacing(false); setNewBuilding('')
+    if (!existing) writePref(LAST_BUILDING(project.id), b ? { day: today(), name: b } : null)
+  }
   const [trade, setTrade] = useState(existing?.trade ?? '')
   const [status, setStatus] = useState<ObservationStatus>(existing?.status ?? 'open')
   const [observedOn, setObservedOn] = useState(existing?.observed_on ?? day ?? today())
@@ -121,7 +144,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
     try {
       const patch = {
         type_id: typeId, title: title.trim(), detail: joinDetail(detail, discussed),
-        area: area.trim() || null, trade: trade.trim() || null,
+        area: settle(area, buildings), trade: trade.trim() || null,
         status, observed_on: observedOn, due_on: dueOn || null, photos,
         sheet_id: spot?.sheetId ?? null, revision_id: spot?.revisionId || null, region: regionNow(),
         // Only to a database that keeps them (0049), or the edit would be refused whole.
@@ -171,10 +194,16 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           placeholder={existing ? 'Observation' : 'New observation'} aria-label="Name — click to edit" title="Click to edit" />
         {/* The trade is a tag under the name (Jacob, 11/20); touching it chooses or changes it. */}
         <div className="obs-head-tag">
-          <button type="button" className={`chip obs-tag-open${trade ? ' set' : ''}`} onClick={() => setTagging(!tagging)}
+          <button type="button" className={`chip obs-tag-open${trade ? ' set' : ''}`} onClick={() => { setTagging(!tagging); setPlacing(false) }}
             aria-expanded={tagging} style={mark ? { borderColor: mark.colour } : undefined}>
             {mark && <TagMark mark={mark} size={18} />}
             {trade || '+ Trade tag'}
+          </button>
+          {/* The building it is in (Jacob, 11/30): any typed once on the project are offered after. */}
+          <button type="button" className={`chip obs-tag-open obs-building-open${area ? ' set' : ''}`} onClick={() => { setPlacing(!placing); setTagging(false) }}
+            aria-expanded={placing}>
+            <BuildingGlyph />
+            {area || '+ Building'}
           </button>
         </div>
         <div className="obs-head-row">
@@ -196,6 +225,22 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
             onClick={() => setTypeId(t.id)}>{t.name}</button>
         ))}
       </div>
+      {placing && (
+        <div className="obs-tags obs-buildings">
+          <div className="obs-tag-trades">
+            {buildings.map((b) => (
+              <button key={b} type="button" className={`chip${settle(area, buildings) === b ? ' on' : ''}`} onClick={() => chooseBuilding(b)}>{b}</button>
+            ))}
+            {area && <button type="button" className="chip obs-building-none" onClick={() => chooseBuilding(null)}>No building</button>}
+          </div>
+          <div className="obs-building-new">
+            <input value={newBuilding} onChange={(e) => setNewBuilding(e.target.value)} enterKeyHint="done"
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (newBuilding.trim()) chooseBuilding(newBuilding) } }}
+              placeholder={buildings.length ? 'Another building' : 'Building — e.g. Bldg A, Annex, Site'} aria-label="New building" />
+            <button type="button" disabled={!newBuilding.trim()} onClick={() => chooseBuilding(newBuilding)}>Add</button>
+          </div>
+        </div>
+      )}
       {tagging && (
         <div className="obs-tags">
           <div className="obs-tag-trades">

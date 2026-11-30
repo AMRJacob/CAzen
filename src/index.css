@@ -2297,7 +2297,22 @@ body:has(.nb) .phone-nav { display: none; }
 /* Status sits at the right of "Discussed with" (Jacob, 11/20), dressed like the fields beside it. */
 .obs-head-row .obs-status { font-size: 14px; color: var(--ink); padding: 5px 28px 5px 9px; border-radius: 7px; flex: 0 0 auto; width: auto; }
 /* The trade, as a tag under the name. */
-.obs-head-tag { margin-top: 6px; }
+.obs-head-tag { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+/* The building, beside the trade (Jacob, 11/30). */
+.building-glyph { width: 14px; height: 14px; flex: 0 0 auto; color: var(--muted); }
+.obs-tags .chip.on, .obs-building-bar .chip.on { background: var(--moss-soft); border-color: var(--moss); color: var(--ink); font-weight: 500; }
+.obs-buildings .obs-building-none { color: var(--muted); border-style: dashed; }
+.obs-building-new { display: flex; gap: 6px; margin-top: 8px; }
+.obs-building-new input { flex: 1; min-width: 0; max-width: 320px; font: inherit; font-size: 14px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper, #fff); }
+/* Observations list: narrowed to a building, or under a heading per building. */
+.obs-building-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 12px; }
+.obs-building-bar .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; font-size: 12.5px; }
+.obs-building-bar .obs-group-toggle { margin-left: auto; }
+@media (pointer: coarse) { .obs-building-bar .chip { padding: 7px 12px; font-size: 14px; } }
+.obs-row-building { display: inline-flex; align-items: center; gap: 4px; }
+.obs-building-head { display: flex; align-items: center; gap: 7px; margin: 16px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.obs-building-head:first-child { margin-top: 0; }
+.obs-building-head .muted { font-weight: 400; }
 /* On a phone the three do not fit one line: the date takes its own, and "Discussed with" and the
    status share the next, so the status is always at its right. */
 @media (max-width: 559px) {
