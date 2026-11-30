@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PDFPageProxy } from 'pdfjs-dist'
 
-const MIN_ZOOM = 0.25
-import { MAX_ZOOM } from "./sharpness"
-export { MAX_ZOOM }
+/**
+ * How far a sheet can be zoomed. The ceiling is high on purpose (Jacob, 11/30: the limit made
+ * pinching fight the edges): 4000% of the fitted sheet is past anything a drawing holds, and the
+ * detail layer draws only what is on screen, so a deep zoom costs no more than a shallow one.
+ */
+const MIN_ZOOM = 0.1
+export const MAX_ZOOM = 40
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
 
 /** How much of the sheet must stay on screen, so it can't be flung out of sight. */
-const KEEP_ON_SCREEN = 0.25
+const KEEP_ON_SCREEN = 0.12
 
 export interface View {
   x: number; y: number; zoom: number
@@ -115,6 +119,13 @@ export function usePageZoom(
     paint()
   }, [viewport, width, aspect, paint])
 
+  /**
+   * While two fingers are on the glass, the sheet is not pushed back inside its edges: doing so
+   * moved it out from under the fingers, which is what made a pinch near a border jump. It is
+   * contained once the fingers lift.
+   */
+  const free = useRef(false)
+
   /** Zoom about a point on the screen, so whatever is under it stays under it. */
   const zoomAbout = useCallback((factor: number, clientX?: number, clientY?: number) => {
     const box = boxNow.current ?? measure()
@@ -127,7 +138,7 @@ export function usePageZoom(
     v.x = px - (px - v.x) * applied
     v.y = py - (py - v.y) * applied
     v.zoom = next
-    contain()
+    if (!free.current) contain()
     schedule()
     // Re-rendering the whole viewer for every notch of the wheel was most of the dropped frames:
     // the transform above is the picture, and the number in the toolbar can wait a moment.
@@ -137,7 +148,7 @@ export function usePageZoom(
   const moveBy = useCallback((dx: number, dy: number) => {
     view.current.x += dx
     view.current.y += dy
-    contain()
+    if (!free.current) contain()
     schedule()
   }, [contain, schedule])
 
@@ -237,6 +248,7 @@ export function usePageZoom(
         if (drawingHere(e.target)) return
         e.preventDefault()
         dragging = null
+        free.current = true
         pinch = { gap: gap(e.touches), zoom: view.current.zoom }
         lastMid = mid(e.touches)
         return
@@ -261,7 +273,21 @@ export function usePageZoom(
       lastMid = m
       zoomAbout((gap(e.touches) / pinch.gap) * (pinch.zoom / view.current.zoom), m.x, m.y)
     }
-    const touchEnd = (e: TouchEvent) => { if (e.touches.length < 2) pinch = null }
+    const touchEnd = (e: TouchEvent) => {
+      if (e.touches.length >= 2 || !pinch) return
+      pinch = null
+      free.current = false
+      contain()
+      schedule()
+    }
+
+    // A double-click zooms in on the point clicked, as a double tap does; with Alt or Shift held it
+    // zooms out. Not where a drag would be drawing.
+    const dblclick = (e: MouseEvent) => {
+      if (drawingHere(e.target)) return
+      e.preventDefault()
+      zoomAbout(e.altKey || e.shiftKey ? 1 / 2 : 2, e.clientX, e.clientY)
+    }
 
     // Safari handles pinch above touch events; preventing these is what stops it zooming the page.
     const gesture = (e: Event) => e.preventDefault()
@@ -276,6 +302,8 @@ export function usePageZoom(
     el.addEventListener('touchstart', touchStart, { passive: false })
     el.addEventListener('touchmove', touchMove, { passive: false })
     el.addEventListener('touchend', touchEnd)
+    el.addEventListener('touchcancel', touchEnd)
+    el.addEventListener('dblclick', dblclick)
     el.addEventListener('gesturestart', gesture, { passive: false })
     el.addEventListener('gesturechange', gesture, { passive: false })
     return () => {
@@ -289,10 +317,12 @@ export function usePageZoom(
       el.removeEventListener('touchstart', touchStart)
       el.removeEventListener('touchmove', touchMove)
       el.removeEventListener('touchend', touchEnd)
+      el.removeEventListener('touchcancel', touchEnd)
+      el.removeEventListener('dblclick', dblclick)
       el.removeEventListener('gesturestart', gesture)
       el.removeEventListener('gesturechange', gesture)
     }
-  }, [viewport, moveBy, zoomAbout])
+  }, [viewport, moveBy, zoomAbout, contain, schedule])
 
   /** Put a point on the sheet (0–1) in the middle of the view, at a given zoom. */
   const showPoint = useCallback((fx: number, fy: number, atZoom?: number) => {
@@ -313,17 +343,22 @@ export function usePageZoom(
 const MAX_CANVAS_PIXELS = 16_000_000
 
 /**
- * The whole page is drawn somewhat finer than the screen needs at 100%, so the first step or two
- * of zooming in is already sharp with nothing redrawn at all.
+ * The whole page is drawn once, as fine as a phone will reliably hold — about 12 megapixels,
+ * kept under the 16 MP cap so the detail canvas has room beside it — and at least 1.5× what the
+ * screen needs at 100%. A D-size sheet on a phone is then sharp to several hundred percent with
+ * nothing redrawn at all, so a slow or interrupted redraw of a dense sheet (Jacob, 11/30: A104,
+ * the reflected ceiling plan, pixelated on site) no longer leaves it soft. It used to be 1.5× the
+ * fitted size and no more, which went soft at the first step of zooming.
  */
+const BASE_PIXELS = 12_000_000
 const BASE_OVERSAMPLE = 1.5
 
 /** Device pixels per PDF point the whole-page canvas is drawn at. */
 function baseScaleOf(page: PDFPageProxy, cssWidth: number): number {
   const base = page.getViewport({ scale: 1 })
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
-  const budget = Math.sqrt(MAX_CANVAS_PIXELS / (base.width * base.height))
-  return Math.min((cssWidth * ratio * BASE_OVERSAMPLE) / base.width, budget)
+  const budget = Math.sqrt(BASE_PIXELS / (base.width * base.height))
+  return Math.max(Math.min((cssWidth * ratio * BASE_OVERSAMPLE) / base.width, Math.sqrt(MAX_CANVAS_PIXELS / (base.width * base.height))), budget)
 }
 
 /**
@@ -411,36 +446,31 @@ export function useDetailRender(
 ) {
   useEffect(() => {
     if (!page || !ready) return
+    /** A rectangle of the page, in its CSS pixels at 100%, drawn at a scale (device px per PDF point). */
+    interface Piece { left: number; top: number; right: number; bottom: number; scale: number }
     let task: { cancel: () => void } | null = null
-    let drawnFor = ''
-    /** The view a detail is being drawn for but isn't on screen yet. */
-    let making = ''
+    let drawn: Piece | null = null
+    /** What is being drawn but isn't on screen yet. */
+    let making: Piece | null = null
     let settleAt = 0
     let last = ''
 
     const hide = () => {
       const c = detail.current
       if (c) c.style.display = 'none'
-      drawnFor = ''
-      making = ''
-      task?.cancel()
-    }
-
-    // Drawing a dense sheet takes the main thread in long slices. The moment the sheet moves
-    // again, whatever is being drawn is for a view that no longer exists — drop it at once, so
-    // the hand never has to wait for it.
-    const stop = () => {
-      if (!making) return
+      drawn = null
+      making = null
       task?.cancel()
       task = null
-      making = ''
-      last = ''
     }
-    const v0 = view.current
-    if (v0) v0.onMove = stop
     let size: { width: number; height: number } | null = null
     const ro = new ResizeObserver(() => { size = null })
     if (box.current) ro.observe(box.current)
+
+    /** Does this piece show what is on screen, sharp enough and not absurdly finer? */
+    const serves = (p: Piece | null, x0: number, y0: number, x1: number, y1: number, wanted: number) =>
+      !!p && p.left <= x0 + 0.5 && p.top <= y0 + 0.5 && p.right >= x1 - 0.5 && p.bottom >= y1 - 0.5 &&
+      p.scale >= wanted * 0.92 && p.scale <= wanted * 2.5
 
     const tick = () => {
       const c = detail.current
@@ -449,13 +479,13 @@ export function useDetailRender(
       if (!c || !area || !v) return
 
       const base = page.getViewport({ scale: 1 })
-      // The detail is only what is on screen, so it can afford a phone's full 3x density; the
-      // whole-page canvas below stays at 2x to keep within what a phone will hold.
+      // The detail is only what is on screen, so it can afford a phone's full 3x density.
       const ratio = Math.min(window.devicePixelRatio || 1, 3)
       const pageScale = cssWidth / base.width            // CSS px per PDF point at 100%
       const wanted = pageScale * v.zoom * ratio          // device px per PDF point now
+      const baseScale = baseScaleOf(page, cssWidth)
       // At or below what the whole page was drawn at, it is already as sharp as the screen shows.
-      if (wanted <= baseScaleOf(page, cssWidth) * 1.02) { if (drawnFor) hide(); return }
+      if (wanted <= baseScale * 1.02) { if (drawn || making) hide(); return }
 
       const rect = (size ??= { width: area.clientWidth, height: area.clientHeight })
       const height = cssWidth / (base.width / base.height)
@@ -464,23 +494,36 @@ export function useDetailRender(
       const y0 = Math.max(0, (0 - v.y) / v.zoom)
       const x1 = Math.min(cssWidth, (rect.width - v.x) / v.zoom)
       const y1 = Math.min(height, (rect.height - v.y) / v.zoom)
-      if (x1 - x0 < 1 || y1 - y0 < 1) { if (drawnFor) hide(); return }
+      if (x1 - x0 < 1 || y1 - y0 < 1) { if (drawn || making) hide(); return }
 
-      // A margin, so a small pan doesn't fall off the edge of what was drawn.
-      const padX = Math.min((x1 - x0) * 0.15, cssWidth - (x1 - x0))
-      const padY = Math.min((y1 - y0) * 0.15, height - (y1 - y0))
+      // What is on screen, or about to be, is already covered: leave it be. A drawing under way
+      // is not thrown away because the sheet moved a little — only once it no longer covers what
+      // is on screen. Throwing it away at the first touch was why a dense sheet on a phone often
+      // never got sharp at all: every small movement started the long drawing again.
+      if (serves(drawn, x0, y0, x1, y1, wanted)) { if (making && !serves(making, x0, y0, x1, y1, wanted)) { task?.cancel(); task = null; making = null } return }
+      if (serves(making, x0, y0, x1, y1, wanted)) return
+
+      // Wait for the view to settle a moment before starting a new drawing.
+      const key = [x0, y0, x1, y1].map((n) => Math.round(n / Math.max(4, (x1 - x0) / 20))).join(',') + '@' + Math.round(Math.log2(wanted) * 4)
+      const now = Date.now()
+      if (key !== last) { last = key; settleAt = now; return }
+      if (now - settleAt < 120) return
+
+      // Drawn a step finer than needed (on quarter-octave steps), with half the view again on
+      // every side, so the next small zoom or pan needs nothing new.
+      const step = baseScale * Math.pow(2, Math.ceil(Math.log2(wanted / baseScale) * 4) / 4)
+      let scale = step
+      let padX = (x1 - x0) * 0.5, padY = (y1 - y0) * 0.5
+      const pixels = (px: number, py: number, sc: number) => (((x1 - x0 + 2 * px) / pageScale) * sc) * (((y1 - y0 + 2 * py) / pageScale) * sc)
+      // Within the canvas budget: give up margin first, then fineness.
+      const budget = MAX_CANVAS_PIXELS - BASE_PIXELS > 6_000_000 ? MAX_CANVAS_PIXELS - BASE_PIXELS : 8_000_000
+      while (pixels(padX, padY, scale) > budget && (padX > (x1 - x0) * 0.05 || padY > (y1 - y0) * 0.05)) { padX *= 0.7; padY *= 0.7 }
+      if (pixels(padX, padY, scale) > budget) scale = Math.sqrt(budget / pixels(padX, padY, 1))
       const left = Math.max(0, x0 - padX)
       const top = Math.max(0, y0 - padY)
       const right = Math.min(cssWidth, x1 + padX)
       const bottom = Math.min(height, y1 + padY)
 
-      // Rounded, so a pan of two pixels isn't a reason to redraw a megapixel.
-      const key = [Math.round(left), Math.round(top), Math.round(right), Math.round(bottom), v.zoom.toFixed(3)].join(',')
-      const now = Date.now()
-      if (key !== last) { last = key; settleAt = now; return }
-      if (key === drawnFor || key === making || now - settleAt < 160) return
-
-      const scale = Math.min(wanted, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, ((right - left) / pageScale) * ((bottom - top) / pageScale))))
       const vp = page.getViewport({ scale })
       const sx = (left / pageScale) * scale
       const sy = (top / pageScale) * scale
@@ -492,7 +535,8 @@ export function useDetailRender(
       // beneath it — stays exactly as it is until then, so zooming never blanks anything: the
       // picture is soft for a moment and then it is sharp.
       task?.cancel()
-      making = key
+      const piece: Piece = { left, top, right, bottom, scale }
+      making = piece
       const off = document.createElement('canvas')
       off.width = w
       off.height = h
@@ -505,7 +549,7 @@ export function useDetailRender(
       })
       task = t
       t.promise.then(() => {
-        if (making !== key || !detail.current) return
+        if (making !== piece || !detail.current) { off.width = off.height = 0; return }
         const d = detail.current
         d.width = w
         d.height = h
@@ -515,13 +559,14 @@ export function useDetailRender(
         d.style.width = `${right - left}px`
         d.style.height = `${bottom - top}px`
         d.style.display = 'block'
-        drawnFor = key
-        making = ''
+        drawn = piece
+        making = null
+        task = null
         off.width = off.height = 0
-      }).catch(() => { if (making === key) making = '' })
+      }).catch(() => { if (making === piece) making = null; off.width = off.height = 0 })
     }
 
     const timer = window.setInterval(tick, 60)
-    return () => { window.clearInterval(timer); ro.disconnect(); if (v0?.onMove === stop) v0.onMove = undefined; task?.cancel(); hide() }
+    return () => { window.clearInterval(timer); ro.disconnect(); task?.cancel(); hide() }
   }, [page, ready, cssWidth, detail, box, view])
 }

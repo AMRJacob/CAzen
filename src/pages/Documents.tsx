@@ -1797,7 +1797,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
           )}
           {soft.length > 0 && (
             <div className="notice warn">
-              {soft.length === 1 ? 'One sheet carries' : `${soft.length} sheets carry`} {soft.length === 1 ? 'its' : 'their'} drawing as a picture, not as linework, and will look pixelated before the deepest zoom ({percent(MAX_ZOOM)}) on this screen:{' '}
+              {soft.length === 1 ? 'One sheet carries' : `${soft.length} sheets carry`} {soft.length === 1 ? 'its' : 'their'} drawing as a picture, not as linework, and will look pixelated before {percent(MAX_ZOOM)} on this screen:{' '}
               {(() => {
                 const zs = soft.map(([, s]) => s.zoom), ds = soft.map(([, s]) => s.dpi)
                 const lo = Math.min(...zs), hi = Math.max(...zs)

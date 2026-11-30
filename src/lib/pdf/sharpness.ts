@@ -9,7 +9,7 @@
  * of the screen's, it gets visibly blocky, and nothing in the viewer can put detail back.
  */
 
-/** The viewer's deepest zoom (800% of the sheet fitted to the window). */
+/** The zoom a picture is expected to stay sharp to: 800% of the sheet fitted to the window. (The viewer zooms further.) */
 export const MAX_ZOOM = 8
 
 /** An image takes in this share of the sheet or more: it is the drawing itself, not a logo or a photo. */
