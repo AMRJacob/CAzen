@@ -1,7 +1,7 @@
 import { codeOf, type Tag } from './tags'
 import { db, whoAmI } from './supabase'
 import { all as localAll, get as localGet, put as localPut, remove as localRemove } from './offline/store'
-import { queue, unsentIds } from './offline/outbox'
+import { forgetObservation, offlineish, queue, unsentIds } from './offline/outbox'
 import { today } from './dates'
 
 /**
@@ -231,10 +231,30 @@ export async function editObservation(
   return next
 }
 
+/** Said when an observation is deleted, so every list showing it can drop it. */
+export const REMOVED_EVENT = 'cazen:observation-removed'
+
+/**
+ * Delete an observation, everywhere it is listed — its pages, the punch list, agendas, the
+ * drawings — since all of those are views of the one row.
+ *
+ * One made with no signal and never sent is only on this device: its waiting save is taken out
+ * of the queue and nothing is asked of the server. One the server has needs a connection to
+ * delete; without one it stays, and the error says so. Its photographs' files are left in
+ * storage: a photo may also be on the notebook page it was taken from.
+ */
 export async function removeObservation(o: Observation): Promise<void> {
+  // Look first: if the server must be asked and can't be, nothing waiting for it is dropped.
+  const { neverSent } = await forgetObservation(o.id, false)
+  if (!neverSent) {
+    if (!navigator.onLine) throw new Error('Deleting it needs a connection. It has not been deleted.')
+    let error: unknown = null
+    try { ({ error } = await db().from('observations').delete().eq('id', o.id)) } catch (e) { error = e }
+    if (error) throw offlineish(error) || !navigator.onLine ? new Error('Deleting it needs a connection. It has not been deleted.') : error
+  }
+  await forgetObservation(o.id)
   await localRemove('observations', o.id).catch(() => { /* nothing to drop */ })
-  const { error } = await db().from('observations').delete().eq('id', o.id)
-  if (error) throw error
+  try { window.dispatchEvent(new CustomEvent(REMOVED_EVENT, { detail: o.id })) } catch { /* not in a browser */ }
 }
 
 /** The observations of one day — which is what a field report is a view of. */

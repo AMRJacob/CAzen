@@ -25,7 +25,7 @@ import { ObsPicker } from './ObsPlaces'
 import { AgendaBlock } from './AgendaBlock'
 import { ZoomPhoto } from './ZoomPhoto'
 import { AiCheck } from './AiCheck'
-import { canLinkPages } from '../lib/observations'
+import { canLinkPages, REMOVED_EVENT } from '../lib/observations'
 import {
   canHoldLocation, clockTime, coverOf, longDay, setVisit, shortDay, startVisit,
   canGroupPages, canHoldWidgets, type SiteVisit, type VisitKind,
@@ -152,6 +152,12 @@ export function Notebook({ project, kind, pages, onPages }: {
     listObservations(project.id).then(setObservations).catch(() => setObservations([]))
     listTypes().then(setTypes).catch(() => setTypes([]))
   }, [project.id, kind])
+  // An observation deleted anywhere leaves this book's pages too.
+  useEffect(() => {
+    const gone = (e: Event) => { const id = (e as CustomEvent<string>).detail; setObservations((all) => all.filter((o) => o.id !== id)) }
+    window.addEventListener(REMOVED_EVENT, gone)
+    return () => window.removeEventListener(REMOVED_EVENT, gone)
+  }, [])
 
   const i = at ? pages.findIndex((p) => p.id === at) : -1
   const page = i >= 0 ? pages[i] : null
@@ -1245,6 +1251,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
               } : undefined}
               existing={observing === 'new' ? undefined : observing}
               onSaved={(o, another) => { onObserved(o); if (!another) setObserving(null) }}
+              onDeleted={() => setObserving(null)}
               onCancel={() => setObserving(null)} onTrouble={onTrouble} />
           </div>
         </div>

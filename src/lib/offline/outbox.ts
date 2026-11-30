@@ -56,6 +56,20 @@ export async function queue(projectId: string, job: Job): Promise<void> {
   void drain()
 }
 
+/**
+ * Take an observation's waiting changes out of the queue, when the observation is being deleted.
+ * Says whether its first save was among them — then the server never had it and there is nothing
+ * to delete there. A job already on its way can't be called back, so it is left, and counted as
+ * having reached the server. With `drop` false it only looks.
+ */
+export async function forgetObservation(id: string, drop = true): Promise<{ neverSent: boolean }> {
+  const waiting = await all<Queued>('outbox').catch(() => [] as Queued[])
+  const mine = waiting.filter((q) => (q.job.kind === 'observation.add' && q.job.row.id === id) || (q.job.kind === 'observation.edit' && q.job.id === id))
+  const neverSent = mine.some((q) => q.job.kind === 'observation.add' && q.id !== sending)
+  if (drop) for (const q of mine) if (q.id !== sending) await remove('outbox', q.id)
+  return { neverSent }
+}
+
 /** Strictly rising, so two changes made in the same millisecond still go out in the order made. */
 let lastStamp = 0
 const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1))

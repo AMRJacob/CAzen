@@ -26,8 +26,9 @@ import { message } from '../lib/errors'
 import {
   buildObservation, editObservation, saveObservation, STATUS_LABELS,
   type Observation, type ObservationStatus, type ObservationType, type Region,
-  canLinkPages, listObservations,
+  canLinkPages, listObservations, nameOf,
 } from '../lib/observations'
+import { ObsDelete } from './ObsDelete'
 import type { ProjectStore } from '../lib/files'
 import { readPref, writePref } from '../lib/prefs'
 
@@ -45,7 +46,9 @@ const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectI
  * fills in are what it is and what kind of thing it is. Everything else is there when it
  * matters and out of the way when it doesn't.
  */
-export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark }: {
+export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted }: {
+  /** It was deleted from here. Without it, the form simply closes as on Cancel. */
+  onDeleted?: (o: Observation) => void
   /** Told the mark the observation would wear, as the kind of tag is chosen — so a tag being
    *  placed on a sheet behind the form can wear it too. */
   onMark?: (m: Mark | null) => void
@@ -132,6 +135,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   const markKey = mark ? `${mark.shape}|${mark.colour}|${mark.text}|${mark.glyph ? 'g' : ''}` : ''
   useEffect(() => { onMark?.(mark) }, [markKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [kept, setKept] = useState(0)
   const titleBox = useRef<HTMLInputElement | null>(null)
   const listId = useId()
@@ -357,7 +361,15 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
         )}
         <button className="link" onClick={onCancel}>{kept > 0 ? 'Done' : 'Cancel'}</button>
         {kept > 0 && <span className="muted small" role="status">{kept} kept</span>}
+        {/* At the far right, away from Save and Cancel (Jacob, 11/30); it asks first. */}
+        {existing && (
+          <button type="button" className="obs-delete-btn" disabled={busy} onClick={() => setDeleting(true)}>Delete</button>
+        )}
       </div>
+      {existing && deleting && (
+        <ObsDelete o={existing} name={nameOf(existing, types, custom)} onClose={() => setDeleting(false)}
+          onGone={() => { setDeleting(false); if (onDeleted) onDeleted(existing); else onCancel() }} />
+      )}
     </div>
   )
 }

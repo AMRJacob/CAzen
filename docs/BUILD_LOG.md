@@ -11,6 +11,33 @@ from it.
 
 ---
 
+# Checkpoint — 2026-11-30, 17:40 CST (deleting an observation)
+
+Jacob, 16:52: delete observations, with a warning, from the observation and from the
+Observations list — a right-click option on the list, and a button at the bottom right of the
+observation window, away from Save / Cancel.
+
+- **Observations list**: right-click a row — or on a phone hold it still for half a second — for
+  a menu: the observation's number and name, *Open*, *Take off this list* (where a hand-added one
+  can be), *Delete…*. A plain tap still opens it; the lift that ends a hold does not.
+- **Observation window**: *Delete*, outlined in red, at the far right of the row Save and Cancel
+  are on. Only on an observation that already exists. Also there when it is opened from a
+  notebook page or a sheet.
+- **The warning** (`src/components/ObsDelete.tsx`): "Delete Gl · 14?", what was seen, where it is
+  removed from (the Observations list, its field-notes pages, the punch list, the drawings, any
+  agenda, and its photographs — one also on a notebook page stays there), and that it can't be
+  undone. *Delete it* / *Keep it*.
+- **What deleting does** (`removeObservation`): the row is deleted on the server (the existing
+  `member_drop` rule — anyone on the project), then from the device, and every open list drops
+  it (`REMOVED_EVENT`; the notebook's pages too). One made with no signal and never sent is only
+  on the device: its waiting save is taken out of the queue and nothing is asked of the server.
+  One the server has, with no signal, is not deleted, and the warning says it needs a
+  connection; nothing waiting for it is dropped. **Photograph files are left in storage** — a
+  photo may also be on the page it was taken from.
+- `checks/t_obsdelete.py` (desk; `phone` by touch). Test browser only.
+
+---
+
 # Checkpoint — 2026-11-30, 17:10 CST (buildings on observations)
 
 Jacob, 16:30: tags to organise observations by building. His answers to the three questions

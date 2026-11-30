@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { PageTitle } from '../components/PageTitle'
 import { TagMark } from '../components/TagMark'
@@ -11,7 +11,7 @@ import { listRegister, type RegisterRow } from '../lib/issued'
 import { listMarks, listPads, newPad, removePad, setPad, type NotePad as Pad, type PadKind, type PadMark } from '../lib/pads'
 import {
   editObservation, listObservations, listTypes, nameOf, punchList,
-  STATUS_LABELS, watchObservations, canLinkPages, punchByType,
+  STATUS_LABELS, watchObservations, canLinkPages, punchByType, REMOVED_EVENT,
   type Observation, type ObservationStatus, type ObservationType,
 } from '../lib/observations'
 import { ObservationForm } from '../components/ObservationForm'
@@ -26,6 +26,7 @@ import { useProject } from '../lib/project'
 import { message } from '../lib/errors'
 import { buildingKey, buildingsOf, byBuilding, inBuilding, type BuildingFilter } from '../lib/buildings'
 import { BuildingGlyph } from '../components/BuildingGlyph'
+import { ObsDelete } from '../components/ObsDelete'
 import { usePref } from '../lib/prefs'
 
 /** Observations listed under a heading per building — kept on this device. */
@@ -396,6 +397,16 @@ function Observations() {
     } catch { return }
   }, [projectId])
 
+  // Deleted here, from the form, from a notebook page or on another screen: gone from this list.
+  useEffect(() => {
+    const gone = (e: Event) => { const id = (e as CustomEvent<string>).detail; setAll((list) => (list ?? []).filter((x) => x.id !== id)) }
+    window.addEventListener(REMOVED_EVENT, gone)
+    return () => window.removeEventListener(REMOVED_EVENT, gone)
+  }, [])
+  // Right-click (or press and hold) on a row: Open, Take off, Delete (Jacob, 11/30).
+  const [menu, setMenu] = useState<{ o: Observation; x: number; y: number; takeOff?: () => void; at: number } | null>(null)
+  const [deleting, setDeleting] = useState<Observation | null>(null)
+
   const shown = useMemo(() => {
     const list = all ?? []
     const linked = canLinkPages()
@@ -430,6 +441,7 @@ function Observations() {
             setWriting(false); setEditing(null); load()
           }}
           onCancel={() => { setWriting(false); setEditing(null); load() }}
+          onDeleted={() => { setWriting(false); setEditing(null) }}
           onTrouble={setError} />
       </section>
     )
@@ -541,6 +553,7 @@ function Observations() {
             {g.items.map((o) => (
               <ObservationRow key={o.id} o={o} types={types} project={current} hideBuilding={!!g.name || filter.kind === 'one'}
                 onOpen={() => setEditing(o)}
+                onMenu={(x, y, takeOff) => setMenu({ o, x, y, takeOff, at: Date.now() })}
                 // Put on the punch list or on this page by hand: it can be taken off again here.
                 takeOff={view === 'punch' && o.on_punch && !punchByType(o, types)
                   ? async () => { const next = await editObservation(o, { on_punch: false }); setAll((xs) => (xs ?? []).map((x) => (x.id === o.id ? next : x))) }
@@ -557,12 +570,31 @@ function Observations() {
           </div>
           </div>
         ))}
+
+      {menu && (
+        // The finger that held the row lifts onto this shade: that lift is not a tap away.
+        <div className="pick-menu-shade" onClick={() => { if (Date.now() - menu.at > 450) setMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
+          <div className="pick-menu obs-menu" role="menu" onClick={(e) => e.stopPropagation()}
+            style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.takeOff ? 160 : 115))) }}>
+            <div className="obs-menu-name">{nameOf(menu.o, types)} · {menu.o.title}</div>
+            <button role="menuitem" onClick={() => { setEditing(menu.o); setMenu(null) }}>Open</button>
+            {menu.takeOff && <button role="menuitem" onClick={() => { menu.takeOff!(); setMenu(null) }}>Take off this list</button>}
+            <button role="menuitem" className="obs-menu-delete" onClick={() => { setDeleting(menu.o); setMenu(null) }}>Delete…</button>
+          </div>
+        </div>
+      )}
+      {deleting && (
+        <ObsDelete o={deleting} name={nameOf(deleting, types)} onClose={() => setDeleting(null)}
+          onGone={() => setDeleting(null)} />
+      )}
     </section>
   )
 }
 
-function ObservationRow({ o, types, project, onOpen, onStatus, takeOff, hideBuilding }: {
+function ObservationRow({ o, types, project, onOpen, onStatus, takeOff, hideBuilding, onMenu }: {
   o: Observation
+  /** Right-click, or a finger held still on it: the row's menu, at that point. */
+  onMenu: (x: number, y: number, takeOff?: () => void) => void
   /** Under its building's heading, or narrowed to it: the building would only repeat it. */
   hideBuilding?: boolean
   types: ObservationType[]
@@ -572,8 +604,29 @@ function ObservationRow({ o, types, project, onOpen, onStatus, takeOff, hideBuil
   takeOff?: () => void
 }) {
   const type = types.find((t) => t.id === o.type_id)
+  // A finger held still for half a second opens the menu; moving first is a scroll. The tap that
+  // ends a hold does not also open the observation.
+  const hold = useRef<{ t: number; x: number; y: number } | null>(null)
+  const held = useRef(false)
+  const stopHold = () => { if (hold.current) { window.clearTimeout(hold.current.t); hold.current = null } }
+  useEffect(() => stopHold, [])
   return (
-    <div className={`obs-row obs-pillrow obs-${o.status}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, type?.is_punch) }}>
+    <div className={`obs-row obs-pillrow obs-${o.status}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, type?.is_punch) }}
+      onContextMenu={(e) => {
+        const el = e.target as HTMLElement
+        if (el.closest('select, input, textarea')) return
+        e.preventDefault(); stopHold(); onMenu(e.clientX, e.clientY, takeOff)
+      }}
+      onPointerDown={(e) => {
+        held.current = false
+        if (e.pointerType !== 'touch' || (e.target as HTMLElement).closest('select, input, textarea')) return
+        const { clientX: x, clientY: y } = e
+        stopHold()
+        hold.current = { x, y, t: window.setTimeout(() => { hold.current = null; held.current = true; try { navigator.vibrate?.(12) } catch { /* not offered */ } onMenu(x, y, takeOff) }, 500) }
+      }}
+      onPointerMove={(e) => { if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8) stopHold() }}
+      onPointerUp={stopHold} onPointerCancel={stopHold}
+      onClickCapture={(e) => { if (held.current) { held.current = false; e.preventDefault(); e.stopPropagation() } }}>
       <div className="obs-row-main">
         {/* The tag as it is on the drawing — in the list, and so in the punch list. */}
         {markOf(o.trade, o.title) && <span className="obs-row-mark" title={o.trade ?? undefined}><TagMark mark={markOf(o.trade, o.title)!} size={22} /></span>}

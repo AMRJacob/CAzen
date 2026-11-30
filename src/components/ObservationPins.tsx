@@ -102,6 +102,7 @@ export function ObservationPins({ project, sheetId, revisionId, pinning, onDoneP
             onMark={placing ? setPlacingMark : undefined}
             onSaved={() => { setPlacing(null); setOpen(null); onDonePinning(); load() }}
             onCancel={() => { setPlacing(null); setOpen(null); onDonePinning() }}
+            onDeleted={() => { setOpen(null); load() }}
             onTrouble={(m) => onTrouble(message(m))} />
         </div>
       )}
