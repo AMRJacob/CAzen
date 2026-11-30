@@ -11,6 +11,36 @@ from it.
 
 ---
 
+# Checkpoint — 2026-11-30, 17:10 CST (buildings on observations)
+
+Jacob, 16:30: tags to organise observations by building. His answers to the three questions
+asked first: the list of buildings **grows as it is typed** (no setup list for now); sheets do
+**not** carry a building yet; the list both **filters and groups** by building.
+
+- **No database change.** An observation's building is its `area` column — the old "Area" field,
+  hidden from the form since 11/20. Checked in production first: no observation had an area.
+  Older copies of the app keep it unchanged and the field report still prints it beside the
+  trade (`asReport`).
+- **On the form**, a building chip beside the trade tag (a small building outline, dashed
+  "+ Building" when none). Touching it lists the buildings the project's observations already
+  name, *No building*, and a box to type a new one. A spelling already in use is joined rather
+  than started again ("bldg 10" → "Bldg 10"). Where the form is not given the project's
+  observations (a sheet's *Observe*) it reads them itself.
+- **A new observation starts in the building last chosen on that project today**, on that
+  device — a walk is usually one building at a time. *Keep and add another* keeps it too. That
+  default is mine; it is visible on the chip and one touch to change.
+- **Observations list**, every tab: a row of chips — *All buildings*, each building, *No
+  building* — each with its count in the tab, and **Group by building** (kept per device), which
+  puts the list under a heading per building, natural order (Bldg 2 before Bldg 10), *No
+  building* last. A row shows its building unless the heading or the filter already says it.
+  The bar appears once any observation on the project has a building.
+- `src/lib/buildings.ts`, `src/components/BuildingGlyph.tsx`; `checks/buildings.test.ts`,
+  `checks/t_buildings.py` (desk and `phone`). Test browser only.
+- **Not done:** a building on drawing sheets; the building in the issued punch list PDF's
+  layout; renaming a building across every observation at once (each is changed on its own).
+
+---
+
 # Checkpoint — 2026-11-24, 18:15 CST (right-click opens a note's words; no menu)
 
 Jacob, 17:00: right-clicking wasn't working on the page, and a right-click should go straight to
