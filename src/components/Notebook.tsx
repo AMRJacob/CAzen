@@ -28,7 +28,7 @@ import { AiCheck } from './AiCheck'
 import { canLinkPages, REMOVED_EVENT } from '../lib/observations'
 import {
   canHoldLocation, clockTime, coverOf, longDay, setVisit, shortDay, startVisit,
-  canGroupPages, canHoldWidgets, type SiteVisit, type VisitKind,
+  canGroupPages, canHoldWidgets, type SiteVisit, type BookKind as VisitKind,
 } from '../lib/visits'
 import { addPerson, asLine, setPerson, linesOf, listPeople, listPeopleElsewhere, nameIn, type Person } from '../lib/people'
 import { metresBetween, placeAt, weatherAt } from '../lib/weather'
@@ -580,7 +580,18 @@ interface PageAdds {
   add?: (k: BlockKind) => void
 }
 
-function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds, visit, contents }: {
+const EXTRA_ICON: Record<'add' | 'export' | 'contents' | 'delete', React.ReactNode> = {
+  add: <><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>,
+  export: <><path d="M12 4v11M8 11l4 4 4-4" /><path d="M5 19h14" /></>,
+  contents: <><path d="M5 6h14M5 12h14M5 18h9" /></>,
+  delete: <><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /><path d="M10 11v6M14 11v6" /></>,
+}
+
+export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds, visit, contents, newLabel = 'New page', extra = [] }: {
+  /** What New makes: a page, or a punch list. */
+  newLabel?: string
+  /** Further items, after New: the punch list book's Add item, Export, Contents. */
+  extra?: { label: string; icon: 'add' | 'export' | 'contents' | 'delete'; act?: () => void }[]
   /** On a page: a copy of it. On the contents page: puts the list into choosing one to copy. */
   onDuplicate?: () => void
   /** On the contents page, when there is a page to delete: puts the list into choosing. */
@@ -646,7 +657,8 @@ function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds, visit,
         {/* Move, size, hide and add the page's blocks — this person's own arrangement, for this book on this kind of screen. */}
         {spot('Arrange', I(<><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="4" rx="1" /><rect x="13.5" y="10.5" width="7" height="10" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /></>), () => adds?.current?.arrange?.())}
         </>}
-        {spot('New page', I(<><path d="M6 3h9l4 4v14H6V3Z" /><path d="M12 10v7M8.5 13.5h7" /></>), onNew)}
+        {spot(newLabel, I(<><path d="M6 3h9l4 4v14H6V3Z" /><path d="M12 10v7M8.5 13.5h7" /></>), onNew)}
+        {extra.map((x) => <span key={x.label} style={{ display: 'contents' }}>{spot(x.label, I(EXTRA_ICON[x.icon]), x.act)}</span>)}
         {onDuplicate && spot(contents ? 'Duplicate a page' : 'Duplicate', I(<><rect x="8" y="8" width="11" height="12" rx="1.5" /><path d="M5 16V5.5A1.5 1.5 0 0 1 6.5 4H15" /></>), onDuplicate)}
         {contents && onGroup && spot('Group pages', I(<><rect x="4" y="7" width="12" height="13" rx="1.5" /><path d="M8 7V4h12v13h-4" /></>), onGroup)}
         {contents && onDelete && spot('Delete a page', I(<><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /><path d="M10 11v6M14 11v6" /></>), onDelete)}
@@ -687,9 +699,11 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   onTear: (page: SiteVisit, own: Observation[]) => void
   onTrouble: (m: string) => void
 }) {
+  // Pages in this book are field notes or meeting notes; punch lists have their own book.
+  const kind: VisitKind = page.kind === 'meeting' ? 'meeting' : 'visit'
   const visit = page.kind === 'visit'
   const screen = useScreen()
-  const [layout, keepArrangement] = usePageLayout(page.kind, screen)
+  const [layout, keepArrangement] = usePageLayout(kind, screen)
   /** The arrangement being worked on, while the page is being arranged. */
   const [work, setWork] = useState<Layout | null>(null)
   const arranging = work !== null
@@ -879,7 +893,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   useEffect(() => {
     adds.current = {
       arrange: () => setWork({ ...layout, blocks: shown }),
-      addable: () => canChoose ? [...BUILT_IN[page.kind].filter((k) => k !== 'head' && !showing(k)), ...ADDED] : [],
+      addable: () => canChoose ? [...BUILT_IN[kind].filter((k) => k !== 'head' && !showing(k)), ...ADDED] : [],
       add: (k) => { const id = putOn(k); setTab(id) },
       note: !showing('notes') && !canChoose ? undefined : () => {
         if (!showing('notes')) { setTab(putOn('notes')) } else toTab('notes')
@@ -987,7 +1001,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
     return (
       <article className="nb-paper nb-export">
         <div className="pad-head">
-          <h2>{BOOK[page.kind].exportAs}</h2>
+          <h2>{BOOK[kind].exportAs}</h2>
           <button onClick={() => setExporting(false)}>Back to the page</button>
         </div>
         <p className="muted small">On your firm’s template, filled in from the page. Change anything here; the page stays as it is.</p>
@@ -1052,7 +1066,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             placeholder={visit ? 'What the visit was for' : 'Which meeting'}
             onBlur={(e) => { if (e.target.value !== (page.title ?? '')) change({ title: e.target.value.trim() || null }) }} />
           <div className="nb-head-actions">
-            <button className="primary-lite" onClick={() => { if (notes !== (page.notes ?? '')) change({ notes }); setExporting(true) }}>{BOOK[page.kind].exportAs}</button>
+            <button className="primary-lite" onClick={() => { if (notes !== (page.notes ?? '')) change({ notes }); setExporting(true) }}>{BOOK[kind].exportAs}</button>
             <button className="link danger-link" onClick={() => {
               onTear(page, own)
             }}>Tear out</button>
@@ -1066,7 +1080,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           <div className="nb-z-top"><h2 title="Right-click, or hold, for Spread out and Check with AI">Notes</h2></div>
           {/* Typed, then dragged where it belongs. The numbered outline is on the report's page. */}
           <NoteBoard notes={notes} onChange={(next) => { setNotes(next); change({ notes: next }) }} />
-          {checking && <AiCheck notes={notes} kind={page.kind} onClose={() => setChecking(false)}
+          {checking && <AiCheck notes={notes} kind={kind} onClose={() => setChecking(false)}
             onApply={(next) => { setChecking(false); setNotes(next); change({ notes: next }) }} />}
         </section>
       )
@@ -1156,7 +1170,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   return (
     <article ref={root} className={`nb-paper nb-page nb-laid nb-on-${screen} nb-turn-${turn}`}>
       {arranging ? (
-        <ArrangeMenu kind={page.kind} screen={screen} layout={{ ...work, blocks: shown }}
+        <ArrangeMenu kind={kind} screen={screen} layout={{ ...work, blocks: shown }}
           onChange={setWork}
           onClose={finishArranging}
           onDiscard={() => setWork(null)} />

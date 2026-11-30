@@ -60,6 +60,31 @@ export interface Observation {
   also_on?: string[]
   /** Put on the punch list by hand, whatever its type. */
   on_punch?: boolean
+  /** The room or location it was seen in, typed before what was seen (migration 0055). */
+  room?: string | null
+  /** Tags for filtering — "Non-conforming", "Owner item" — chosen or typed (migration 0055). */
+  tags?: string[]
+}
+
+/**
+ * Whether observations can carry a room and tags, and pages can be punch lists — migration 0055,
+ * one migration, so one probe answers for all three. Until it is applied none of them is asked
+ * for or sent, and the punch-list book says it is waiting.
+ */
+const PUNCH_KEY = 'cazen.observations.punch'
+let punchKnown: boolean | null = (() => {
+  try { const v = localStorage.getItem(PUNCH_KEY); return v === null ? null : v === '1' } catch { return null }
+})()
+let punchAsked = false
+export const canHoldPunch = () => punchKnown === true
+export async function lookForPunch(): Promise<boolean> {
+  if (punchAsked || !navigator.onLine) return punchKnown === true
+  const { error } = await db().from('observations').select('room, tags').limit(1)
+  if (error && !(error as { code?: string }).code) return punchKnown === true
+  punchAsked = true
+  punchKnown = !error
+  try { localStorage.setItem(PUNCH_KEY, punchKnown ? '1' : '0') } catch { /* private mode */ }
+  return punchKnown
 }
 
 /**
@@ -141,8 +166,9 @@ export async function listObservations(projectId: string): Promise<Observation[]
 
   try {
     await lookForLink().catch(() => {})
+    await lookForPunch().catch(() => {})
     const { data, error } = await db()
-      .from('observations').select(COLUMNS + (linkKnown ? ', visit_id, ref, also_on, on_punch' : '')).eq('project_id', projectId)
+      .from('observations').select(COLUMNS + (linkKnown ? ', visit_id, ref, also_on, on_punch' : '') + (punchKnown ? ', room, tags' : '')).eq('project_id', projectId)
       .order('observed_on', { ascending: false })
     if (error) throw error
     const theirs = (data ?? []) as unknown as Observation[]
@@ -186,6 +212,8 @@ export function buildObservation(o: {
   /** Further pages, and the punch list by hand. */
   alsoOn?: string[]
   onPunch?: boolean
+  room?: string | null
+  tags?: string[]
 }): Observation {
   const now = new Date().toISOString()
   return {
@@ -211,6 +239,7 @@ export function buildObservation(o: {
     // Sent only to a database that has the column, or the whole row would be refused.
     ...(linkKnown && o.visitId ? { visit_id: o.visitId } : {}),
     ...(linkKnown ? { also_on: o.alsoOn ?? [], on_punch: !!o.onPunch } : {}),
+    ...(punchKnown ? { room: o.room?.trim() || null, tags: o.tags ?? [] } : {}),
   }
 }
 
@@ -223,8 +252,10 @@ export async function saveObservation(row: Observation): Promise<void> {
 
 export async function editObservation(
   o: Observation,
-  patch: Partial<Pick<Observation, 'title' | 'detail' | 'status' | 'trade' | 'area' | 'observed_on' | 'due_on' | 'type_id' | 'photos' | 'region' | 'sheet_id' | 'revision_id' | 'also_on' | 'on_punch'>>,
+  patch: Partial<Pick<Observation, 'title' | 'detail' | 'status' | 'trade' | 'area' | 'observed_on' | 'due_on' | 'type_id' | 'photos' | 'region' | 'sheet_id' | 'revision_id' | 'also_on' | 'on_punch' | 'room' | 'tags'>>,
 ): Promise<Observation> {
+  // A room or tags go only to a database that keeps them (0055), or the edit would be refused whole.
+  if (!punchKnown) { patch = { ...patch }; delete patch.room; delete patch.tags }
   const next = { ...o, ...patch, updated_at: new Date().toISOString() }
   await localPut('observations', next).catch(() => { /* it can still be sent */ })
   await queue(o.project_id, { kind: 'observation.edit', id: o.id, patch: { ...patch, updated_at: next.updated_at } })

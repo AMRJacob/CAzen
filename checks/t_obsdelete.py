@@ -52,7 +52,7 @@ with sync_playwright() as p:
     tap('.obs-title:text-is("Sealant at storefront")'); print('plain tap opens:', pg.locator('.obs-form').count()); tap('.obs-form .actions button.link')
     # Made with no signal, then deleted: nothing sent, nothing waiting.
     ctx.set_offline(True); pg.wait_for_timeout(200)
-    tap('button:has-text("New observation")'); pg.fill('.obs-form label:has-text("What was seen") input','Made offline'); tap('.obs-form button:has-text("Keep it")'); pg.wait_for_timeout(500)
+    tap('button:has-text("New observation")'); pg.fill('.obs-title-box','Made offline'); tap('.obs-form button:has-text("Keep it")'); pg.wait_for_timeout(500)
     tap('.obs-title:text-is("Made offline")'); tap('.obs-delete-btn'); tap('.obs-delete button:has-text("Delete it")'); pg.wait_for_timeout(500)
     waiting=pg.evaluate("""() => new Promise((ok) => { const r = indexedDB.open('cazen'); r.onsuccess = () => { const t = r.result.transaction('outbox').objectStore('outbox').getAll(); t.onsuccess = () => ok(t.result.map((q) => q.job.kind)) }; r.onerror = () => ok('?') })""")
     print('offline one deleted:', titles(), '| waiting in outbox', waiting)

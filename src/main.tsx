@@ -5,6 +5,7 @@ import './index.css'
 import { drainWhenOnline } from './lib/offline/outbox'
 import { keepCurrentWhenOnline } from './lib/offline/keepCurrent'
 import App from './App'
+import { watchForNewerBuild } from './lib/version'
 
 // HashRouter so the app also works from GitHub Pages without server rewrites.
 createRoot(document.getElementById('root')!).render(
@@ -20,6 +21,9 @@ drainWhenOnline()
 
 // A project held on this device is kept the same as the job, without being asked.
 keepCurrentWhenOnline()
+
+// A home-screen app brought back keeps running the code it had: say when a newer build is live.
+watchForNewerBuild()
 
 // Put the app itself on the device, so it opens where there is no signal to fetch it with.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

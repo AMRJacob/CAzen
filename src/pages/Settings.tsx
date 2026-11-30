@@ -1,4 +1,5 @@
 import { addToProject, invite, listFirmPeople, listProjectAccess, PROJECT_ROLES, removeFromFirm, removeFromProject, setFirmRole, type FirmPerson, type ProjectRole } from '../lib/access'
+import { BuildLine } from '../components/BuildNote'
 import { PhoneInput } from '../components/PhoneInput'
 import { addCustomTag, byTrade, canHoldMarks, listCustomTags, markOfTag, MarksNotSetUp, removeCustomTag, setTagMark, TagsNotSetUp, WHOLE_TRADE, type Mark, type Tag } from '../lib/tags'
 import { MarkEditor, TagMark } from '../components/TagMark'
@@ -238,6 +239,7 @@ export default function Settings() {
       <Group id="requests" title="Requests and issues" hint="The wishlist and bug reports">
       <FeedbackList />
       </Group>
+      <BuildLine />
     </section>
   )
 }

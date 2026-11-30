@@ -1,0 +1,198 @@
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { renderForm, safe, wrap, hexToRgb } from './templates/render'
+import { PAGE_H, PAGE_W, type El, type FieldEl, type Layout } from './templates/types'
+import type { Brand } from './brand'
+import type { Picture } from './punchImages'
+
+/**
+ * A punch list on the firm's title block (Jacob, 11/30): the field report's header, then each
+ * item as a horizontal ribbon — its number, room, what it is and its notes on the left, its
+ * photographs and the piece of drawing where it is tagged on the right — in the order and under
+ * the headings the list is sorted by.
+ */
+
+export interface RibbonItem {
+  name: string
+  room: string | null
+  title: string
+  detail: string | null
+  closed: boolean
+  trade: string | null
+  tags: string[]
+  photos: Picture[]
+  drawing: Picture | null
+}
+export interface PunchDoc {
+  /** The punch list's name, its date as printed, and what it is sorted / narrowed by. */
+  title: string
+  day: string
+  summary: string
+  groups: { name: string | null; items: RibbonItem[] }[]
+}
+
+/**
+ * The field report's header, made into a punch list's: its title reads Punch List, and what
+ * belongs only to a report — weather, time, participants, the minutes disclaimer, the body —
+ * comes out. Where the ribbons start on the first page is under what is left.
+ */
+export function punchHeader(fr: Layout): { first: Layout; later: Layout; top: number; pageEl: FieldEl | null; cont: { top: number; bottom: number } } {
+  const flow = fr.elements.find((e): e is FieldEl => e.type === 'field' && !!e.flow)
+  const out: El[] = []
+  const gone: { y: number; h: number }[] = []
+  let pageEl: FieldEl | null = null
+  for (const e of fr.elements) {
+    if (e === flow) continue
+    if (e.type === 'field' && e.field === 'doc.page') { pageEl = e; continue }
+    if (e.type === 'field' && /^(fr\.weather|fr\.time|fr\.participants|fr\.names|mn\.)/.test(e.field)) { gone.push(e); continue }
+    if (e.type === 'table') { gone.push(e); continue }
+    if (e.type === 'text') {
+      if (e.text.length > 120 || /^(weather|time|participants)\b/i.test(e.text.trim())) { gone.push(e); continue }
+      if (/field report|meeting minutes/i.test(e.text)) { out.push({ ...e, text: 'Punch List' }); continue }
+    }
+    out.push(e)
+  }
+  // A rule that only framed something taken out goes with it.
+  const kept = out.filter((e) => !(e.type === 'line' && gone.some((g) => Math.abs(e.y - g.y) < 14 || Math.abs(e.y - (g.y + g.h)) < 14)))
+  const header = kept.filter((e) => e.y < (flow?.y ?? 400) && e.y < PAGE_H * 0.6)
+  const bottom = Math.max(110, ...header.filter((e) => e.type !== 'line' || e.w > 100).map((e) => e.y + e.h))
+  const cont = fr.continuation ?? { top: 128, bottom: 744 }
+  return {
+    first: { ...fr, elements: kept },
+    later: { ...fr, elements: kept.filter((e) => e.repeat) },
+    top: Math.min(flow?.y ?? bottom + 14, bottom + 14),
+    pageEl,
+    cont,
+  }
+}
+
+const M = 36, W = PAGE_W - 2 * M
+const TEXT_W = 186, GAP = 10
+const PIC_X = M + TEXT_W + GAP, PIC_W = W - TEXT_W - GAP
+const PIC_H = 92, PIC_GAP = 6, PAD = 7
+const HEAD_H = 24
+
+interface Placed { page: number; y: number; kind: 'heading' | 'item'; text?: string; item?: RibbonItem; h: number; lines?: Lines; rows?: Row[] }
+interface Lines { name: string; room: string; title: string[]; detail: string[]; tags: string; status: string }
+interface Row { pics: { pic: Picture; w: number; drawing: boolean }[] }
+
+/** The pictures of an item, flowed into rows across the picture side of its ribbon. */
+function rowsOf(item: RibbonItem): Row[] {
+  const all = [...item.photos.map((pic) => ({ pic, drawing: false })), ...(item.drawing ? [{ pic: item.drawing, drawing: true }] : [])]
+  const rows: Row[] = []
+  let row: Row = { pics: [] }, used = 0
+  for (const p of all) {
+    const w = Math.min(PIC_W, PIC_H * (p.pic.width / Math.max(1, p.pic.height)))
+    if (row.pics.length && used + PIC_GAP + w > PIC_W) { rows.push(row); row = { pics: [] }; used = 0 }
+    row.pics.push({ ...p, w }); used += (row.pics.length > 1 ? PIC_GAP : 0) + w
+  }
+  if (row.pics.length) rows.push(row)
+  return rows
+}
+
+export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead?: Layout; brand: Brand; values: Record<string, string> }): Promise<Uint8Array> {
+  const head = punchHeader(opts.layout)
+  const out = await PDFDocument.create()
+  const font = await out.embedFont(StandardFonts.Helvetica)
+  const bold = await out.embedFont(StandardFonts.HelveticaBold)
+  const ink = rgb(0.13, 0.14, 0.15), muted = rgb(0.4, 0.42, 0.44), rule = rgb(0.78, 0.77, 0.74), wash = rgb(0.972, 0.967, 0.955)
+  const accent = hexToRgb(opts.brand.accent)
+
+  // Where everything goes, before anything is drawn: so the pages can be counted for "Page 1 of N".
+  const lineH = (size: number) => size * 1.28
+  const placed: Placed[] = []
+  let page = 0
+  const top0 = head.top + 22, topN = head.cont.top, bottom = head.cont.bottom
+  let y = top0
+  const room = (h: number) => { if (y + h > bottom && y > (page === 0 ? top0 : topN)) { page++; y = topN } }
+  for (const g of doc.groups) {
+    if (g.name) { room(HEAD_H + 40); placed.push({ page, y, kind: 'heading', text: g.name, h: HEAD_H }); y += HEAD_H }
+    for (const item of g.items) {
+      const lines: Lines = {
+        name: safe(item.name), room: safe((item.room ?? '').toUpperCase()),
+        title: wrap(safe(item.title), bold, 9.5, TEXT_W - 2 * PAD),
+        detail: item.detail ? wrap(safe(item.detail), font, 8, TEXT_W - 2 * PAD).slice(0, 14) : [],
+        tags: safe([item.trade, ...item.tags].filter(Boolean).join('  ·  ')),
+        status: item.closed ? 'CLOSED' : '',
+      }
+      const textH = PAD + lineH(9) + (lines.room ? lineH(7.5) : 0) + lines.title.length * lineH(9.5) + (lines.detail.length ? 3 + lines.detail.length * lineH(8) : 0) + (lines.tags ? 3 + lineH(7) : 0) + PAD
+      let rows = rowsOf(item)
+      // A ribbon never runs past a page: pictures beyond what one page holds are left off, and said.
+      const most = Math.max(1, Math.floor((bottom - topN - 2 * PAD) / (PIC_H + PIC_GAP)))
+      if (rows.length > most) rows = rows.slice(0, most)
+      const picH = rows.length ? PAD + rows.length * PIC_H + (rows.length - 1) * PIC_GAP + PAD : 0
+      const h = Math.max(textH, picH, 40)
+      room(h + 6)
+      placed.push({ page, y, kind: 'item', item, h, lines, rows })
+      y += h + 6
+    }
+  }
+  const pages = page + 1
+
+  // The header pages, drawn by the forms renderer from the firm's own field report layout.
+  const first = await PDFDocument.load(await renderForm({ layout: head.first, letterhead: opts.letterhead ?? null, brand: opts.brand, values: opts.values }))
+  const later = pages > 1 ? await PDFDocument.load(await renderForm({ layout: head.later, letterhead: opts.letterhead ?? null, brand: opts.brand, values: opts.values })) : null
+  const sheets: PDFPage[] = []
+  for (let p = 0; p < pages; p++) {
+    const [copy] = await out.copyPages(p === 0 ? first : later!, [0])
+    sheets.push(out.addPage(copy))
+  }
+
+  const T = (pg: PDFPage, s: string, x: number, yTop: number, size: number, f: PDFFont = font, color = ink) =>
+    pg.drawText(s, { x, y: PAGE_H - yTop - size, size, font: f, color })
+
+  // Under the header on the first page: which punch list, and how it is ordered.
+  T(sheets[0], safe(doc.title), M, head.top, 11, bold)
+  const sub = safe([doc.day, doc.summary].filter(Boolean).join('  ·  '))
+  T(sheets[0], sub, PAGE_W - M - font.widthOfTextAtSize(sub, 8), head.top + 2, 8, font, muted)
+  sheets[0].drawLine({ start: { x: M, y: PAGE_H - head.top - 16 }, end: { x: PAGE_W - M, y: PAGE_H - head.top - 16 }, thickness: 0.75, color: ink })
+
+  const images = new Map<Picture, Awaited<ReturnType<typeof out.embedJpg>>>()
+  const imageOf = async (p: Picture) => { if (!images.has(p)) images.set(p, await out.embedJpg(p.bytes)); return images.get(p)! }
+
+  for (const pl of placed) {
+    const pg = sheets[pl.page]
+    if (pl.kind === 'heading') {
+      T(pg, safe(pl.text!.toUpperCase()), M, pl.y + 7, 9.5, bold, accent)
+      pg.drawLine({ start: { x: M, y: PAGE_H - pl.y - HEAD_H + 4 }, end: { x: PAGE_W - M, y: PAGE_H - pl.y - HEAD_H + 4 }, thickness: 0.5, color: rule })
+      continue
+    }
+    const it = pl.item!, L = pl.lines!
+    const Y = PAGE_H - pl.y - pl.h
+    pg.drawRectangle({ x: M, y: Y, width: W, height: pl.h, color: wash, borderColor: rule, borderWidth: 0.4 })
+    pg.drawRectangle({ x: M, y: Y, width: 2.4, height: pl.h, color: it.closed ? rule : accent })
+    let ty = pl.y + PAD
+    T(pg, L.name, M + PAD, ty, 9, bold)
+    if (L.status) T(pg, L.status, M + TEXT_W - PAD - bold.widthOfTextAtSize(L.status, 7), ty + 1, 7, bold, muted)
+    ty += lineH(9)
+    if (L.room) { T(pg, L.room, M + PAD, ty, 7.5, bold, muted); ty += lineH(7.5) }
+    for (const l of L.title) { T(pg, l, M + PAD, ty, 9.5, bold); ty += lineH(9.5) }
+    if (L.detail.length) { ty += 3; for (const l of L.detail) { T(pg, l, M + PAD, ty, 8); ty += lineH(8) } }
+    if (L.tags) { ty += 3; T(pg, L.tags, M + PAD, ty, 7, font, muted) }
+    let ry = pl.y + PAD
+    for (const row of pl.rows!) {
+      let x = PIC_X
+      for (const p of row.pics) {
+        const img = await imageOf(p.pic)
+        pg.drawImage(img, { x, y: PAGE_H - ry - PIC_H, width: p.w, height: PIC_H })
+        pg.drawRectangle({ x, y: PAGE_H - ry - PIC_H, width: p.w, height: PIC_H, borderColor: p.drawing ? ink : rule, borderWidth: p.drawing ? 0.6 : 0.4 })
+        x += p.w + PIC_GAP
+      }
+      ry += PIC_H + PIC_GAP
+    }
+    const shown = pl.rows!.reduce((n, r) => n + r.pics.length, 0)
+    const all = it.photos.length + (it.drawing ? 1 : 0)
+    if (shown < all) T(pg, `+${all - shown} more not printed`, PIC_X, pl.y + pl.h - PAD - 7, 7, font, muted)
+  }
+
+  // Page numbers where the field report puts its own.
+  if (head.pageEl) {
+    const e = head.pageEl
+    sheets.forEach((pg, i) => {
+      const s = `Page ${i + 1} of ${pages}`
+      const w = font.widthOfTextAtSize(s, e.size)
+      const x = e.align === 'center' ? e.x + (e.w - w) / 2 : e.align === 'right' ? e.x + e.w - w : e.x
+      T(pg, s, x, e.y + Math.max(0, (e.h - e.size) / 2), e.size, font, muted)
+    })
+  }
+  return out.save()
+}

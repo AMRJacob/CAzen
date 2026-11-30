@@ -1,0 +1,29 @@
+import { useEffect, useState } from 'react'
+import { BUILD, buildLabel, NEWER_EVENT } from '../lib/version'
+
+/** The build this copy is: "CAzen · Nov 30, 2026, 5:20 PM · a85e6de" — at the foot of Settings and the project page. */
+export function BuildLine() {
+  return <p className="muted small build-line">CAzen version {buildLabel(BUILD)}</p>
+}
+
+/**
+ * Says when a newer build is live than the one running, with a reload. It never reloads by
+ * itself: something may be half typed.
+ */
+export function NewerBuildBar() {
+  const [live, setLive] = useState<{ sha: string; at: string } | null>(null)
+  const [gone, setGone] = useState(false)
+  useEffect(() => {
+    const on = (e: Event) => setLive((e as CustomEvent<{ sha: string; at: string }>).detail)
+    window.addEventListener(NEWER_EVENT, on)
+    return () => window.removeEventListener(NEWER_EVENT, on)
+  }, [])
+  if (!live || gone) return null
+  return (
+    <div className="newer-build" role="status">
+      <span>A newer version of CAzen is live ({buildLabel(live)}). This copy is {BUILD.sha}.</span>
+      <button className="primary-lite" onClick={() => window.location.reload()}>Reload</button>
+      <button className="link" aria-label="Not now" onClick={() => setGone(true)}>Not now</button>
+    </div>
+  )
+}

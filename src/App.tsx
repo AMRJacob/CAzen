@@ -12,6 +12,7 @@ import { FeedbackButton } from './components/Feedback'
 import Home from './pages/Home'
 import { useFullscreen } from './lib/fullscreen'
 import { UploadHost } from './lib/uploadHost'
+import { NewerBuildBar } from './components/BuildNote'
 
 /**
  * Each page is fetched when it is first opened, so the phone reads only the page in front of it
@@ -114,6 +115,7 @@ function Shell({ offline = false }: { offline?: boolean }) {
           over: a corner mark that opens a bar of destinations. */}
       {!offline && <PhoneNav />}
       {!offline && <OfflineNotice />}
+      <NewerBuildBar />
       <aside className="sidebar">
         {/* The wordmark is the way home, as it is on every site. */}
         <div className="sidebar-logo">

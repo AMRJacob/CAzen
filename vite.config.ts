@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 import { readFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
 import react from '@vitejs/plugin-react'
 
 /**
@@ -12,6 +13,17 @@ import react from '@vitejs/plugin-react'
  * Everything else carries its own fingerprint in its name and never changes, so the device's copy
  * is always the right one.
  */
+/**
+ * Which build this is (Jacob, 11/30: a version number, so it is plain which copy a phone is
+ * running). The commit it was built from and when; shown at the foot of Settings and the project
+ * page, and written beside the app as version.json, which the app reads to notice a newer one.
+ */
+const BUILD = (() => {
+  let sha = (process.env.GITHUB_SHA ?? '').slice(0, 7)
+  if (!sha) { try { sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { sha = 'local' } }
+  return { sha, at: new Date().toISOString() }
+})()
+
 function serviceWorker(): Plugin {
   return {
     name: 'cazen-service-worker',
@@ -23,6 +35,7 @@ function serviceWorker(): Plugin {
       const files = ['./', ...[...built, ...fixed].filter((f) => f !== 'index.html').map((f) => `./${f}`)]
       const version = Date.now().toString(36)
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: swSource(version, files) })
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(BUILD) })
     },
   }
 }
@@ -90,6 +103,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
   if (!url.pathname.startsWith(new URL('./', self.location.href).pathname)) return
+  // Which build is live is always asked of the network, never kept.
+  if (url.pathname.endsWith('/version.json')) return
 
   if (req.mode === 'navigate') {
     // The page: fresh if the network answers within three seconds, the device's copy if not.
@@ -108,5 +123,6 @@ self.addEventListener('fetch', (e) => {
 // or any static host without changes.
 export default defineConfig({
   plugins: [react(), scanReader(), serviceWorker()],
+  define: { __CAZEN_BUILD__: JSON.stringify(BUILD) },
   base: './',
 })

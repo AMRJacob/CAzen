@@ -13,7 +13,10 @@ import { localFirst } from './offline/mirror'
  * A visit's observations are the ones seen on its day. They are not copied here or pointed at,
  * so an observation added from the Observations page on the same day belongs to the visit too.
  */
-export type VisitKind = 'visit' | 'meeting'
+/** A punch list is a page in the third book (migration 0055). */
+export type VisitKind = 'visit' | 'meeting' | 'punch'
+/** The two written books — field notes and meeting notes — which share the notebook page. */
+export type BookKind = Exclude<VisitKind, 'punch'>
 
 export interface SiteVisit {
   id: string
@@ -236,6 +239,8 @@ export { parseSections, writeSections, type Section } from './noteSort'
 
 /** The categories a new page starts with: the firm's own template headings for that kind. */
 export function starterFor(kind: VisitKind): string {
+  // A punch list's items are observations; it has no notes of its own.
+  if (kind === 'punch') return ''
   return (kind === 'meeting'
     ? fieldDef('meeting_notes', 'mn.notes')?.starter ?? fieldDef('field_report', 'fr.notes')?.starter
     : fieldDef('field_report', 'fr.observations')?.starter) ?? '1. Notes\n  a. '

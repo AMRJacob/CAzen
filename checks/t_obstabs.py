@@ -44,9 +44,9 @@ with sync_playwright() as p:
     pg.wait_for_selector('.nb-page'); pg.wait_for_timeout(700)
     print('opened at:', pg.locator('.nb-page h1').inner_text(), '| page lists:', [x.split('\n')[0] for x in pg.locator('.nb-seen li:not(.nb-seen-old):not(.nb-seen-rule) .nb-seen-text').all_inner_texts()])
     # A new observation from this page carries it.
-    pg.click('.nb-z-seen button:has-text("New observation")'); pg.wait_for_selector('.obs-form'); pg.fill('.obs-form label:has-text("What was seen") input','Made on the page'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
+    pg.click('.nb-z-seen button:has-text("New observation")'); pg.wait_for_selector('.obs-form'); pg.fill('.obs-title-box','Made on the page'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
     print('sent from the page with visit_id = first walk:', [ (r.get('title'), r.get('visit_id')==A) for r in sent])
     pg.goto(BASE+'#/field-notes/observations'); pg.wait_for_selector('.tabs'); pg.click('button:has-text("New observation")'); pg.wait_for_selector('.obs-form')
-    pg.fill('.obs-form label:has-text("What was seen") input','Made in the book'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
+    pg.fill('.obs-title-box','Made in the book'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
     print('sent from the book:', [(r.get('title'), r.get('visit_id')) for r in sent][-1], '| errors:', errs)
     pg.screenshot(path='obstabs.png'); b.close()

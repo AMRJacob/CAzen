@@ -11,11 +11,12 @@ import { listRegister, type RegisterRow } from '../lib/issued'
 import { listMarks, listPads, newPad, removePad, setPad, type NotePad as Pad, type PadKind, type PadMark } from '../lib/pads'
 import {
   editObservation, listObservations, listTypes, nameOf, punchList,
-  STATUS_LABELS, watchObservations, canLinkPages, punchByType, REMOVED_EVENT,
+  STATUS_LABELS, watchObservations, canLinkPages, punchByType, REMOVED_EVENT, canHoldPunch,
   type Observation, type ObservationStatus, type ObservationType,
 } from '../lib/observations'
 import { ObservationForm } from '../components/ObservationForm'
 import { Notebook } from '../components/Notebook'
+import { PunchBook } from '../components/PunchBook'
 import { listVisits, shortDay, type SiteVisit, type VisitKind } from '../lib/visits'
 import { onPage, pageOf, startOf } from '../lib/obsPages'
 import { ObsPicker } from '../components/ObsPlaces'
@@ -27,6 +28,7 @@ import { message } from '../lib/errors'
 import { buildingKey, buildingsOf, byBuilding, inBuilding, type BuildingFilter } from '../lib/buildings'
 import { BuildingGlyph } from '../components/BuildingGlyph'
 import { ObsDelete } from '../components/ObsDelete'
+import { filterPunch, NO_FILTER, tagsOf } from '../lib/punch'
 import { usePref } from '../lib/prefs'
 
 /** Observations listed under a heading per building — kept on this device. */
@@ -43,7 +45,7 @@ import type { FormKind } from '../lib/templates/types'
  * punch list, or in neither.
  */
 
-type Area = 'reports' | 'meetings' | 'observations'
+type Area = 'reports' | 'meetings' | 'observations' | 'punch'
 
 const KIND: Record<'reports' | 'meetings', FormKind> = {
   reports: 'field_report',
@@ -59,6 +61,10 @@ const HEADING: Record<Area, { title: string; lead: string }> = {
     title: 'Meeting notes',
     lead: 'What was said and who owes what, kept with the project rather than in somebody’s inbox.',
   },
+  punch: {
+    title: 'Punch List',
+    lead: 'Dated punch lists, item by item.',
+  },
   observations: {
     title: 'Observations',
     lead: 'One thing seen on one visit — the raw material a field report or a punch list is made of.',
@@ -70,7 +76,15 @@ export default function FieldNotes() {
   // The books themselves are the menu now; with none named, the field notes are the one opened.
   if (!area) return <Navigate to="/field-notes/reports" replace />
   if (area === 'observations') return <Observations />
+  if (area === 'punch') return <Punch />
   return <Book area={area === 'meetings' ? 'meetings' : 'reports'} />
+}
+
+/** The third book: punch lists (src/components/PunchBook.tsx). */
+function Punch() {
+  const { current } = useProject()
+  if (!current) return <p className="muted page-wait">Choose a project first.</p>
+  return <PunchBook key={current.id} project={current} />
 }
 
 /**
@@ -98,7 +112,7 @@ function Book({ area }: { area: 'reports' | 'meetings' }) {
  * sidebar, and without this two of the three could not be reached from one at all.
  */
 function AreaSwitch({ here }: { here: Area }) {
-  const parts: [Area, string][] = [['observations', 'Observations'], ['reports', 'Field reports'], ['meetings', 'Meeting notes']]
+  const parts: [Area, string][] = [['observations', 'Observations'], ['punch', 'Punch lists'], ['reports', 'Field reports'], ['meetings', 'Meeting notes']]
   return (
     <nav className="area-switch" aria-label="Field notes">
       {parts.map(([to, label]) => (
@@ -367,6 +381,9 @@ function Observations() {
   const [view, setView] = useState<'all' | 'general' | 'page' | 'punch'>('all')
   const navigate = useNavigate()
   const [pages, setPages] = useState<SiteVisit[]>([])
+  const [punches, setPunches] = useState<SiteVisit[]>([])
+  // Tags chosen to narrow the list: only observations carrying every one.
+  const [withTags, setWithTags] = useState<string[]>([])
   const [pageId, setPageId] = useState<string | null>(null)
   const [picking, setPicking] = useState<'punch' | 'page' | null>(null)
 
@@ -379,6 +396,7 @@ function Observations() {
   useEffect(() => { listTypes().then(setTypes).catch(() => setTypes([])) }, [])
   useEffect(() => {
     if (!projectId) return
+    if (canHoldPunch()) listVisits(projectId, 'punch').then(setPunches).catch(() => setPunches([]))
     listVisits(projectId, 'visit').then((p) => {
       const newest = [...p].sort((x, y) => startOf(y) - startOf(x))
       setPages(newest); setPageId((id) => id ?? newest[0]?.id ?? null)
@@ -412,9 +430,15 @@ function Observations() {
     const linked = canLinkPages()
     if (view === 'general') return list.filter((o) => pageOf(o, pages, linked) === null)
     if (view === 'page') return pageId ? list.filter((o) => onPage(o, pageId, pages, linked)) : []
-    if (view === 'punch') return punchList(list, types)
+    if (view === 'punch') {
+      // On any punch list in the book, or on the punch list from before punch lists were a book.
+      const ids = new Set(punches.map((p) => p.id))
+      const onBook = list.filter((o) => (o.visit_id && ids.has(o.visit_id)) || (o.also_on ?? []).some((x) => ids.has(x)))
+      const earlier = punchList(list, types)
+      return [...onBook, ...earlier.filter((o) => !onBook.includes(o))]
+    }
     return list
-  }, [all, view, pages, pageId, types])
+  }, [all, view, pages, pageId, types, punches])
   const page = pages.find((p) => p.id === pageId) ?? null
 
   // Buildings (Jacob, 11/30): the list narrowed to one, under a heading per building, or both.
@@ -428,7 +452,8 @@ function Observations() {
     return f.kind === 'one' && !buildings.some((b) => buildingKey(b) === f.key) ? { kind: 'all' } : f
   }, [chosen, projectId, buildings])
   const [grouped, setGrouped] = usePref<boolean>(GROUP_BY_BUILDING, false)
-  const listed = useMemo(() => inBuilding(shown, filter), [shown, filter])
+  const projectTags = useMemo(() => tagsOf(all ?? []), [all])
+  const listed = useMemo(() => filterPunch(inBuilding(shown, filter), { ...NO_FILTER, tags: withTags }), [shown, filter, withTags])
   const groups = useMemo(() => (grouped && buildings.length ? byBuilding(listed) : [{ name: undefined as string | null | undefined, items: listed }]), [grouped, buildings.length, listed])
 
   if (current && (writing || editing)) {
@@ -492,8 +517,9 @@ function Observations() {
       )}
       {view === 'punch' && (
         <p className="muted small">
-          Open items whose type is a punch type ({types.filter((t) => t.is_punch).map((t) => t.name).join(' or ') || 'none set'}),
-          and any added by hand, from anywhere. Nothing is copied here; closing one closes it everywhere.
+          Everything on the punch lists in the Punch list book{punches.length ? ` (${punches.length})` : ''}, and anything put on the punch list before
+          it was a book. Nothing is copied here; closing one closes it everywhere.
+          {canHoldPunch() && <> <button className="link" onClick={() => navigate('/field-notes/punch')}>Open the Punch list book</button></>}
           {canLinkPages() && <> <button className="link" onClick={() => setPicking('punch')}>Add existing</button></>}
         </p>
       )}
@@ -515,6 +541,20 @@ function Observations() {
           }} />
       )}
 
+      {projectTags.length > 0 && (
+        <div className="obs-building-bar obs-tag-bar" role="group" aria-label="Tags">
+          {projectTags.map((t) => {
+            const on = withTags.some((x) => x.toLowerCase() === t.toLowerCase())
+            return (
+              <button key={t} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on}
+                onClick={() => setWithTags((ts) => (on ? ts.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...ts, t]))}>
+                # {t} <span className="muted">{filterPunch(shown, { ...NO_FILTER, tags: [t] }).length}</span>
+              </button>
+            )
+          })}
+          {withTags.length > 0 && <button type="button" className="link small" onClick={() => setWithTags([])}>Any tag</button>}
+        </div>
+      )}
       {buildings.length > 0 && (
         <div className="obs-building-bar" role="group" aria-label="Building">
           <button type="button" className={`chip${filter.kind === 'all' ? ' on' : ''}`} onClick={() => setInB({ kind: 'all' })}>
@@ -631,8 +671,10 @@ function ObservationRow({ o, types, project, onOpen, onStatus, takeOff, hideBuil
         {/* The tag as it is on the drawing — in the list, and so in the punch list. */}
         {markOf(o.trade, o.title) && <span className="obs-row-mark" title={o.trade ?? undefined}><TagMark mark={markOf(o.trade, o.title)!} size={22} /></span>}
         <span className="mono obs-no">{nameOf(o, types)}</span>
+        {o.room && <span className="obs-row-room">{o.room}</span>}
         <button className="link obs-title" onClick={onOpen}>{o.title}</button>
-        {type && <span className="tag">{type.name}</span>}
+        {(o.tags ?? []).map((t) => <span key={t} className="tag">{t}</span>)}
+        {!(o.tags ?? []).length && type && !type.is_punch && <span className="tag">{type.name}</span>}
         {o.sheet_id && <span className="tag">on a sheet</span>}
         {takeOff && <button className="link small" onClick={takeOff} title="Added by hand — take it off this list">Take off</button>}
       </div>

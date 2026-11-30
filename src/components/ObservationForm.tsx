@@ -1,4 +1,4 @@
-import { ObsPlaces } from './ObsPlaces'
+import { ObsFor } from './ObsPlaces'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { SheetSpot } from './SheetSpot'
 import { byTrade, listCustomTags, markOf, markOfTag, type Mark, type Tag } from '../lib/tags'
@@ -6,6 +6,7 @@ import { TagMark } from './TagMark'
 import { useFirm } from '../lib/firm'
 import { listPeople } from '../lib/people'
 import { buildingsOf, settle } from '../lib/buildings'
+import { roomsOf, settleTag, STARTER_TAGS, tagsOf, titleSuggestions } from '../lib/punch'
 import { BuildingGlyph } from './BuildingGlyph'
 
 /**
@@ -26,14 +27,12 @@ import { message } from '../lib/errors'
 import {
   buildObservation, editObservation, saveObservation, STATUS_LABELS,
   type Observation, type ObservationStatus, type ObservationType, type Region,
-  canLinkPages, listObservations, nameOf,
+  canLinkPages, canHoldPunch, listObservations, nameOf,
 } from '../lib/observations'
 import { ObsDelete } from './ObsDelete'
 import type { ProjectStore } from '../lib/files'
 import { readPref, writePref } from '../lib/prefs'
 
-/** The type last used on this device: a punch walk is forty of the same kind in a row. */
-const LAST_TYPE = 'cazen.pref.lastObservationType'
 /** The building last chosen on a project on this device, and the day: a walk is usually one
  *  building at a time, so a new observation that day starts in it. Kept per project. */
 const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectId}`
@@ -46,7 +45,9 @@ const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectI
  * fills in are what it is and what kind of thing it is. Everything else is there when it
  * matters and out of the way when it doesn't.
  */
-export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted }: {
+export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted, initial }: {
+  /** A new one's room and what was seen, as already typed (the punch list's quick add). */
+  initial?: { room?: string; title?: string }
   /** It was deleted from here. Without it, the form simply closes as on Cancel. */
   onDeleted?: (o: Observation) => void
   /** Told the mark the observation would wear, as the kind of tag is chosen — so a tag being
@@ -70,12 +71,21 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   onCancel: () => void
   onTrouble: (m: string) => void
 }) {
-  const [typeId, setTypeId] = useState(() => {
-    if (existing) return existing.type_id ?? null
-    const last = readPref<string | null>(LAST_TYPE, null)
-    return types.some((t) => t.id === last) ? last : types[0]?.id ?? null
+  // Types are gone from the form (Jacob, 11/30): tags do their filtering, and the For row says
+  // which punch lists and field reports it is on. An existing observation keeps its type
+  // unless its old punch-list chip is taken off below.
+  const [typeId, setTypeId] = useState<string | null>(existing?.type_id ?? null)
+  const [room, setRoom] = useState(existing?.room ?? initial?.room ?? '')
+  // An observation made under a type before tags existed carries that type's name as a tag,
+  // unless the type was a punch type — that is a place, shown in the For row.
+  const [tags, setTags] = useState<string[]>(() => {
+    if (existing?.tags?.length) return existing.tags
+    const t = existing?.type_id ? types.find((x) => x.id === existing.type_id) : null
+    return t && !t.is_punch && canHoldPunch() ? [t.name] : []
   })
-  const [title, setTitle] = useState(existing?.title ?? '')
+  const [suggesting, setSuggesting] = useState(false)
+  const [pick, setPick] = useState(-1)
+  const [title, setTitle] = useState(existing?.title ?? initial?.title ?? '')
   const [detail, setDetail] = useState(() => splitDetail(existing?.detail).detail)
   const [discussed, setDiscussed] = useState(() => splitDetail(existing?.detail).discussed)
   const [people, setPeople] = useState<string[]>([])
@@ -93,11 +103,23 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
     listObservations(project.id).then(setRead).catch(() => setRead([]))
   }, [known, project.id])
   const buildings = useMemo(() => buildingsOf(known ?? read), [known, read])
+  const projectTags = useMemo(() => tagsOf(known ?? read), [known, read])
+  // The project's tags, then this one's own new ones, then the starters not yet used.
+  const offeredTags = useMemo(() => {
+    const out: string[] = []
+    for (const t of [...projectTags, ...tags, ...STARTER_TAGS]) if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
+    return out
+  }, [projectTags, tags])
+  const rooms = useMemo(() => roomsOf(known ?? read), [known, read])
+  const offered = useMemo(() => titleSuggestions(title, known ?? read), [title, known, read])
+  const [newTag, setNewTag] = useState('')
+  const flipTag = (t: string) => setTags((ts) => (ts.some((x) => x.toLowerCase() === t.toLowerCase()) ? ts.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...ts, t]))
+  const addTag = (typed: string) => { const t = settleTag(typed, offeredTags); if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) setTags((ts) => [...ts, t]); setNewTag('') }
   const [placing, setPlacing] = useState(false)
   const [newBuilding, setNewBuilding] = useState('')
   const chooseBuilding = (name: string | null) => {
     const b = name ? settle(name, buildings) ?? '' : ''
-    setArea(b); setPlacing(false); setNewBuilding('')
+    setArea(b); setNewBuilding('')
     if (!existing) writePref(LAST_BUILDING(project.id), b ? { day: today(), name: b } : null)
   }
   const [trade, setTrade] = useState(existing?.trade ?? '')
@@ -149,6 +171,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
       const patch = {
         type_id: typeId, title: title.trim(), detail: joinDetail(detail, discussed),
         area: settle(area, buildings), trade: trade.trim() || null,
+        room: room.trim() || null, tags,
         status, observed_on: observedOn, due_on: dueOn || null, photos,
         sheet_id: spot?.sheetId ?? null, revision_id: spot?.revisionId || null, region: regionNow(),
         // Only to a database that keeps them (0049), or the edit would be refused whole.
@@ -174,13 +197,14 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           visitId,
           alsoOn: places.alsoOn,
           onPunch: places.onPunch,
+          room: patch.room,
+          tags,
         })
         await saveObservation(row)
-        if (typeId) writePref(LAST_TYPE, typeId)
         onSaved(row, another)
         if (another) {
           // The next one on a walk is usually the same kind of thing in the same room, so the
-          // type, the area, the trade and the day stay; what was seen starts empty.
+          // room, tags, building, trade and the day stay; what was seen starts empty.
           setTitle(''); setDetail(''); setPhotos([]); setDueOn(''); setStatus('open')
           setKept((n) => n + 1)
           titleBox.current?.focus()
@@ -189,102 +213,167 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
     } catch (e) { onTrouble(message(e)) } finally { setBusy(false) }
   }
 
+  const placeTile = (p: { thumb?: string; number?: string }, n: number) => (
+    <span key={n} className="obs-spot-wrap">
+      <button type="button" className="photo obs-spot" onClick={() => setSpotting(n)} title="Move it">
+        {p.thumb && <img src={p.thumb} alt="" />}
+        {/* The tag as it will be on the drawing: its mark if a trade has been chosen, a plain pin if not. */}
+        <span className="obs-spot-mark" aria-hidden="true">{mark ? <TagMark mark={mark} size={26} /> : <span className="obs-spot-pin" />}</span>
+        <span className="obs-spot-no">{p.number ?? 'On a sheet'}</span>
+      </button>
+      {!(pin && n === 0) && <button type="button" className="obs-spot-off" aria-label={`Take the tag off ${p.number ?? 'the sheet'}`} title="Take off"
+        onClick={() => setSpots((all) => all.filter((_, k) => k !== n))}>×</button>}
+    </span>
+  )
+  const takeTitle = (t: string) => { setTitle(t); setSuggesting(false); setPick(-1); titleBox.current?.focus() }
+
   return (
     <div className="card obs-form">
-      {/* The heading is the observation: it says what was seen as it is typed, and can be
-          clicked and typed into itself. Under it, the day, and who it was talked over with. */}
-      <header className="obs-head">
-        <input className="obs-name" value={title} onChange={(e) => setTitle(e.target.value)}
-          placeholder={existing ? 'Observation' : 'New observation'} aria-label="Name — click to edit" title="Click to edit" />
-        {/* The trade is a tag under the name (Jacob, 11/20); touching it chooses or changes it. */}
-        <div className="obs-head-tag">
-          <button type="button" className={`chip obs-tag-open${trade ? ' set' : ''}`} onClick={() => { setTagging(!tagging); setPlacing(false) }}
-            aria-expanded={tagging} style={mark ? { borderColor: mark.colour } : undefined}>
-            {mark && <TagMark mark={mark} size={18} />}
-            {trade || '+ Trade tag'}
-          </button>
-          {/* The building it is in (Jacob, 11/30): any typed once on the project are offered after. */}
-          <button type="button" className={`chip obs-tag-open obs-building-open${area ? ' set' : ''}`} onClick={() => { setPlacing(!placing); setTagging(false) }}
-            aria-expanded={placing}>
-            <BuildingGlyph />
-            {area || '+ Building'}
-          </button>
-        </div>
-        <div className="obs-head-row">
-          <input type="date" value={observedOn} onChange={(e) => setObservedOn(e.target.value)} aria-label="Date" />
-          <input value={discussed} onChange={(e) => setDiscussed(e.target.value)} placeholder="Discussed with (optional)"
-            aria-label="Discussed with" list={`${listId}-people`} />
-          <datalist id={`${listId}-people`}>{people.map((n) => <option key={n} value={n} />)}</datalist>
-          <select className="obs-status" value={status} onChange={(e) => setStatus(e.target.value as ObservationStatus)} aria-label="Status">
-            {(Object.keys(STATUS_LABELS) as ObservationStatus[]).map((s) => (
-              <option key={s} value={s}>{STATUS_LABELS[s]}</option>
-            ))}
-          </select>
-        </div>
-      </header>
-
-      <div className="obs-types">
-        {types.map((t) => (
-          <button key={t.id} type="button" className={`chip${typeId === t.id ? ' on' : ''}`}
-            onClick={() => setTypeId(t.id)}>{t.name}</button>
-        ))}
+      {/* Which one it is, and the way out of it, above the four parts. */}
+      <div className="obs-form-top">
+        <span className="obs-form-name">{existing ? nameOf(existing, types, custom) : 'New observation'}</span>
+        {kept > 0 && <span className="muted small" role="status">{kept} kept</span>}
       </div>
-      {placing && (
-        <div className="obs-tags obs-buildings">
-          <div className="obs-tag-trades">
-            {buildings.map((b) => (
-              <button key={b} type="button" className={`chip${settle(area, buildings) === b ? ' on' : ''}`} onClick={() => chooseBuilding(b)}>{b}</button>
-            ))}
-            {area && <button type="button" className="chip obs-building-none" onClick={() => chooseBuilding(null)}>No building</button>}
+
+      {/* The four parts that matter, as quadrants (Jacob, 11/30): what it is, the notes, the
+          photographs, and where it is on the drawings. On a phone they stack in that order. */}
+      <div className="obs-quads">
+        <section className="obs-quad obs-quad-title" aria-label="What was seen">
+          {canHoldPunch() && (
+            <>
+              <input className="obs-room" value={room} onChange={(e) => setRoom(e.target.value)}
+                placeholder="Room / location" aria-label="Room or location" list={`${listId}-rooms`} autoCapitalize="words" />
+              <datalist id={`${listId}-rooms`}>{rooms.map((r) => <option key={r} value={r} />)}</datalist>
+            </>
+          )}
+          <div className="obs-title-wrap">
+            <input ref={titleBox} className="obs-title-box" value={title} autoFocus enterKeyHint="done" autoCapitalize="sentences"
+              aria-label="What was seen" placeholder="What was seen — sealant missing at the storefront head"
+              aria-autocomplete="list" aria-expanded={suggesting && offered.length > 0}
+              onChange={(e) => { setTitle(e.target.value); setSuggesting(true); setPick(-1) }}
+              onFocus={() => setSuggesting(true)}
+              onBlur={() => window.setTimeout(() => setSuggesting(false), 150)}
+              onKeyDown={(e) => {
+                const open = suggesting && offered.length > 0
+                if (open && e.key === 'ArrowDown') { e.preventDefault(); setPick((n) => Math.min(offered.length - 1, n + 1)); return }
+                if (open && e.key === 'ArrowUp') { e.preventDefault(); setPick((n) => Math.max(-1, n - 1)); return }
+                if (open && e.key === 'Escape') { setSuggesting(false); return }
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  if (open && pick >= 0) { takeTitle(offered[pick]); return }
+                  void save(!existing && !pin && kept > 0)
+                }
+              }} />
+            {/* Titles typed before on this project that match (Jacob, 11/30). */}
+            {suggesting && offered.length > 0 && (
+              <ul className="obs-suggest" role="listbox" aria-label="Earlier titles">
+                {offered.map((t, n) => (
+                  <li key={t} role="option" aria-selected={n === pick}>
+                    <button type="button" className={n === pick ? 'on' : ''} onPointerDown={(e) => e.preventDefault()} onClick={() => takeTitle(t)}>{t}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <div className="obs-building-new">
-            <input value={newBuilding} onChange={(e) => setNewBuilding(e.target.value)} enterKeyHint="done"
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (newBuilding.trim()) chooseBuilding(newBuilding) } }}
-              placeholder={buildings.length ? 'Another building' : 'Building — e.g. Bldg A, Annex, Site'} aria-label="New building" />
-            <button type="button" disabled={!newBuilding.trim()} onClick={() => chooseBuilding(newBuilding)}>Add</button>
-          </div>
-        </div>
-      )}
-      {tagging && (
-        <div className="obs-tags">
-          <div className="obs-tag-trades">
-            {groups.map((g) => (
-              <button key={g.trade} type="button" className={`chip${(tagTrade ?? trade) === g.trade ? ' on' : ''}`} onClick={() => { if ((tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
-                <TagMark mark={g.mark} size={18} />{g.trade}
+          {/* Under the title: the day, the trade, the building and the tags (Jacob, 11/30). */}
+          <div className="obs-meta">
+            <input type="date" className="obs-date" value={observedOn} onChange={(e) => setObservedOn(e.target.value)} aria-label="Date" />
+            <button type="button" className={`chip obs-tag-open${trade ? ' set' : ''}`} onClick={() => { setTagging(!tagging); setPlacing(false) }}
+              aria-expanded={tagging} style={mark ? { borderColor: mark.colour } : undefined}>
+              {mark && <TagMark mark={mark} size={18} />}
+              {trade || '+ Trade'}
+            </button>
+            {area && (
+              <button type="button" className="chip obs-tag-open set obs-building-open" onClick={() => { setPlacing(!placing); setTagging(false) }}>
+                <BuildingGlyph />{area}
               </button>
+            )}
+            {tags.map((t) => (
+              <span key={t} className="chip obs-tag-chip">
+                {t}<button type="button" className="obs-tag-x" aria-label={`Take off ${t}`} onClick={() => flipTag(t)}>×</button>
+              </span>
             ))}
+            <button type="button" className="chip obs-tag-open obs-tag-add" aria-expanded={placing}
+              onClick={() => { setPlacing(!placing); setTagging(false) }}>+ Tag</button>
+            <select className="obs-status" value={status} onChange={(e) => setStatus(e.target.value as ObservationStatus)} aria-label="Status">
+              {(Object.keys(STATUS_LABELS) as ObservationStatus[]).map((s) => (
+                <option key={s} value={s}>{STATUS_LABELS[s]}</option>
+              ))}
+            </select>
           </div>
-          {groups.filter((g) => g.trade === (tagTrade ?? trade)).map((g) => (
-            <div key={g.trade} className="obs-tag-issues">
-              {g.tags.map((t) => (
-                <button key={t.label} type="button" className="chip" style={{ borderColor: g.colour }}
-                  onClick={() => {
-                    setTrade(g.trade)
-                    // The tag is what was seen until somebody says more; it never overwrites what was typed.
-                    if (!title.trim()) setTitle(t.label)
-                    else if (!title.toLowerCase().includes(t.label.toLowerCase())) setTitle(`${t.label} — ${title.trim()}`)
-                    setTagging(false)
-                    titleBox.current?.focus()
-                  }}><TagMark mark={markOfTag(g, t)} size={16} />{t.label}</button>
+          {placing && (
+            <div className="obs-tags obs-buildings">
+              <div className="obs-tags-h">Building</div>
+              <div className="obs-tag-trades">
+                {[...buildings, ...(area && !buildings.some((x) => x.toLowerCase() === area.toLowerCase()) ? [area] : [])].map((b) => (
+                  <button key={b} type="button" className={`chip${(settle(area, buildings) ?? '').toLowerCase() === b.toLowerCase() ? ' on' : ''}`} onClick={() => chooseBuilding((settle(area, buildings) ?? '').toLowerCase() === b.toLowerCase() ? null : b)}>
+                    <BuildingGlyph />{b}
+                  </button>
+                ))}
+                <span className="obs-building-new">
+                  <input value={newBuilding} onChange={(e) => setNewBuilding(e.target.value)} enterKeyHint="done"
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (newBuilding.trim()) chooseBuilding(newBuilding) } }}
+                    placeholder={buildings.length ? 'Another building' : 'Building — e.g. Bldg A'} aria-label="New building" />
+                  <button type="button" disabled={!newBuilding.trim()} onClick={() => chooseBuilding(newBuilding)}>Add</button>
+                </span>
+              </div>
+              {canHoldPunch() && (
+                <>
+                  <div className="obs-tags-h">Tags</div>
+                  <div className="obs-tag-trades">
+                    {offeredTags.map((t) => (
+                      <button key={t} type="button" className={`chip${tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? ' on' : ''}`} onClick={() => flipTag(t)}>{t}</button>
+                    ))}
+                    <span className="obs-building-new">
+                      <input value={newTag} onChange={(e) => setNewTag(e.target.value)} enterKeyHint="done"
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addTag(newTag) } }}
+                        placeholder="New tag" aria-label="New tag" />
+                      <button type="button" disabled={!newTag.trim()} onClick={() => addTag(newTag)}>Add</button>
+                    </span>
+                  </div>
+                </>
+              )}
+              <button type="button" className="link small" onClick={() => setPlacing(false)}>Done</button>
+            </div>
+          )}
+          {tagging && (
+            <div className="obs-tags">
+              <div className="obs-tag-trades">
+                {groups.map((g) => (
+                  <button key={g.trade} type="button" className={`chip${(tagTrade ?? trade) === g.trade ? ' on' : ''}`} onClick={() => { if ((tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
+                    <TagMark mark={g.mark} size={18} />{g.trade}
+                  </button>
+                ))}
+                {trade && <button type="button" className="chip obs-building-none" onClick={() => { setTrade(''); setTagTrade(null); setTagging(false) }}>No trade</button>}
+              </div>
+              {groups.filter((g) => g.trade === (tagTrade ?? trade)).map((g) => (
+                <div key={g.trade} className="obs-tag-issues">
+                  {g.tags.map((t) => (
+                    <button key={t.label} type="button" className="chip" style={{ borderColor: g.colour }}
+                      onClick={() => {
+                        setTrade(g.trade)
+                        // The tag is what was seen until somebody says more; it never overwrites what was typed.
+                        if (!title.trim()) setTitle(t.label)
+                        else if (!title.toLowerCase().includes(t.label.toLowerCase())) setTitle(`${t.label} — ${title.trim()}`)
+                        setTagging(false)
+                        titleBox.current?.focus()
+                      }}><TagMark mark={markOfTag(g, t)} size={16} />{t.label}</button>
+                  ))}
+                </div>
               ))}
             </div>
-          ))}
-        </div>
-      )}
+          )}
+        </section>
 
-      <label className="stack">What was seen
-        <input ref={titleBox} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus
-          enterKeyHint="done" autoCapitalize="sentences"
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void save(!existing && !pin && kept > 0) } }}
-          placeholder="Sealant missing at the head of the storefront" />
-      </label>
+        <section className="obs-quad obs-quad-notes" aria-label="Notes">
+          <span className="obs-attach-label">Notes</span>
+          <textarea rows={4} value={detail} onChange={(e) => setDetail(e.target.value)} aria-label="Notes" placeholder="More, if it needs it" />
+          <input className="obs-with" value={discussed} onChange={(e) => setDiscussed(e.target.value)} placeholder="Discussed with (optional)"
+            aria-label="Discussed with" list={`${listId}-people`} />
+          <datalist id={`${listId}-people`}>{people.map((n) => <option key={n} value={n} />)}</datalist>
+        </section>
 
-      <label className="stack">More, if it needs it
-        <textarea rows={3} value={detail} onChange={(e) => setDetail(e.target.value)} />
-      </label>
-
-      <div className="obs-attach">
-        <div>
+        <section className="obs-quad obs-quad-photos" aria-label="Photos">
           <span className="obs-attach-label">Photos</span>
           <Photos project={project} paths={photos} about={title.trim() || 'Observation'}
             editable onChange={setPhotos} onTrouble={onTrouble} />
@@ -297,7 +386,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
               onTaken={({ paths, labels, offPage }) => {
                 setFromPagePicking(false)
                 setPhotos((ps) => [...ps, ...paths.filter((p) => !ps.includes(p))])
-                // The labels come too: the first names it if it has no name yet; all are kept in its details.
+                // The labels come too: the first names it if it has no name yet; all are kept in its notes.
                 if (labels.length) {
                   if (!title.trim()) setTitle(labels[0])
                   const line = `Photos: ${labels.join('; ')}`
@@ -306,31 +395,21 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
                 if (offPage.length) fromPage.offPage(offPage)
               }} />
           )}
-        </div>
-        <div>
-          <span className="obs-attach-label">Tag to drawing</span>
+        </section>
+
+        <section className="obs-quad obs-quad-drawing" aria-label="Drawing tag">
+          <span className="obs-attach-label">Drawing tag</span>
           <div className="photo-strip">
-            {spots.map((p, n) => (
-              <span key={n} className="obs-spot-wrap">
-                <button type="button" className="photo obs-spot" onClick={() => setSpotting(n)} title="Move it">
-                  {p.thumb && <img src={p.thumb} alt="" />}
-                  {/* The tag as it will be on the drawing: its mark if a kind has been chosen, a plain pin if not. */}
-                  <span className="obs-spot-mark" aria-hidden="true">{mark ? <TagMark mark={mark} size={26} /> : <span className="obs-spot-pin" />}</span>
-                  <span className="obs-spot-no">{p.number ?? 'On a sheet'}</span>
-                </button>
-                {!(pin && n === 0) && <button type="button" className="obs-spot-off" aria-label={`Take the tag off ${p.number ?? 'the sheet'}`} title="Take off"
-                  onClick={() => setSpots((all) => all.filter((_, k) => k !== n))}>×</button>}
-              </span>
-            ))}
+            {spots.map(placeTile)}
             <button type="button" className="photo photo-add" onClick={() => setSpotting(spots.length)}>
               <span aria-hidden="true">+</span>
               <span className="small">{spots.length ? 'Another' : 'Drawing'}</span>
             </button>
           </div>
-        </div>
+          {pin && <p className="muted small">Pinned to the sheet it was raised from.</p>}
+        </section>
       </div>
 
-      {pin && <p className="muted small">Pinned to the sheet it was raised from.</p>}
       {spotting !== null && (
         <SheetSpot project={project} mark={mark}
           // A new place opens on the sheet the last one was put on: the same thing seen again is usually nearby.
@@ -339,8 +418,6 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           groups={groups} trade={trade}
           onTag={(tr, t) => {
             setTrade(tr)
-            // As when a tag is chosen on the form: it is what was seen until more is said, and it
-            // never overwrites what was typed.
             if (!t) return
             if (!title.trim()) setTitle(t.label)
             else if (!title.toLowerCase().includes(t.label.toLowerCase())) setTitle(`${t.label} — ${title.trim()}`)
@@ -349,8 +426,11 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           onClose={() => setSpotting(null)} />
       )}
 
-      <ObsPlaces project={project} types={types} typeId={typeId} madeOn={existing?.visit_id ?? visitId ?? null}
-        alsoOn={places.alsoOn} onPunch={places.onPunch} onChange={setPlaces} />
+      {/* What it is for: the field reports and punch lists it is on (Jacob, 11/30). Made on a
+          page, it starts on that page. */}
+      <ObsFor project={project} types={types} typeId={typeId} madeOn={existing?.visit_id ?? visitId ?? null}
+        alsoOn={places.alsoOn} onPunch={places.onPunch}
+        onChange={(next) => { setPlaces({ alsoOn: next.alsoOn, onPunch: next.onPunch }); if (next.clearType) setTypeId(null) }} />
 
       <div className="actions">
         <button className="primary" disabled={!title.trim() || busy} onClick={() => void save()}>
@@ -360,7 +440,6 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           <button disabled={!title.trim() || busy} onClick={() => void save(true)}>Keep and add another</button>
         )}
         <button className="link" onClick={onCancel}>{kept > 0 ? 'Done' : 'Cancel'}</button>
-        {kept > 0 && <span className="muted small" role="status">{kept} kept</span>}
         {/* At the far right, away from Save and Cancel (Jacob, 11/30); it asks first. */}
         {existing && (
           <button type="button" className="obs-delete-btn" disabled={busy} onClick={() => setDeleting(true)}>Delete</button>

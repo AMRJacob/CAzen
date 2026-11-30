@@ -1,0 +1,371 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { BookMenu } from './Notebook'
+import { ObservationForm } from './ObservationForm'
+import { ObsPicker } from './ObsPlaces'
+import { PunchExport } from './PunchExport'
+import { TagMark } from './TagMark'
+import { BuildingGlyph } from './BuildingGlyph'
+import { useFirm } from '../lib/firm'
+import { listCustomTags, markOf, type Tag } from '../lib/tags'
+import {
+  buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, nameOf, REMOVED_EVENT,
+  saveObservation, watchObservations, type Observation, type ObservationType,
+} from '../lib/observations'
+import { buildVisit, listVisits, removeVisit, saveVisit, setVisit, shortDay, type SiteVisit } from '../lib/visits'
+import { buildingsOf, buildingKey } from '../lib/buildings'
+import { filterPunch, groupPunch, NO_FILTER, roomsOf, SORTS, tagsOf, titleSuggestions, type PunchFilter, type SortBy } from '../lib/punch'
+import { readPref, writePref } from '../lib/prefs'
+import { today, usDate } from '../lib/dates'
+import { message } from '../lib/errors'
+import type { Project } from '../lib/types'
+
+/**
+ * The third notebook: punch lists (Jacob, 11/30 — it was \"Observations\"). Each page is a punch
+ * list with a date and a name; on it, a running list of observations under headings, which are
+ * whatever the list is sorted by. Items go in fast — a room, what is wrong, Enter — and open into
+ * the full observation for photos and a drawing tag. The page exports on the title block.
+ *
+ * A punch list is a notebook page (`site_visits`, kind 'punch'), and an item is an observation
+ * made on it or added to it — the same observation everywhere else it is listed.
+ */
+
+/** How a punch list is sorted and narrowed — kept on this device, per punch list. */
+const VIEW = (pageId: string) => `cazen.pref.punchView.${pageId}`
+/** The room typed last on a punch list, so the next item starts in it. */
+const ROOM = (pageId: string) => `cazen.pref.punchRoom.${pageId}`
+/** The building the observation form last used on a project today (see ObservationForm). */
+const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectId}`
+
+const onList = (o: Observation, id: string) => o.visit_id === id || (o.also_on ?? []).includes(id)
+
+export function PunchBook({ project }: { project: Project }) {
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const [ready, setReady] = useState<boolean | null>(canHoldPunch() ? true : null)
+  const [lists, setLists] = useState<SiteVisit[] | null>(null)
+  const [all, setAll] = useState<Observation[]>([])
+  const [types, setTypes] = useState<ObservationType[]>([])
+  const [custom, setCustom] = useState<Tag[]>([])
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const { firm } = useFirm()
+  const openId = params.get('list')
+  const open = lists?.find((l) => l.id === openId) ?? null
+
+  useEffect(() => { lookForPunch().then(setReady).catch(() => setReady(canHoldPunch())) }, [])
+  const load = useCallback(() => {
+    listVisits(project.id, 'punch').then((l) => setLists([...l].sort((a, b) => b.visited_on.localeCompare(a.visited_on) || b.created_at.localeCompare(a.created_at)))).catch(() => setLists([]))
+    listObservations(project.id).then(setAll).catch((e) => setTrouble(message(e)))
+  }, [project.id])
+  useEffect(() => { if (ready) load() }, [ready, load])
+  useEffect(() => { listTypes().then(setTypes).catch(() => setTypes([])) }, [])
+  useEffect(() => { if (firm) listCustomTags(firm.id).then(setCustom).catch(() => setCustom([])) }, [firm])
+  // Two people walking the same punch list see each other's items as they are made.
+  useEffect(() => {
+    try {
+      return watchObservations(project.id, {
+        added: (o) => setAll((l) => (l.some((x) => x.id === o.id) ? l : [o, ...l])),
+        changed: (o) => setAll((l) => l.map((x) => (x.id === o.id ? { ...x, ...o } : x))),
+        removed: (id) => setAll((l) => l.filter((x) => x.id !== id)),
+      })
+    } catch { return }
+  }, [project.id])
+  useEffect(() => {
+    const gone = (e: Event) => { const id = (e as CustomEvent<string>).detail; setAll((l) => l.filter((x) => x.id !== id)) }
+    window.addEventListener(REMOVED_EVENT, gone)
+    return () => window.removeEventListener(REMOVED_EVENT, gone)
+  }, [])
+
+  const goTo = (id: string | null) => setParams(id ? { list: id } : {}, { replace: false })
+
+  if (ready === null) return <p className="muted page-wait">Opening the book…</p>
+  if (!ready) {
+    return (
+      <section className="pb">
+        <h1 className="pb-h">Punch List</h1>
+        <div className="notice">
+          Punch lists need a change to CAzen’s database (migration <code>0055_punch_lists_and_tags</code>: rooms and tags on
+          observations, and punch lists as notebook pages) that has not been applied yet. Everything already on the punch list is
+          on the Observations list, under its Punch list tab.
+        </div>
+        <button className="link" onClick={() => navigate('/field-notes/observations')}>Observations list</button>
+      </section>
+    )
+  }
+
+  return (
+    <>
+      {trouble && <div className="notice error pb-trouble" onClick={() => setTrouble(null)}>{trouble}</div>}
+      {open
+        ? <PunchPage key={open.id} project={project} page={open} all={all} setAll={setAll} types={types} custom={custom}
+            onPage={(p) => setLists((l) => (l ?? []).map((x) => (x.id === p.id ? p : x)))}
+            onGone={() => { setLists((l) => (l ?? []).filter((x) => x.id !== open.id)); goTo(null) }}
+            onContents={() => goTo(null)} onNew={() => goTo(null)} onTrouble={setTrouble} />
+        : <Contents project={project} lists={lists} all={all}
+            onOpen={goTo}
+            onMade={(p) => { setLists((l) => [p, ...(l ?? [])]); goTo(p.id) }}
+            onClose={() => navigate('/project')} onTrouble={setTrouble} />}
+    </>
+  )
+}
+
+/** The book's first page: every punch list, newest first, and a new one. */
+function Contents({ project, lists, all, onOpen, onMade, onClose, onTrouble }: {
+  project: Project
+  lists: SiteVisit[] | null
+  all: Observation[]
+  onOpen: (id: string) => void
+  onMade: (p: SiteVisit) => void
+  onClose: () => void
+  onTrouble: (m: string) => void
+}) {
+  const navigate = useNavigate()
+  const [day, setDay] = useState(today())
+  const [name, setName] = useState('')
+  const nameBox = useRef<HTMLInputElement>(null)
+  async function start() {
+    try {
+      const p = { ...buildVisit(project.id, 'punch'), visited_on: day, title: name.trim() || 'Punch list' }
+      await saveVisit(p)
+      setName('')
+      onMade(p)
+    } catch (e) { onTrouble(message(e)) }
+  }
+  return (
+    <section className="pb">
+      <header className="pb-top">
+        <h1 className="pb-h">Punch List</h1>
+        <p className="lead">{project.number} {project.name} · a punch list is a dated page of items, under headings by room, building or trade.</p>
+      </header>
+      <div className="card pb-new">
+        <h2>New punch list</h2>
+        <div className="pb-new-row">
+          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Date" />
+          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name — e.g. Substantial completion walk"
+            aria-label="Name" onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void start() }} />
+          <button className="primary" onClick={() => void start()}>Start it</button>
+        </div>
+      </div>
+      {lists === null ? <p className="muted">Looking…</p> : !lists.length ? <p className="muted">No punch lists yet.</p> : (
+        <ul className="pb-lists">
+          {lists.map((l) => {
+            const items = all.filter((o) => onList(o, l.id))
+            const open = items.filter((o) => o.status !== 'closed').length
+            return (
+              <li key={l.id}>
+                <button className="pb-list" onClick={() => onOpen(l.id)}>
+                  <span className="pb-list-day">{shortDay(l.visited_on)}</span>
+                  <span className="pb-list-name">{l.title || 'Punch list'}</span>
+                  <span className="pb-list-n">{items.length ? `${open} open · ${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'No items yet'}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <p className="small"><button className="link" onClick={() => navigate('/field-notes/observations')}>All observations</button></p>
+      <BookMenu contents visit={false} newLabel="New punch list" onNew={() => nameBox.current?.focus()} onClose={onClose} />
+    </section>
+  )
+}
+
+/** One punch list, open. */
+function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, onContents, onNew, onTrouble }: {
+  project: Project
+  page: SiteVisit
+  all: Observation[]
+  setAll: React.Dispatch<React.SetStateAction<Observation[]>>
+  types: ObservationType[]
+  custom: Tag[]
+  onPage: (p: SiteVisit) => void
+  onGone: () => void
+  onContents: () => void
+  onNew: () => void
+  onTrouble: (m: string) => void
+}) {
+  const [view, setView] = useState<{ by: SortBy; filter: PunchFilter }>(() => readPref(VIEW(page.id), { by: 'room' as SortBy, filter: NO_FILTER }))
+  const keepView = (v: typeof view) => { setView(v); writePref(VIEW(page.id), v) }
+  const [room, setRoom] = useState(() => readPref<string>(ROOM(page.id), ''))
+  const [title, setTitle] = useState('')
+  const [suggest, setSuggest] = useState(false)
+  const [editing, setEditing] = useState<Observation | 'new' | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const titleBox = useRef<HTMLInputElement>(null)
+
+  const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
+  const shown = useMemo(() => filterPunch(items, view.filter), [items, view.filter])
+  const groups = useMemo(() => groupPunch(shown, view.by), [shown, view.by])
+  const tags = useMemo(() => tagsOf(items), [items])
+  const buildings = useMemo(() => buildingsOf(items), [items])
+  const rooms = useMemo(() => roomsOf(all), [all])
+  const offered = useMemo(() => titleSuggestions(title, all), [title, all])
+  const open = items.filter((o) => o.status !== 'closed').length
+  const sortLabel = SORTS.find((s) => s.key === view.by)!.label
+  const summary = [`sorted by ${sortLabel.toLowerCase()}`, view.filter.open ? 'open items' : '', view.filter.building ? buildings.find((b) => buildingKey(b) === view.filter.building) ?? '' : '', ...view.filter.tags.map((t) => `# ${t}`)].filter(Boolean).join(' · ')
+
+  /** Quick add: a room, what is wrong, Enter — kept at once, and the box is ready for the next. */
+  async function add(text = title) {
+    const t = text.trim()
+    if (!t) return
+    try {
+      const last = readPref<{ day: string; name: string } | null>(LAST_BUILDING(project.id), null)
+      const row = buildObservation({
+        projectId: project.id, typeId: null, title: t, room: room.trim() || null, visitId: page.id,
+        area: last && last.day === today() ? last.name : null,
+      })
+      setAll((l) => [row, ...l])
+      setTitle(''); setSuggest(false)
+      writePref(ROOM(page.id), room.trim())
+      titleBox.current?.focus()
+      await saveObservation(row)
+    } catch (e) { onTrouble(message(e)) }
+  }
+  // Ticked off at once; the change follows to the server (or waits for signal).
+  const tick = async (o: Observation) => {
+    const status = o.status === 'closed' ? 'open' : 'closed'
+    setAll((l) => l.map((x) => (x.id === o.id ? { ...x, status } : x)))
+    try { await editObservation(o, { status }) }
+    catch (e) { setAll((l) => l.map((x) => (x.id === o.id ? o : x))); onTrouble(message(e)) }
+  }
+  const rename = (patch: Partial<SiteVisit>) => { void setVisit(page.id, patch).catch((e) => onTrouble(message(e))); onPage({ ...page, ...patch }) }
+
+  if (editing) {
+    return (
+      <section className="pb pb-form">
+        <ObservationForm project={project} types={types} known={all} visitId={page.id} day={today()}
+          existing={editing === 'new' ? undefined : editing}
+          initial={editing === 'new' ? { room, title } : undefined}
+          onSaved={(o, another) => {
+            setAll((l) => [o, ...l.filter((x) => x.id !== o.id)])
+            if (editing === 'new') { setTitle(''); if (o.room) { setRoom(o.room); writePref(ROOM(page.id), o.room) } }
+            if (!another) setEditing(null)
+          }}
+          onDeleted={() => setEditing(null)}
+          onCancel={() => setEditing(null)} onTrouble={onTrouble} />
+      </section>
+    )
+  }
+
+  return (
+    <section className="pb pb-page">
+      <header className="pb-page-head">
+        <input type="date" className="pb-day" value={page.visited_on} aria-label="Date" onChange={(e) => e.target.value && rename({ visited_on: e.target.value })} />
+        <input className="pb-name" defaultValue={page.title ?? ''} placeholder="Punch list" aria-label="Name"
+          onBlur={(e) => { if (e.target.value.trim() !== (page.title ?? '')) rename({ title: e.target.value.trim() || null }) }} />
+        <span className="pb-count">{open} open · {items.length} {items.length === 1 ? 'item' : 'items'}</span>
+      </header>
+
+      {/* Quick add (Jacob, 11/30: rapid creation). Room stays for the next one. */}
+      <div className="pb-add">
+        <input className="pb-room" value={room} onChange={(e) => setRoom(e.target.value)} placeholder="Room / location"
+          aria-label="Room or location" list="pb-rooms" autoCapitalize="words" />
+        <datalist id="pb-rooms">{rooms.map((r) => <option key={r} value={r} />)}</datalist>
+        <div className="pb-title-wrap">
+          <input ref={titleBox} className="pb-title" value={title} placeholder="What needs doing — Enter to add" aria-label="What needs doing"
+            enterKeyHint="done" autoCapitalize="sentences"
+            onChange={(e) => { setTitle(e.target.value); setSuggest(true) }} onFocus={() => setSuggest(true)}
+            onBlur={() => window.setTimeout(() => setSuggest(false), 150)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void add() } if (e.key === 'Escape') setSuggest(false) }} />
+          {suggest && offered.length > 0 && (
+            <ul className="obs-suggest" role="listbox" aria-label="Earlier titles">
+              {offered.map((t) => <li key={t}><button type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => void add(t)}>{t}</button></li>)}
+            </ul>
+          )}
+        </div>
+        <button className="primary" disabled={!title.trim()} onClick={() => void add()}>Add</button>
+        <button title="Open the full observation: photos, drawing tag, tags" onClick={() => setEditing('new')}>Details…</button>
+      </div>
+
+      <div className="pb-bar">
+        <label className="inline-field">Sort by
+          <select value={view.by} onChange={(e) => keepView({ ...view, by: e.target.value as SortBy })}>
+            {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+        </label>
+        <label className="small pb-openonly"><input type="checkbox" checked={view.filter.open} onChange={(e) => keepView({ ...view, filter: { ...view.filter, open: e.target.checked } })} /> Open only</label>
+        {buildings.length > 0 && (
+          <select value={view.filter.building ?? ''} aria-label="Building" onChange={(e) => keepView({ ...view, filter: { ...view.filter, building: e.target.value || null } })}>
+            <option value="">All buildings</option>
+            {buildings.map((b) => <option key={b} value={buildingKey(b)}>{b}</option>)}
+          </select>
+        )}
+        {tags.map((t) => {
+          const on = view.filter.tags.some((x) => x.toLowerCase() === t.toLowerCase())
+          return <button key={t} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on}
+            onClick={() => keepView({ ...view, filter: { ...view.filter, tags: on ? view.filter.tags.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...view.filter.tags, t] } })}># {t}</button>
+        })}
+        <span className="pb-bar-end">
+          <button className="link" onClick={() => setPicking(true)}>Add existing</button>
+          <button className="primary-lite" disabled={!shown.length} onClick={() => setExporting(true)}>Export PDF</button>
+        </span>
+      </div>
+
+      {!items.length ? <div className="card muted">Nothing on this punch list yet. Type a room and what needs doing above.</div>
+        : !shown.length ? <div className="card muted">Nothing here as it is filtered.</div>
+          : groups.map((g, i) => (
+            <div key={g.name ?? i} className="pb-group">
+              {g.name && <h3 className="pb-group-h">{g.name} <span className="muted small">{g.items.filter((o) => o.status !== 'closed').length} open</span></h3>}
+              <ul className="pb-items">
+                {g.items.map((o) => {
+                  const mark = markOf(o.trade, o.title, custom)
+                  return (
+                    <li key={o.id} className={`pb-item${o.status === 'closed' ? ' done' : ''}`}>
+                      <input type="checkbox" checked={o.status === 'closed'} onChange={() => void tick(o)} aria-label={o.status === 'closed' ? `Reopen ${o.title}` : `Close ${o.title}`} />
+                      <button className="pb-item-main" onClick={() => setEditing(o)}>
+                        <span className="pb-item-no">{mark && <TagMark mark={mark} size={16} />}{nameOf(o, types, custom)}</span>
+                        {view.by !== 'room' && o.room && <span className="obs-row-room">{o.room}</span>}
+                        <span className="pb-item-t">{o.title}</span>
+                        <span className="pb-item-side">
+                          {view.by !== 'building' && o.area && <span className="muted small obs-row-building"><BuildingGlyph size={12} />{o.area}</span>}
+                          {(o.tags ?? []).map((t) => <span key={t} className="tag">{t}</span>)}
+                          {o.photos.length > 0 && <span className="muted small" title="Photos">▣ {o.photos.length}</span>}
+                          {o.sheet_id && <span className="muted small" title="Tagged on a drawing">⌖</span>}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+
+      <p className="small pb-foot"><button className="link pb-delete" onClick={() => setAsking(true)}>Delete this punch list</button></p>
+
+      {picking && (
+        <ObsPicker title="Add existing observations to this punch list" all={all} types={types} skip={(o) => onList(o, page.id)}
+          onClose={() => setPicking(false)}
+          onAdd={async (list) => {
+            setPicking(false)
+            for (const o of list) {
+              try { const next = await editObservation(o, { also_on: [...(o.also_on ?? []), page.id] }); setAll((l) => l.map((x) => (x.id === o.id ? next : x))) }
+              catch (e) { onTrouble(message(e)) }
+            }
+          }} />
+      )}
+      {exporting && (
+        <PunchExport project={project} page={page} groups={groups} types={types} custom={custom} summary={summary}
+          onClose={() => setExporting(false)} onTrouble={onTrouble} />
+      )}
+      {asking && (
+        <div className="take-ask" role="alertdialog" aria-label="Delete this punch list" onClick={() => setAsking(false)}>
+          <div className="take-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete {page.title || 'this punch list'} · {usDate(page.visited_on)}?</h3>
+            <p className="muted small">The punch list goes. Its {items.length} {items.length === 1 ? 'item stays' : 'items stay'} on the Observations list, and on anything else they are on. This can’t be undone.</p>
+            <div className="take-choices">
+              <button className="take-remove" onClick={async () => { try { await removeVisit(page.id); setAsking(false); onGone() } catch (e) { onTrouble(message(e)) } }}><strong>Delete the punch list</strong></button>
+            </div>
+            <button className="link" onClick={() => setAsking(false)}>Keep it</button>
+          </div>
+        </div>
+      )}
+      <BookMenu contents visit={false} newLabel="New punch list" onNew={onNew} onClose={onContents}
+        extra={[
+          { label: 'Add item', icon: 'add', act: () => titleBox.current?.focus() },
+          { label: 'Export', icon: 'export', act: shown.length ? () => setExporting(true) : undefined },
+          { label: 'Contents', icon: 'contents', act: onContents },
+        ]} />
+    </section>
+  )
+}

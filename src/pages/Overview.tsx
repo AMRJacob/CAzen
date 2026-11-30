@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BuildLine } from '../components/BuildNote'
 import { Link } from 'react-router-dom'
 import { useProject } from '../lib/project'
 import { listContracts, loadContract } from '../lib/payappsDb'
@@ -179,6 +180,7 @@ export default function Overview() {
         </div>
       </div>
       <p className="muted small ov-foot">Contract and progress are from the latest pay application; benchmarks are from the construction schedule; {NOTHING} means there is no figure.</p>
+      <BuildLine />
     </section>
   )
 }

@@ -2,13 +2,14 @@ import { NavLink } from 'react-router-dom'
 
 /**
  * The notebooks, as the thing you reach for: a table top with the three books lying on it —
- * field notes, meeting notes, observations — each its own colour with its initials on the
+ * field notes, meeting notes, punch lists — each its own colour with its initials on the
  * cover. In the sidebar it is the menu itself, small; the book that is open is lifted.
  */
 const BOOKS: { mono: string; name: string; to: string; tone: string; line: string }[] = [
   { mono: 'Fn', name: 'Field Notes', to: '/field-notes/reports', tone: 'fn', line: 'Site visits' },
   { mono: 'Mn', name: 'Meeting Notes', to: '/field-notes/meetings', tone: 'mn', line: 'Meetings' },
-  { mono: 'Ob', name: 'Observations', to: '/field-notes/observations', tone: 'ob', line: 'Everything observed, and the punch list' },
+  // The third book was Observations; it is punch lists now (Jacob, 11/30). Observations are still a list of their own.
+  { mono: 'Pl', name: 'Punch List', to: '/field-notes/punch', tone: 'ob', line: 'Dated punch lists, item by item' },
 ]
 
 export function Shelf({ job, small = false }: { job?: string | null; small?: boolean }) {

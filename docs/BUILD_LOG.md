@@ -11,6 +11,71 @@ from it.
 
 ---
 
+# Checkpoint — 2026-11-30, 18:30 CST (punch lists as a book; the observation window in four parts; version number)
+
+Jacob, 17:03: titles autofilled from earlier ones; the observation types (Non-conforming…) are
+confusing; title, notes, photos and drawing tag as the four primary parts; date and tags under the
+title, custom tags (building, non-conforming) for filtering; at the foot what the observation is
+for, defaulting to the field report or punch list it was made from; the third notebook becomes
+Punch List — dated punch lists, a running list under headings, rapid adding; and a punch list
+exported on the title block with each item a horizontal ribbon. His answers to four questions:
+**remove** the types; **keep the trade** its own chip; a **Room / Location** typed before the
+title, with headings **by however the list is sorted**; ribbons show **all photos, each hideable
+in the preview**.
+
+**Migration `0055_punch_lists_and_tags.sql` is written and NOT applied** — refused from this
+session. It adds `observations.room` and `observations.tags` (text[], default empty) and allows
+`site_visits.kind = 'punch'`; no row changes. One probe (`canHoldPunch`) gates all of it: until it
+is applied the room box and tags are not shown or sent, and the Punch List book says it is waiting.
+
+- **The observation window** (`ObservationForm`): four parts — *What was seen* (Room / location
+  above the title; under it date, trade, building, tags, status), *Notes* (with Discussed with),
+  *Photos*, *Drawing tag* — two by two on a desk, stacked on a phone. **Type chips are gone**: a new
+  observation has no type; an existing one keeps its stored type, and one made under a non-punch
+  type shows that type's name as a tag (saved as a tag when it is next saved).
+- **Title suggestions**: earlier titles on the project that start with, then contain, what is typed
+  (two letters up), most used first; arrows and Enter, or a touch (`titleSuggestions`).
+- **Tags**: *+ Tag* opens Building (single) and Tags (several): the project's tags, then starters
+  (Non-conforming, Needs clarification, Progress, Owner item, Safety — mine), and a box for a new one.
+- **For** (replaces the On row, `ObsFor`): the field-report page or punch list it was made on,
+  others it is on, *+ Punch list…*, *+ Field report…*. An item still on the old punch list (by a
+  punch type or by hand) shows *Punch list (earlier)*; taking it off clears both.
+- **Punch List book** (`src/components/PunchBook.tsx`, `/field-notes/punch`; third book on the
+  shelf is now *Pl*, and in the phone's More): contents of dated punch lists with open / total
+  counts, and *New punch list* (date, name). A list: a sticky quick-add bar — Room (kept per list)
+  and what needs doing, Enter adds and keeps focus; a suggestion touched adds it at once; *Details…*
+  opens the full window with room and words carried. Sort by room / building / trade / number /
+  date — headings follow the sort, empty ones last; *Open only*, building, tag filters; kept per
+  list on the device. A tick closes or reopens an item at once. *Add existing*, *Export PDF*,
+  *Delete this punch list* (its items stay on the Observations list). Corner menu: Close, New punch
+  list, Add item, Export, Contents (`BookMenu` exported, with `extra`).
+- **Export** (`PunchExport`, `punchPdf`, `punchImages`): a preview of every ribbon under its
+  heading; touching a photo or the drawing leaves it out (kept per list). The PDF uses the firm's
+  field report layout as the title block — its title reads *Punch List*; weather, time,
+  participants, the minutes disclaimer and the body are taken out — then the list's name, date and
+  sort, then ribbons: number, room, title, notes (without *Discussed with*), trade and tags, CLOSED,
+  on the left; photos and a crop of the drawing round the tag (ringed in its trade's colour, sheet
+  number in the corner) in rows on the right. A ribbon is kept within one page; pictures beyond a
+  page's worth are left off and *+n more not printed* is said. Page numbers where the field report
+  puts its own. A gap is left where TIME was on the built-in layout; on AMR's own template not seen.
+- **Observations list**: rows show room and tags; a row of tag chips filters (all chosen must be
+  present); the Punch list tab lists everything on any punch list plus the earlier punch list.
+- **Version number** (Jacob, 17:17: the phone was still on the old viewer — it stopped at 800%):
+  each build is stamped with its commit and time (`__CAZEN_BUILD__`, `version.json`), shown at the
+  foot of Settings and the project page. A home-screen app brought back to the front keeps running
+  the code it had; now, on coming to the front, going online and every 30 minutes, the live
+  `version.json` (never cached by the service worker) is read and a bar offers *Reload* when it
+  differs. It never reloads by itself. It can only help once a phone is running this build.
+- Checks: `checks/punch.test.ts`; `checks/t_punch.py` (desk and phone: list made, three quick adds
+  sent with room and list, headings by room and trade, add existing, tick, preview with one photo
+  hidden, PDF read back — one page, 2 images, rooms, CLOSED, tags, page number; the four parts, no
+  type chips, tags added and saved, Details carrying room and words; version line). `t_buildings`,
+  `t_obsdelete` (both sizes), `t_obstabs` rerun. `t_places`, `t_tag`, `t_obshead` still look for the
+  type chips and are stale. Test browser and stand-in only; the drawing crop was only seen on the
+  stand-in's blank sheet.
+
+---
+
 # Checkpoint — 2026-11-30, 17:40 CST (deleting an observation)
 
 Jacob, 16:52: delete observations, with a warning, from the observation and from the
