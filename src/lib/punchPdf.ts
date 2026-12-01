@@ -35,7 +35,7 @@ export interface PunchDoc {
  * belongs only to a report — weather, time, participants, the minutes disclaimer, the body —
  * comes out. Where the ribbons start on the first page is under what is left.
  */
-export function punchHeader(fr: Layout): { first: Layout; later: Layout; top: number; pageEl: FieldEl | null; cont: { top: number; bottom: number } } {
+export function punchHeader(fr: Layout): { first: Layout; later: Layout; top: number; title: { x: number; y: number; w: number }; pageEl: FieldEl | null; cont: { top: number; bottom: number } } {
   const flow = fr.elements.find((e): e is FieldEl => e.type === 'field' && !!e.flow)
   const out: El[] = []
   const gone: { y: number; h: number }[] = []
@@ -53,25 +53,62 @@ export function punchHeader(fr: Layout): { first: Layout; later: Layout; top: nu
   }
   // A rule that only framed something taken out goes with it.
   const kept = out.filter((e) => !(e.type === 'line' && gone.some((g) => Math.abs(e.y - g.y) < 14 || Math.abs(e.y - (g.y + g.h)) < 14)))
+  const cont = fr.continuation ?? { top: 128, bottom: 744 }
+
+  // The punch list's name goes where the report's DATE row starts, and the rows left under it —
+  // DATE, LOCATION — close up beneath it, one after another, where TIME and WEATHER were taken
+  // out (Jacob, 12/1). The items start straight after.
+  // DATE is its own text on a firm's layout, or the date field's own label on the built-in one.
+  const date = kept.find((e) => e.type === 'text' && /^date\b/i.test(e.text.trim()))
+    ?? kept.find((e) => e.type === 'field' && e.field === 'fr.date')
+  if (date) {
+    const end = flow?.y ?? PAGE_H * 0.6
+    const region = kept.filter((e) => !e.repeat && e.y >= date.y - 2 && e.y < end)
+    const rows = new Map<number, El[]>()
+    for (const e of region) { const k = Math.round(e.y / 4); rows.set(k, [...(rows.get(k) ?? []), e]) }
+    const moved = new Map<El, El>()
+    let y = date.y + TITLE_H + 6
+    for (const k of [...rows.keys()].sort((a, b) => a - b)) {
+      const row = rows.get(k)!
+      const at = Math.min(...row.map((e) => e.y))
+      for (const e of row) moved.set(e, { ...e, y: y + (e.y - at) })
+      // A field taller than its text (LOCATION allows two lines) keeps its height.
+      y += Math.max(...row.map((e) => e.h)) + 4
+    }
+    const first = kept.map((e) => moved.get(e) ?? e)
+    return {
+      first: { ...fr, elements: first },
+      later: { ...fr, elements: kept.filter((e) => e.repeat) },
+      title: { x: date.x, y: date.y, w: PAGE_W - date.x - M },
+      top: y + 4,
+      pageEl,
+      cont,
+    }
+  }
+
+  // A layout with no DATE row: the name under what is there.
   const header = kept.filter((e) => e.y < (flow?.y ?? 400) && e.y < PAGE_H * 0.6)
   const bottom = Math.max(110, ...header.filter((e) => e.type !== 'line' || e.w > 100).map((e) => e.y + e.h))
-  const cont = fr.continuation ?? { top: 128, bottom: 744 }
+  const at = Math.min(flow?.y ?? bottom + 14, bottom + 14)
   return {
     first: { ...fr, elements: kept },
     later: { ...fr, elements: kept.filter((e) => e.repeat) },
-    top: Math.min(flow?.y ?? bottom + 14, bottom + 14),
+    title: { x: M, y: at, w: W },
+    top: at + TITLE_H + 10,
     pageEl,
     cont,
   }
 }
 
+/** The punch list's name in the header. */
+const TITLE_H = 16
 const M = 36, W = PAGE_W - 2 * M
 const TEXT_W = 186, GAP = 10
 const PIC_X = M + TEXT_W + GAP, PIC_W = W - TEXT_W - GAP
 const PIC_H = 92, PIC_GAP = 6, PAD = 7
 const HEAD_H = 24
 
-interface Placed { page: number; y: number; kind: 'heading' | 'item'; text?: string; item?: RibbonItem; h: number; lines?: Lines; rows?: Row[] }
+interface Placed { page: number; y: number; kind: 'heading' | 'item'; text?: string; item?: RibbonItem; h: number; lines?: Lines; rows?: Row[]; textW?: number }
 interface Lines { name: string; room: string; title: string[]; detail: string[]; tags: string; status: string }
 interface Row { pics: { pic: Picture; w: number; drawing: boolean }[] }
 
@@ -101,16 +138,19 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
   const lineH = (size: number) => size * 1.28
   const placed: Placed[] = []
   let page = 0
-  const top0 = head.top + 22, topN = head.cont.top, bottom = head.cont.bottom
+  const top0 = head.top, topN = head.cont.top, bottom = head.cont.bottom
   let y = top0
   const room = (h: number) => { if (y + h > bottom && y > (page === 0 ? top0 : topN)) { page++; y = topN } }
   for (const g of doc.groups) {
     if (g.name) { room(HEAD_H + 40); placed.push({ page, y, kind: 'heading', text: g.name, h: HEAD_H }); y += HEAD_H }
     for (const item of g.items) {
+      // With nothing to show beside it, an item's words take the whole width of its ribbon.
+      const pictured = item.photos.length > 0 || !!item.drawing
+      const textW = (pictured ? TEXT_W : W) - 2 * PAD
       const lines: Lines = {
         name: safe(item.name), room: safe((item.room ?? '').toUpperCase()),
-        title: wrap(safe(item.title), bold, 9.5, TEXT_W - 2 * PAD),
-        detail: item.detail ? wrap(safe(item.detail), font, 8, TEXT_W - 2 * PAD).slice(0, 14) : [],
+        title: wrap(safe(item.title), bold, 9.5, textW),
+        detail: item.detail ? wrap(safe(item.detail), font, 8, textW).slice(0, 14) : [],
         tags: safe([item.trade, ...item.tags].filter(Boolean).join('  ·  ')),
         status: item.closed ? 'CLOSED' : '',
       }
@@ -120,9 +160,9 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
       const most = Math.max(1, Math.floor((bottom - topN - 2 * PAD) / (PIC_H + PIC_GAP)))
       if (rows.length > most) rows = rows.slice(0, most)
       const picH = rows.length ? PAD + rows.length * PIC_H + (rows.length - 1) * PIC_GAP + PAD : 0
-      const h = Math.max(textH, picH, 40)
+      const h = Math.max(textH, picH, 34)
       room(h + 6)
-      placed.push({ page, y, kind: 'item', item, h, lines, rows })
+      placed.push({ page, y, kind: 'item', item, h, lines, rows, textW })
       y += h + 6
     }
   }
@@ -140,11 +180,11 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
   const T = (pg: PDFPage, s: string, x: number, yTop: number, size: number, f: PDFFont = font, color = ink) =>
     pg.drawText(s, { x, y: PAGE_H - yTop - size, size, font: f, color })
 
-  // Under the header on the first page: which punch list, and how it is ordered.
-  T(sheets[0], safe(doc.title), M, head.top, 11, bold)
-  const sub = safe([doc.day, doc.summary].filter(Boolean).join('  ·  '))
-  T(sheets[0], sub, PAGE_W - M - font.widthOfTextAtSize(sub, 8), head.top + 2, 8, font, muted)
-  sheets[0].drawLine({ start: { x: M, y: PAGE_H - head.top - 16 }, end: { x: PAGE_W - M, y: PAGE_H - head.top - 16 }, thickness: 0.75, color: ink })
+  // The punch list's name, in the header (Jacob, 12/1). How the list is sorted is not printed.
+  const name = safe(doc.title)
+  let size = 13
+  while (size > 9 && bold.widthOfTextAtSize(name, size) > head.title.w) size -= 0.5
+  T(sheets[0], name, head.title.x, head.title.y, size, bold)
 
   const images = new Map<Picture, Awaited<ReturnType<typeof out.embedJpg>>>()
   const imageOf = async (p: Picture) => { if (!images.has(p)) images.set(p, await out.embedJpg(p.bytes)); return images.get(p)! }
@@ -162,7 +202,7 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
     pg.drawRectangle({ x: M, y: Y, width: 2.4, height: pl.h, color: it.closed ? rule : accent })
     let ty = pl.y + PAD
     T(pg, L.name, M + PAD, ty, 9, bold)
-    if (L.status) T(pg, L.status, M + TEXT_W - PAD - bold.widthOfTextAtSize(L.status, 7), ty + 1, 7, bold, muted)
+    if (L.status) T(pg, L.status, M + PAD + pl.textW! - bold.widthOfTextAtSize(L.status, 7), ty + 1, 7, bold, muted)
     ty += lineH(9)
     if (L.room) { T(pg, L.room, M + PAD, ty, 7.5, bold, muted); ty += lineH(7.5) }
     for (const l of L.title) { T(pg, l, M + PAD, ty, 9.5, bold); ty += lineH(9.5) }

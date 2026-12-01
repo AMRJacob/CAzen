@@ -3,7 +3,7 @@ headings by the sort; the observation window as four parts with title suggestion
 exported on the field report's title block as ribbons, photos hideable in the preview. "phone" for a phone."""
 from common import *
 from t_fix import extra as sheets, S1, R1
-import json, sys, io, re
+import json, sys, io, re, os
 PH=len(sys.argv)>1 and sys.argv[1]=='phone'
 pdf=open('sheet.pdf','rb').read(); jp={k:open(f'/tmp/{k}.jpg','rb').read() for k in ('ph1','ph2')}
 TYPES=[{'id':'t-nc','firm_id':FIRM,'code':'N','name':'Non-conforming','position':0,'is_punch':False}]
@@ -33,7 +33,7 @@ def patch_visits(r):
     p_=json.loads(r.post_data); i=re.search(r'id=eq\.([0-9a-f-]+)',r.url).group(1)
     state['visits']=[{**v,**p_} if v['id']==i else v for v in state['visits']]; return []
 extra=dict(sheets); extra.update({'observations':get_obs,'POST:observations':post_obs,'PATCH:observations':patch_obs,'observation_types':TYPES,
-  'site_visits':get_visits,'POST:site_visits':post_visits,'PATCH:site_visits':patch_visits,'note_pads':[],'pad_marks':[],'project_people':[],'observation_tags':[],'doc_templates':[]})
+  'site_visits':get_visits,'POST:site_visits':post_visits,'PATCH:site_visits':patch_visits,'note_pads':[],'pad_marks':[],'project_people':[],'observation_tags':[],'doc_templates':(lambda r: [{'kind':'field_report','settings':json.load(open(os.environ['FR_LAYOUT']))}]) if os.environ.get('FR_LAYOUT') else []})
 def files(route):
     body=route.request.post_data or ''
     name='ph1.jpg' if 'ph1' in body else 'ph2.jpg' if 'ph2' in body else 'sheet.pdf'

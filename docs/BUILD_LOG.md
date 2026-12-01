@@ -11,6 +11,25 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 10:35 CST (the punch list PDF's heading, tighter)
+
+Jacob, 09:58, marked up an export: the punch list's name up into the heading, DATE and LOCATION
+closed up, the list moved up, and the "date · sorted by …" note gone.
+
+- **The name is in the heading**, bold, where the field report's DATE row starts; DATE, LOCATION
+  (and anything else left in that block) are stacked under it row by row, closing the gaps where
+  TIME and WEATHER were taken out; the items start straight after. On AMR's layout (read from
+  production for the check, not stored in the repository) the list now starts at about 214 pt
+  from the top, where it was at about 336 pt. The built-in layout, whose DATE is the date field's own
+  label, is handled the same way.
+- **The sort note is not printed** any more (the window still shows it).
+- **An item with no photo or drawing** uses the whole width of its ribbon for its words, so it takes
+  fewer lines; the least height of a ribbon is 34 pt (was 40).
+- `t_punch.py` with `FR_LAYOUT=<file>` uses a firm's own field report layout for the export; run
+  both ways.
+
+---
+
 # Checkpoint — 2026-12-01, 10:20 CST (buildings are a choice per punch list)
 
 Jacob, 09:54: buildings as an option when a punch list is started, which can be turned on later;
