@@ -11,7 +11,8 @@ import type { Mark } from './tags'
  * inches tall.
  */
 
-export interface Picture { bytes: Uint8Array; width: number; height: number }
+/** `scale` sizes it on a ribbon, against the usual height (1); `drawing` marks the drawing crop. */
+export interface Picture { bytes: Uint8Array; width: number; height: number; scale?: number; drawing?: boolean }
 
 /** Long side of a photograph on a ribbon: about 300 dpi at 2 inches. */
 const PHOTO_LONGEST = 900

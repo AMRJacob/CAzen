@@ -2,6 +2,7 @@ import { photoForPrint, sheetPainter, type Picture } from './punchImages'
 import { drawRibbon, drawRibbonHeading, imageCache, measureRibbon, ribbonInk, RIBBON, type RibbonItem } from './ribbons'
 import { STATUS_LABELS, type Observation } from './observations'
 import { markOf, type Tag } from './tags'
+import { arranged } from './ribbonLook'
 import { hexToRgb, type TailBlock } from './templates/render'
 import type { ProjectStore } from './files'
 import type { PDFDocument } from 'pdf-lib'
@@ -16,9 +17,12 @@ export async function observationsTail(project: ProjectStore, list: Observation[
   const crop = sheetPainter(project)
   const items: RibbonItem[] = []
   for (const [k, o] of list.entries()) {
-    const photos: Picture[] = []
-    for (const path of o.photos) { try { photos.push(await photoForPrint(project, path)) } catch { /* not to hand: left off */ } }
-    const drawing = o.sheet_id && o.region ? await crop(o, markOf(o.trade, o.title, custom)).catch(() => null) : null
+    const got: { key: string; pic: Picture }[] = []
+    for (const path of o.photos) { try { got.push({ key: path, pic: await photoForPrint(project, path) }) } catch { /* not to hand: left off */ } }
+    const cropped = o.sheet_id && o.region ? await crop(o, markOf(o.trade, o.title, custom)).catch(() => null) : null
+    // As arranged for this observation: order, size, crop, left off (12/1).
+    const { all: photos } = await arranged(o.id, got, cropped)
+    const drawing = null
     items.push({
       name: String(k + 1), room: o.room ?? null, title: o.title,
       detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,

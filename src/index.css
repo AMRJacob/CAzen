@@ -4339,3 +4339,24 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .pb-group.ghost { border-radius: 10px; }
 .pb-dropline { position: fixed; z-index: 1001; height: 3px; margin-top: -1px; border-radius: 3px; background: var(--moss); box-shadow: 0 0 0 3px color-mix(in srgb, var(--moss) 25%, transparent); pointer-events: none; animation: pb-line .25s ease-out; }
 @keyframes pb-line { from { opacity: 0; transform: scaleX(.6); } to { opacity: 1; transform: none; } }
+/* Arrange photos on a ribbon (12/1). */
+.arr-card { width: min(640px, 100%); max-height: 92vh; overflow-y: auto; }
+.arr-stage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 9px; max-width: 100%; padding: 10px; margin: 8px 0 12px; background: #f6f4ef; border: 1px solid #d9d6cc; border-radius: 6px; box-sizing: content-box; }
+.arr-tile { position: relative; flex: none; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 0 0 1px #c9c6bd; background: #fff; }
+.arr-tile.drawing { box-shadow: 0 0 0 1px #2b2d2c; }
+.arr-tile.off { opacity: .3; }
+.arr-pic { position: absolute; inset: 0; overflow: hidden; }
+.arr-pic img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.arr-acts { position: absolute; left: 4px; top: 4px; display: none; gap: 4px; }
+.arr-tile:hover .arr-acts, .arr-tile:focus-within .arr-acts { display: flex; }
+@media (hover: none) { .arr-acts { display: flex; } }
+.arr-acts button { padding: 2px 7px; font-size: 11.5px; border-radius: 999px; background: rgba(255,255,255,.92); border: 1px solid #c9c6bd; }
+.arr-size { position: absolute; right: -6px; bottom: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--moss); border: 2px solid #fff; cursor: nwse-resize; touch-action: none; }
+
+.ir-obs { margin: 14px 0; }
+.ir-obs h3 { margin: 0 0 4px; font-size: 15px; }
+.ir-obs ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ir-obs li { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); }
+.ir-obs-n { width: 22px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ir-obs-t { flex: 1; min-width: 0; }
+.pe-arrange { align-self: center; }

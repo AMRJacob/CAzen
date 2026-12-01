@@ -21,6 +21,8 @@ import { FORM_LABELS, firmValues, headingsIn, inputFieldsFor, outlineOf, tradeSu
 import { momentOf, weatherAt } from '../lib/weather'
 import { prependTo, renderForm, type TailBlock } from '../lib/templates/render'
 import { observationsTail } from '../lib/obsTail'
+import { LOOK_EVENT } from '../lib/ribbonLook'
+import { ArrangePhotos } from '../components/ArrangePhotos'
 import type { Observation } from '../lib/observations'
 import { loadLayouts } from '../lib/templates/store'
 import type { FormKind, Layout } from '../lib/templates/types'
@@ -88,7 +90,11 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
   const [tailState, setTailState] = useState<'none' | 'making' | 'ready' | 'failed'>('none')
   // Made once for a set of observations as they are: not again each time the form redraws, which
   // in use could start it over before it finished, so the observations never printed (12/1).
-  const obsKey = (observations ?? []).map((o) => `${o.id}:${o.updated_at}`).join(',')
+  // Arranging an observation's photos (order, size, crop) makes them again.
+  const [looks, setLooks] = useState(0)
+  useEffect(() => { const on = () => setLooks((n) => n + 1); window.addEventListener(LOOK_EVENT, on); return () => window.removeEventListener(LOOK_EVENT, on) }, [])
+  const [arranging, setArranging] = useState<Observation | null>(null)
+  const obsKey = (observations ?? []).map((o) => `${o.id}:${o.updated_at}`).join(',') + `#${looks}`
   const latest = useRef({ project, observations })
   latest.current = { project, observations }
   useEffect(() => {
@@ -311,6 +317,19 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
         )}
       </div>
       {project && sheet.items.length > 0 && <PhotoSheet project={project} state={sheet} onChange={changeSheet} />}
+      {project && observations && observations.length > 0 && (
+        <div className="card ir-obs">
+          <h3>Observations in this report</h3>
+          <p className="muted small">Printed after the notes, one ribbon each. Arrange an observation’s photos — order, size, crop — to fit them better or make them easier to see.</p>
+          <ul>
+            {observations.map((o, i) => (
+              <li key={o.id}><span className="ir-obs-n">{i + 1}</span><span className="ir-obs-t">{o.title}</span><span className="muted small">{o.photos.length} photo{o.photos.length === 1 ? '' : 's'}{o.sheet_id ? ' · drawing' : ''}</span>
+                {(o.photos.length > 0 || o.sheet_id) && <button type="button" className="link" onClick={() => setArranging(o)}>Arrange photos…</button>}</li>
+            ))}
+          </ul>
+          {arranging && <ArrangePhotos project={project} o={arranging} onClose={() => setArranging(null)} />}
+        </div>
+      )}
       {tailState === 'making' && <p className="muted small">Getting the {observations?.length} observations ready to print, with their photos…</p>}
       {tailState === 'failed' && <p className="small error-text">The observations could not be prepared for printing; the report would go without them.</p>}
       <div className="actions">

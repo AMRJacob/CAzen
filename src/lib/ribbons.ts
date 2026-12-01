@@ -28,17 +28,20 @@ const lineH = (size: number) => size * 1.28
 
 export interface RibbonFonts { font: PDFFont; bold: PDFFont }
 interface Lines { name: string; room: string; title: string[]; detail: string[]; tags: string; status: string }
-interface Row { pics: { pic: Picture; w: number; drawing: boolean }[] }
+interface Row { pics: { pic: Picture; w: number; h: number; drawing: boolean }[]; h: number }
 export interface Measured { h: number; lines: Lines; rows: Row[]; textW: number; picW: number }
 
+/** Pictures in rows across the picture side; each its own size (arranged), a row as tall as its tallest. */
 function rowsOf(item: RibbonItem, picW: number): Row[] {
-  const all = [...item.photos.map((pic) => ({ pic, drawing: false })), ...(item.drawing ? [{ pic: item.drawing, drawing: true }] : [])]
+  const all = [...item.photos.map((pic) => ({ pic, drawing: !!pic.drawing })), ...(item.drawing ? [{ pic: item.drawing, drawing: true }] : [])]
   const rows: Row[] = []
-  let row: Row = { pics: [] }, used = 0
+  let row: Row = { pics: [], h: 0 }, used = 0
   for (const p of all) {
-    const w = Math.min(picW, PIC_H * (p.pic.width / Math.max(1, p.pic.height)))
-    if (row.pics.length && used + PIC_GAP + w > picW) { rows.push(row); row = { pics: [] }; used = 0 }
-    row.pics.push({ ...p, w }); used += (row.pics.length > 1 ? PIC_GAP : 0) + w
+    let h = PIC_H * Math.min(2.2, Math.max(0.4, p.pic.scale ?? 1))
+    let w = h * (p.pic.width / Math.max(1, p.pic.height))
+    if (w > picW) { h *= picW / w; w = picW }
+    if (row.pics.length && used + PIC_GAP + w > picW) { rows.push(row); row = { pics: [], h: 0 }; used = 0 }
+    row.pics.push({ ...p, w, h }); row.h = Math.max(row.h, h); used += (row.pics.length > 1 ? PIC_GAP : 0) + w
   }
   if (row.pics.length) rows.push(row)
   return rows
@@ -60,9 +63,10 @@ export function measureRibbon(item: RibbonItem, f: RibbonFonts, width: number, r
   const textH = PAD + lineH(9) + (lines.room ? lineH(7.5) : 0) + lines.title.length * lineH(9.5) + (lines.detail.length ? 3 + lines.detail.length * lineH(8) : 0) + (lines.tags ? 3 + lineH(7) : 0) + PAD
   let rows = rowsOf(item, picW)
   // A ribbon never runs past a page: pictures beyond what one page holds are left off, and said.
-  const most = Math.max(1, Math.floor((room - 2 * PAD) / (PIC_H + PIC_GAP)))
-  if (rows.length > most) rows = rows.slice(0, most)
-  const picH = rows.length ? PAD + rows.length * PIC_H + (rows.length - 1) * PIC_GAP + PAD : 0
+  let sum = 0, keep = 0
+  for (const r of rows) { if (keep && PAD + sum + r.h + PAD > room) break; sum += (keep ? PIC_GAP : 0) + r.h; keep++ }
+  if (rows.length > keep) rows = rows.slice(0, Math.max(1, keep))
+  const picH = rows.length ? PAD + rows.reduce((a, r) => a + r.h, 0) + (rows.length - 1) * PIC_GAP + PAD : 0
   return { h: Math.max(textH, picH, 34), lines, rows, textW, picW }
 }
 
@@ -103,11 +107,11 @@ export async function drawRibbon(pg: PDFPage, item: RibbonItem, m: Measured, x: 
     let px = picX
     for (const p of row.pics) {
       const img = await imageOf(p.pic)
-      pg.drawImage(img, { x: px, y: PAGE_H - ry - PIC_H, width: p.w, height: PIC_H })
-      pg.drawRectangle({ x: px, y: PAGE_H - ry - PIC_H, width: p.w, height: PIC_H, borderColor: p.drawing ? c.ink : c.rule, borderWidth: p.drawing ? 0.6 : 0.4 })
+      pg.drawImage(img, { x: px, y: PAGE_H - ry - p.h, width: p.w, height: p.h })
+      pg.drawRectangle({ x: px, y: PAGE_H - ry - p.h, width: p.w, height: p.h, borderColor: p.drawing ? c.ink : c.rule, borderWidth: p.drawing ? 0.6 : 0.4 })
       px += p.w + PIC_GAP
     }
-    ry += PIC_H + PIC_GAP
+    ry += row.h + PIC_GAP
   }
   const shown = m.rows.reduce((n, r) => n + r.pics.length, 0)
   const all = item.photos.length + (item.drawing ? 1 : 0)

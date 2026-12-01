@@ -8,6 +8,8 @@ import { usDate } from '../lib/dates'
 import { message } from '../lib/errors'
 import { photoUrl } from '../lib/photos'
 import type { Observation } from '../lib/observations'
+import { arranged, LOOK_EVENT } from '../lib/ribbonLook'
+import { ArrangePhotos } from './ArrangePhotos'
 import { headerFieldsOf } from '../lib/punch'
 import { markOf, type Tag } from '../lib/tags'
 import { photoForPrint, sheetPainter, type Picture } from '../lib/punchImages'
@@ -116,8 +118,11 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
           name: String(numberOf(o) ?? ''), room: o.room ?? null, title: o.title,
           detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,
           closed: o.status === 'closed', trade: o.trade, tags: o.tags ?? [],
-          photos: o.photos.filter((p) => !isHidden(o, p)).map((p) => pics.current.get(p)).filter((p): p is Picture => !!p),
-          drawing: isHidden(o, DRAWING) ? null : crops.current.get(o.id) ?? null,
+          // As arranged for the observation (order, size, crop), less what is hidden on this list.
+          photos: (await arranged(o.id,
+            o.photos.filter((p) => !isHidden(o, p)).map((p) => ({ key: p, pic: pics.current.get(p) })).filter((x): x is { key: string; pic: Picture } => !!x.pic),
+            isHidden(o, DRAWING) ? null : crops.current.get(o.id) ?? null)).all,
+          drawing: null,
         })
       }
       if (list.length) ribbons.push({ name: g.name, items: list })
@@ -137,7 +142,11 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
   }
   const makeNow = useRef(make)
   useEffect(() => { makeNow.current = make })
-  const stamp = JSON.stringify([ready, hidden, out])
+  // Photos arranged for an observation (order, size, crop) draw the PDF again too.
+  const [looks, setLooks] = useState(0)
+  useEffect(() => { const on = () => setLooks((n) => n + 1); window.addEventListener(LOOK_EVENT, on); return () => window.removeEventListener(LOOK_EVENT, on) }, [])
+  const [arranging, setArranging] = useState<Observation | null>(null)
+  const stamp = JSON.stringify([ready, hidden, out, looks])
   useEffect(() => {
     if (!ready) return
     let gone = false
@@ -205,6 +214,7 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
             <button className="link" onClick={onClose}>Close</button>
           </div>
         </div>
+        {arranging && <ArrangePhotos project={project} o={arranging} custom={custom} onClose={() => setArranging(null)} />}
         <div className="pe-body">
           {/* What goes in: untick an item to leave it off; touch a photograph to leave it out. */}
           <div className="pe-items" aria-label="Items">
@@ -230,6 +240,7 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
                               {isHidden(o, p) && <span className="pe-off">Hidden</span>}
                             </button>
                           ))}
+                          <button type="button" className="link small pe-arrange" onClick={() => setArranging(o)}>Arrange…</button>
                           {o.sheet_id && o.region && (
                             <button type="button" className={`pe-pic pe-drawing${isHidden(o, DRAWING) ? ' off' : ''}`} aria-pressed={!isHidden(o, DRAWING)}
                               title={isHidden(o, DRAWING) ? 'Left out — touch to print it' : 'Touch to leave it out'} onClick={() => flip(o, DRAWING)}>

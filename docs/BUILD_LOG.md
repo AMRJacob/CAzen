@@ -11,6 +11,20 @@ from it.
 
 ---
 
+## 2026-12-01 — Arrange an observation's photos for print (order, size, crop, hide)
+
+Jacob: "a way to drag and resize photos in the preview to make them either more efficient or easy to see … even a
+crop option". The PDF preview is a picture of a page, so the arranging is done in its own window at ribbon size:
+**Arrange photos…** on each observation in a field report's form ("Observations in this report"), and **Arrange…**
+beside each item's photos in the punch list export. Drag a photo to move it, drag its corner to make it bigger or
+smaller (40%–220%), Crop (box with grips), Hide, or "Back to as taken". The drawing crop arranges with the photos.
+Kept per observation on this device (`lib/ribbonLook.ts`), so a field report and a punch list print it the same;
+the PDF is made again on each change. Ribbons now take each picture's own size; a row is as tall as its tallest.
+
+Checks: `t_arrange.py`; punch and field report PDF checks still pass.
+
+---
+
 ## 2026-12-01 — Punch list dragging: line, then ghost, then it fills in
 
 Jacob: "a little jerky … preview where the item will go with a small line for like a second, then show a ghost
