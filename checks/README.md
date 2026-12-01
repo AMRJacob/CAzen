@@ -19,6 +19,7 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_punchdrag.py [phone]                  # punch list order top to bottom; drag items and locations; import pasted items; menus
     python3 t_names_project.py                      # attendee picker: this project's people only; other projects as fill-in
     python3 t_phoneacts.py [phone]                  # Save/Cancel on the circle menu of a punch item; kept above a keyboard
+    python3 t_punchsel.py                           # punch items: ctrl/shift-click, right-click copy/cut/paste/delete, across lists
     python3 t_punchbreak.py                         # punch PDF: a heading always goes over with its first item
     python3 t_brandtitle.py                         # punch list name and field-notes page title in the firm's colour
     python3 t_punchhead.py                          # punch PDF margins from the header; settings window; header rows (FR_LAYOUT=… for a firm layout)

@@ -11,6 +11,30 @@ from it.
 
 ---
 
+## 2026-12-01 — Punch items several at once (copy, cut, paste, delete); dragging animated
+
+**Several items at once** (Jacob: "a bulk delete … in case the import doesn't work. Allow shift or ctrl click …
+then right click to delete / copy / cut / paste").
+- Ctrl/⌘-click adds or takes off an item; Shift-click takes the run from the last one clicked; a plain click still
+  opens an item. On a phone, hold an item to choose it (its menu opens); taps then add or take off others.
+- Right-click an item (or hold): Open (one item), Copy, Cut, Paste, Choose all, Delete. A bar at the foot says how
+  many are chosen, with Copy, Cut, Delete and Done. Keys: Delete/Backspace asks, Ctrl/⌘ C, X, V, Escape lets go.
+- Copy then Paste (here or on another list; page right-click has Paste too): new items on that list, in the order
+  shown, with their notes, trade, tags, photos and drawing tags. Cut then Paste moves them to the other list.
+  The items' text also goes onto the system clipboard, one line each. The app's clipboard lasts the session.
+- Delete asks first, with two ways: delete them everywhere (gone from the Observations list and every report and
+  list), or only take them off this punch list.
+- `editObservation` can now change `visit_id` (to move an item's home list).
+
+**Dragging animated** (Jacob: "an animation showing the movement in between"). What is dragged follows the finger;
+the items or locations it passes slide out of its way; let go, it settles into its place. Drop points are taken
+from where things are laid out, not where a slide has them, so the order does not flicker. Off when the phone is
+set to reduce motion.
+
+Checks: `t_punchsel.py`; `t_punchdrag.py [phone]` still passes with the animation.
+
+---
+
 ## 2026-12-01 — Punch PDF: no heading alone at a page foot; titles in the firm's colour
 
 - **Page breaks.** A location heading is placed only where its first item fits under it; otherwise both go to the

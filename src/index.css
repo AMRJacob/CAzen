@@ -4261,7 +4261,7 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .pb-grip { flex: none; display: grid; place-items: center; width: 22px; height: 40px; margin-left: 2px; color: #b9bdb6; cursor: grab; touch-action: none; border-radius: 6px; }
 .pb-grip:hover { color: var(--ink); background: rgba(0,0,0,.04); }
 .pb-items.dragging, .pb-items.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
-.pb-item.lifted { box-shadow: 0 0 0 2px var(--moss), 0 12px 26px -10px rgba(40, 35, 25, 0.45); transform: scale(1.01); position: relative; z-index: 2; }
+.pb-item.lifted { box-shadow: 0 0 0 2px var(--moss), 0 16px 30px -10px rgba(40, 35, 25, 0.5); position: relative; z-index: 5; }
 
 /* Punch list settings (12/1). */
 .pb-gear { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
@@ -4311,3 +4311,12 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 /* Titles of the work itself in the firm's colour (12/1): a punch list's name, a field-notes page's title. */
 .pb-page-head .pb-name, .nb-paper .nb-title { color: var(--brand, var(--ink)); }
 .pb-page-head .pb-name::placeholder, .nb-paper .nb-title::placeholder { color: color-mix(in srgb, var(--brand, #b3b8b1) 45%, transparent); }
+
+/* Several punch items chosen (12/1). */
+.pb-item.chosen { box-shadow: 0 0 0 2.5px var(--moss), 0 6px 16px -8px rgba(40, 35, 25, .35); background: color-mix(in srgb, var(--moss) 7%, #fff); }
+.pb-selbar { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px;
+  padding: 9px 16px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 14px; white-space: nowrap; }
+.pb-selbar > span { font-weight: 600; }
+@media (max-width: 620px) { .pb-selbar { left: auto; right: 10px; transform: none; bottom: calc(76px + env(safe-area-inset-bottom)); gap: 10px; } }
+
+.pb-group.lifted { position: relative; z-index: 5; background: var(--paper, #fbf9f2); box-shadow: 0 16px 34px -14px rgba(40, 35, 25, .5); }

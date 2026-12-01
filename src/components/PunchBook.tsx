@@ -1,5 +1,6 @@
 import { usePhoneActionsShown } from '../lib/phoneActions'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { readClip, writeClip, type Clip } from '../lib/punchClip'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BookMenu } from './Notebook'
 import { ObservationForm } from './ObservationForm'
@@ -13,6 +14,7 @@ import { SheetSpot, type Spot } from './SheetSpot'
 import { useFirm } from '../lib/firm'
 import { byTrade, glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
 import {
+  removeObservation,
   buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, REMOVED_EVENT,
   saveObservation, watchObservations, type Observation, type ObservationType,
 } from '../lib/observations'
@@ -320,6 +322,90 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     setAll((l) => [...rows.slice().reverse(), ...l])
     for (const row of rows) { try { await saveObservation(row) } catch (e) { onTrouble(message(e)); break } }
   }
+
+  // Several items at once (Jacob, 12/1): Ctrl/⌘-click to add one, Shift-click for a run, as in
+  // the other lists; right-click (or hold) for Delete, Copy, Cut and Paste.
+  const [sel, setSel] = useState<string[]>([])
+  const anchor = useRef<string | null>(null)
+  const [itemMenu, setItemMenu] = useState<{ x: number; y: number; at: number } | null>(null)
+  const [clip, setClip] = useState<Clip | null>(() => readClip())
+  const [deletingMany, setDeletingMany] = useState(false)
+  const [manyBusy, setManyBusy] = useState(false)
+  const chosen = useMemo(() => items.filter((o) => sel.includes(o.id)), [items, sel])
+  useEffect(() => { setSel((s) => s.filter((id) => items.some((o) => o.id === id))) }, [items])
+  const choose = (e: React.MouseEvent | null, o: Observation, order: string[]) => {
+    if (e && e.shiftKey && anchor.current) {
+      const a = order.indexOf(anchor.current), b = order.indexOf(o.id)
+      if (a >= 0 && b >= 0) { const run = order.slice(Math.min(a, b), Math.max(a, b) + 1); setSel((s) => [...new Set([...s, ...run])]); return true }
+    }
+    if ((e && (e.ctrlKey || e.metaKey)) || (!e && sel.length)) {
+      setSel((s) => (s.includes(o.id) ? s.filter((x) => x !== o.id) : [...s, o.id])); anchor.current = o.id; return true
+    }
+    return false
+  }
+  const copyOut = (mode: Clip['mode']) => {
+    // In the order on screen, so a copy pastes in that order.
+    const at = new Map(arranged.seq.map((id, k) => [id, k]))
+    const c: Clip = { mode, from: page.id, items: [...chosen].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9)) }
+    writeClip(c); setClip(c); setItemMenu(null)
+  }
+  // Pasted here: a copy is new items on this list (photos and drawing tags too); a cut moves them.
+  const pasteIn = async () => {
+    const c = readClip()
+    setItemMenu(null); setPageMenu(null)
+    if (!c) return
+    try {
+      if (c.mode === 'cut') {
+        if (c.from === page.id) { writeClip(null); setClip(null); return }
+        for (const o of c.items) {
+          const now = all.find((x) => x.id === o.id) ?? o
+          const also = (now.also_on ?? []).filter((x) => x !== c.from && x !== page.id)
+          const patch = now.visit_id === c.from ? { visit_id: page.id, also_on: also } : { also_on: [...also, page.id] }
+          const next = await editObservation(now, patch)
+          setAll((l) => l.map((x) => (x.id === next.id ? next : x)))
+        }
+        writeClip(null); setClip(null)
+      } else {
+        const base = Date.now()
+        const rows = c.items.map((o, k) => ({
+          ...buildObservation({
+            projectId: project.id, typeId: null, title: o.title, detail: o.detail, room: o.room ?? null, visitId: page.id,
+            photos: o.photos, trade: o.trade, tags: o.tags ?? [], area: o.area, sheetId: o.sheet_id, revisionId: o.revision_id, region: o.region,
+          }),
+          created_at: new Date(base + k).toISOString(),
+        }))
+        setAll((l) => [...rows.slice().reverse(), ...l])
+        for (const row of rows) await saveObservation(row)
+      }
+    } catch (e) { onTrouble(message(e)) }
+  }
+  const deleteChosen = async (everywhere: boolean) => {
+    setManyBusy(true)
+    try {
+      for (const o of chosen) {
+        if (everywhere) { await removeObservation(o); setAll((l) => l.filter((x) => x.id !== o.id)) }
+        else {
+          const next = await editObservation(o, o.visit_id === page.id ? { visit_id: null } : { also_on: (o.also_on ?? []).filter((x) => x !== page.id) })
+          setAll((l) => l.map((x) => (x.id === next.id ? next : x)))
+        }
+      }
+      setSel([]); setDeletingMany(false)
+    } catch (e) { onTrouble(message(e)) } finally { setManyBusy(false) }
+  }
+  // Keys, as in a file list: Escape lets go, Delete asks, Ctrl/⌘ C, X and V.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return
+      const mod = e.ctrlKey || e.metaKey
+      if (e.key === 'Escape' && sel.length) setSel([])
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { e.preventDefault(); setDeletingMany(true) }
+      else if (mod && e.key.toLowerCase() === 'c' && sel.length) copyOut('copy')
+      else if (mod && e.key.toLowerCase() === 'x' && sel.length) copyOut('cut')
+      else if (mod && e.key.toLowerCase() === 'v' && readClip()) { e.preventDefault(); void pasteIn() }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
   const saveSettings = (next: { fields: { label: string; value: string }[]; buildings: boolean }) => {
     rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), buildings: next.buildings, fields: next.fields } } })
     const on = next.buildings
@@ -399,10 +485,42 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     for (let k = 0; k < others.length; k++) { const r = box(others[k]); if (r && y < r.top + r.height / 2) { at = k; break } }
     return [...others.slice(0, at), self, ...others.slice(at)]
   }
+  // What is dragged follows the finger, and everything else slides to its new place (Jacob, 12/1:
+  // "an animation showing the movement in between"). Positions are read from offsetTop, which a
+  // transform does not change, so moving things never confuses where they are.
+  const boxes = useRef<Map<string, HTMLElement>>(new Map())
+  const grab = useRef<{ id: string; dy: number; y: number; shift: number } | null>(null)
+  const elOf = (d: NonNullable<typeof drag>) => (d.kind === 'item' ? rows.current.get(d.id) : boxes.current.get(d.key))
+  const follow = () => {
+    const g = grab.current, el = drag ? elOf(drag) : null
+    if (!g || !el) return
+    const top = el.getBoundingClientRect().top - g.shift
+    g.shift = g.y - g.dy - top
+    el.style.transform = `translateY(${g.shift}px)`
+  }
   const startDrag = (e: React.PointerEvent, d: NonNullable<typeof drag>) => {
     e.preventDefault(); e.stopPropagation()
+    const el = d.kind === 'item' ? rows.current.get(d.id) : boxes.current.get(d.key)
+    const r = el?.getBoundingClientRect()
+    grab.current = { id: d.kind === 'item' ? d.id : d.key, dy: r ? e.clientY - r.top : 0, y: e.clientY, shift: 0 }
     setDrag(d)
   }
+  // Where each thing sat before this render, to slide it from there.
+  const tops = useRef<Map<HTMLElement, number>>(new Map())
+  useLayoutEffect(() => {
+    const els = [...rows.current.values(), ...boxes.current.values()]
+    const lifted = drag ? elOf(drag) : null
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    for (const el of els) {
+      const now = el.offsetTop + (el.offsetParent as HTMLElement | null ?? document.body).getBoundingClientRect().top + window.scrollY
+      const was = tops.current.get(el)
+      tops.current.set(el, now)
+      if (el === lifted || (lifted && lifted.contains(el)) || was === undefined || reduce || !drag) continue
+      const d = was - now
+      if (Math.abs(d) > 1 && el.animate) el.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0)' }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+    }
+    if (drag) follow()
+  })
   // Followed on the window: what is dragged moves in the page as it goes, and would lose the pointer.
   const dragRef = useRef<{ move: (e: PointerEvent) => void; end: () => void }>({ move: () => {}, end: () => {} })
   const dragging = !!drag
@@ -410,7 +528,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     if (!dragging) return
     const move = (e: PointerEvent) => { e.preventDefault(); dragRef.current.move(e) }
     const end = () => dragRef.current.end()
-    const cancel = () => setDrag(null)
+    const cancel = () => { for (const el of [...rows.current.values(), ...boxes.current.values()]) el.style.transform = ''; grab.current = null; setDrag(null) }
     window.addEventListener('pointermove', move, { passive: false })
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', cancel)
@@ -418,14 +536,27 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   }, [dragging])
   const moveDrag = (e: { clientY: number }) => {
     if (!drag) return
+    if (grab.current) { grab.current.y = e.clientY; follow() }
+    // Where things are laid out, not where a slide has them on the way: the order does not flicker.
+    const at = (el: HTMLElement | undefined, h?: number) => {
+      const t = el ? tops.current.get(el) : undefined
+      return el && t !== undefined ? ({ top: t - window.scrollY, height: h ?? el.offsetHeight } as DOMRect) : undefined
+    }
     const order = drag.kind === 'item'
-      ? place(drag.order, drag.id, e.clientY, (id) => rows.current.get(id)?.getBoundingClientRect())
-      : place(drag.order, drag.key, e.clientY, (k) => heads.current.get(k)?.getBoundingClientRect())
+      ? place(drag.order, drag.id, e.clientY, (id) => at(rows.current.get(id)))
+      : place(drag.order, drag.key, e.clientY, (k) => at(boxes.current.get(k), heads.current.get(k)?.offsetHeight))
     if (order.join() !== drag.order.join()) setDrag({ ...drag, order })
   }
   dragRef.current = { move: (e) => moveDrag(e), end: () => endDrag() }
   function endDrag() {
     if (!drag) return
+    // Let go: it settles into its place.
+    const el = elOf(drag), g = grab.current
+    if (el) {
+      el.style.transform = ''
+      if (g && Math.abs(g.shift) > 1 && el.animate) el.animate([{ transform: `translateY(${g.shift}px)` }, { transform: 'translateY(0)' }], { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+    }
+    grab.current = null
     setDrag(null)
     if (drag.kind === 'item') {
       const g = arranged.groups.find((x) => x.key === drag.g)
@@ -440,6 +571,28 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   }
   const filtered = filter.open || filter.tags.length > 0 || !!filter.building
   const canDrag = by === 'room' && !filtered && canHoldWidgets()
+  // Items in the order on screen, for Shift-click runs.
+  const order = groups.flatMap((g) => g.items.map((o) => o.id))
+  // A finger held on an item: it is chosen and its menu opens; then a tap adds or takes off another.
+  const holdTimer = useRef<number | null>(null)
+  const held = useRef(false)
+  const byTouch = useRef(false)
+  const holdItem = (o: Observation) => ({
+    onTouchStart: (e: React.TouchEvent) => {
+      if ((e.target as HTMLElement).closest('.pb-grip, .pb-tick')) return
+      held.current = false
+      const t = e.touches[0]; const x = t.clientX, y = t.clientY
+      if (holdTimer.current) window.clearTimeout(holdTimer.current)
+      holdTimer.current = window.setTimeout(() => {
+        holdTimer.current = null; held.current = true
+        try { navigator.vibrate?.(12) } catch { /* not offered */ }
+        setSel((s) => (s.includes(o.id) ? s : [...s, o.id])); anchor.current = o.id
+        setItemMenu({ x, y, at: Date.now() })
+      }, 500)
+    },
+    onTouchMove: () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null } },
+    onTouchEnd: () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null } },
+  })
   // While a location is dragged, the headings are drawn in the order it would leave them.
   const drawn = drag?.kind === 'group' ? drag.order.map((k) => groups.find((g) => 'key' in g && g.key === k)!).filter(Boolean) : groups
 
@@ -598,7 +751,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             const gk = 'key' in g ? (g.key as string) : String(i)
             const lifting = drag?.kind === 'item' && drag.g === gk
             return (
-            <div key={gk} className={`pb-group${drag?.kind === 'group' && drag.key === gk ? ' lifted' : ''}`}>
+            <div key={gk} ref={(el) => { if (el) boxes.current.set(gk, el); else boxes.current.delete(gk) }} className={`pb-group${drag?.kind === 'group' && drag.key === gk ? ' lifted' : ''}`}>
               {g.name && (
                 <h3 className="pb-group-h" ref={(el) => { if (el) heads.current.set(gk, el); else heads.current.delete(gk) }}>
                   {canDrag && drawn.length > 1 && (
@@ -620,14 +773,26 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                     // A pill, as observations are on a field-notes page (Jacob, 12/1): the first
                     // photograph in a circle, or the trade's mark in one when there is none.
                     <li key={o.id} ref={(el) => { if (el) rows.current.set(o.id, el); else rows.current.delete(o.id) }}
-                      className={`pb-item pb-pill${done ? ' done' : ''}${drag?.kind === 'item' && drag.id === o.id ? ' lifted' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}>
+                      className={`pb-item pb-pill${done ? ' done' : ''}${drag?.kind === 'item' && drag.id === o.id ? ' lifted' : ''}${sel.includes(o.id) ? ' chosen' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}
+                      onContextMenu={(e) => {
+                        e.preventDefault(); e.stopPropagation()
+                        if (!sel.includes(o.id)) { setSel([o.id]); anchor.current = o.id }
+                        setItemMenu({ x: e.clientX, y: e.clientY, at: Date.now() })
+                      }}
+                      {...holdItem(o)}>
                       {canDrag && g.items.length > 1 && (
                         <span className="pb-grip" role="button" aria-label={`Drag ${o.title} up or down`} title="Drag to move it up or down"
                           onPointerDown={(e) => startDrag(e, { kind: 'item', g: gk, id: o.id, order: g.items.map((x) => x.id) })}>
                           <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true" fill="currentColor"><circle cx="2.5" cy="3" r="1.4" /><circle cx="7.5" cy="3" r="1.4" /><circle cx="2.5" cy="8" r="1.4" /><circle cx="7.5" cy="8" r="1.4" /><circle cx="2.5" cy="13" r="1.4" /><circle cx="7.5" cy="13" r="1.4" /></svg>
                         </span>
                       )}
-                      <button className="pb-item-main" onClick={() => setEditing(o)}>
+                      <button className="pb-item-main" onPointerDown={(e) => { byTouch.current = e.pointerType === 'touch' }}
+                        onClick={(e) => {
+                          if (held.current) { held.current = false; return }
+                          // Once something is chosen by a finger, a tap adds or takes off another.
+                          if (byTouch.current && sel.length) { choose(null, o, order); return }
+                          if (!choose(e, o, order)) { setSel([]); setEditing(o) }
+                        }}>
                         <span className={`pb-face${o.photos[0] ? ' photo' : ''}`} aria-hidden="true">
                           {o.photos[0] ? <RoundPhoto project={project} path={o.photos[0]} />
                             : mark ? <TagMark mark={mark} size={26} /> : <span className="pb-face-dot" />}
@@ -676,12 +841,49 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           <div className="pick-menu obs-menu" role="menu" onClick={(e) => e.stopPropagation()}
             style={{ left: Math.max(8, Math.min(pageMenu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(pageMenu.y, window.innerHeight - 250)) }}>
             <div className="obs-menu-name">{page.title || 'Punch list'}</div>
+            <button role="menuitem" disabled={!clip} onClick={() => void pasteIn()}>{clip ? `Paste ${clip.items.length} ${clip.items.length === 1 ? 'item' : 'items'}` : 'Paste'}</button>
             <button role="menuitem" onClick={() => doAction('import')}>Import items…</button>
             <button role="menuitem" onClick={() => doAction('existing')}>Add existing observations…</button>
             <button role="menuitem" disabled={!items.length} onClick={() => doAction('export')}>Export PDF…</button>
             {canHoldWidgets() && <button role="menuitem" onClick={() => doAction('settings')}>Settings…</button>}
             <button role="menuitem" className="obs-menu-delete" onClick={() => doAction('delete')}>Delete this punch list…</button>
           </div>
+        </div>
+      )}
+      {itemMenu && (
+        <div className="pick-menu-shade" onClick={() => { if (Date.now() - itemMenu.at > 450) setItemMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setItemMenu(null) }}>
+          <div className="pick-menu obs-menu" role="menu" onClick={(e) => e.stopPropagation()}
+            style={{ left: Math.max(8, Math.min(itemMenu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(itemMenu.y, window.innerHeight - 290)) }}>
+            <div className="obs-menu-name">{chosen.length === 1 ? chosen[0].title : `${chosen.length} items chosen`}</div>
+            {chosen.length === 1 && <button role="menuitem" onClick={() => { setItemMenu(null); setEditing(chosen[0]); setSel([]) }}>Open</button>}
+            <button role="menuitem" onClick={() => copyOut('copy')}>Copy</button>
+            <button role="menuitem" onClick={() => copyOut('cut')}>Cut</button>
+            <button role="menuitem" disabled={!clip} onClick={() => void pasteIn()}>{clip ? `Paste ${clip.items.length} ${clip.items.length === 1 ? 'item' : 'items'}${clip.mode === 'cut' ? ' (move here)' : ''}` : 'Paste'}</button>
+            <button role="menuitem" onClick={() => { setSel(order); setItemMenu(null) }}>Choose all {order.length}</button>
+            <button role="menuitem" className="obs-menu-delete" onClick={() => { setItemMenu(null); setDeletingMany(true) }}>Delete {chosen.length === 1 ? 'item' : `${chosen.length} items`}…</button>
+          </div>
+        </div>
+      )}
+      {deletingMany && chosen.length > 0 && (
+        <div className="take-ask" role="alertdialog" aria-label="Delete punch items" onClick={() => { if (!manyBusy) setDeletingMany(false) }}>
+          <div className="take-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Delete {chosen.length === 1 ? `“${chosen[0].title}”` : `${chosen.length} items`}?</h3>
+            <p className="muted small">Deleted, {chosen.length === 1 ? 'it is' : 'they are'} gone from this punch list, the Observations list and any field report or other punch list {chosen.length === 1 ? 'it is' : 'they are'} on, with {chosen.length === 1 ? 'its' : 'their'} photos and drawing tags. This can’t be undone. Taking them off this list only keeps them on the Observations list.</p>
+            <div className="take-choices">
+              <button className="take-remove" disabled={manyBusy} onClick={() => void deleteChosen(true)}><strong>{manyBusy ? 'Deleting…' : `Delete ${chosen.length === 1 ? 'it' : `all ${chosen.length}`}`}</strong></button>
+              <button disabled={manyBusy} onClick={() => void deleteChosen(false)}><strong>Only take {chosen.length === 1 ? 'it' : 'them'} off this list</strong></button>
+            </div>
+            <button className="link" disabled={manyBusy} onClick={() => setDeletingMany(false)}>Keep {chosen.length === 1 ? 'it' : 'them'}</button>
+          </div>
+        </div>
+      )}
+      {sel.length > 0 && !itemMenu && !deletingMany && (
+        <div className="pb-selbar" role="status">
+          <span>{sel.length} chosen</span>
+          <button className="link" onClick={() => copyOut('copy')}>Copy</button>
+          <button className="link" onClick={() => copyOut('cut')}>Cut</button>
+          <button className="link pb-delete" onClick={() => setDeletingMany(true)}>Delete…</button>
+          <button className="link" onClick={() => setSel([])}>Done</button>
         </div>
       )}
       {importing && <PunchImport room={room} onAdd={(l) => void importItems(l)} onClose={() => setImporting(false)} />}

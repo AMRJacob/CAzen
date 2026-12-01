@@ -252,7 +252,7 @@ export async function saveObservation(row: Observation): Promise<void> {
 
 export async function editObservation(
   o: Observation,
-  patch: Partial<Pick<Observation, 'title' | 'detail' | 'status' | 'trade' | 'area' | 'observed_on' | 'due_on' | 'type_id' | 'photos' | 'region' | 'sheet_id' | 'revision_id' | 'also_on' | 'on_punch' | 'room' | 'tags'>>,
+  patch: Partial<Pick<Observation, 'title' | 'detail' | 'status' | 'trade' | 'area' | 'observed_on' | 'due_on' | 'type_id' | 'photos' | 'region' | 'sheet_id' | 'revision_id' | 'also_on' | 'on_punch' | 'room' | 'tags' | 'visit_id'>>,
 ): Promise<Observation> {
   // A room or tags go only to a database that keeps them (0055), or the edit would be refused whole.
   if (!punchKnown) { patch = { ...patch }; delete patch.room; delete patch.tags }
