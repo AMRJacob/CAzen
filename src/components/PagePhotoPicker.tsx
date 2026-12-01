@@ -22,7 +22,7 @@ export function PagePhotoPicker({ project, photos, tile, onTaken, onClose, onTro
   photos: PagePhoto[]
   /** The photograph as the page shows it — with its ink — for the picker and for laying the ink in. */
   tile: (path: string) => React.ReactNode
-  onTaken: (got: { paths: string[]; labels: string[]; offPage: string[] }) => void
+  onTaken: (got: { paths: string[]; labels: string[]; offPage: string[]; named: Record<string, string> }) => void
   onClose: () => void
   onTrouble: (m: string) => void
 }) {
@@ -63,7 +63,8 @@ export function PagePhotoPicker({ project, photos, tile, onTaken, onClose, onTro
         if (!p.inked && offPage) { paths.push(path); continue }
         paths.push(await keepPhoto(project, await flatten(path), p.label || 'Observation', n++, await originOf(path)))
       }
-      onTaken({ paths, labels: picked.map((x) => photos.find((p) => p.path === x)?.label ?? '').filter(Boolean), offPage: offPage ? picked : [] })
+      const named = Object.fromEntries(picked.map((x, i) => [paths[i], photos.find((p) => p.path === x)?.label ?? '']).filter(([, t]) => t))
+      onTaken({ paths, labels: picked.map((x) => photos.find((p) => p.path === x)?.label ?? '').filter(Boolean), offPage: offPage ? picked : [], named })
     } catch (e) { onTrouble(message(e)) } finally { setBusy(false) }
   }
 

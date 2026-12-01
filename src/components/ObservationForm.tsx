@@ -140,6 +140,9 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   const [observedOn, setObservedOn] = useState(existing?.observed_on ?? day ?? today())
   const [dueOn, setDueOn] = useState(existing?.due_on ?? '')
   const [photos, setPhotos] = useState<string[]>(existing?.photos ?? [])
+  // What each photograph shows (12/1), as on a field-notes page.
+  const [photoLabels, setPhotoLabels] = useState<Record<string, string>>(existing?.photo_labels ?? {})
+  const addLabels = (got: Record<string, string>) => setPhotoLabels((l) => ({ ...l, ...Object.fromEntries(Object.entries(got).filter(([, t]) => t.trim())) }))
   const [fromPagePicking, setFromPagePicking] = useState(false)
   const [recovering, setRecovering] = useState(false)
   const [fieldPicking, setFieldPicking] = useState(false)
@@ -188,6 +191,8 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
         area: settle(area, buildings), trade: trade.trim() || null,
         room: room.trim() || null, tags,
         status, observed_on: observedOn, due_on: dueOn || null, photos,
+        ...(Object.keys(photoLabels).length || Object.keys(existing?.photo_labels ?? {}).length
+          ? { photo_labels: Object.fromEntries(Object.entries(photoLabels).filter(([p]) => photos.includes(p))) } : {}),
         sheet_id: spot?.sheetId ?? null, revision_id: spot?.revisionId || null, region: regionNow(),
         // Only to a database that keeps them (0049), or the edit would be refused whole.
         ...(canLinkPages() ? { also_on: places.alsoOn, on_punch: places.onPunch } : {}),
@@ -214,13 +219,14 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           onPunch: places.onPunch,
           room: patch.room,
           tags,
+          photoLabels: Object.fromEntries(Object.entries(photoLabels).filter(([p]) => photos.includes(p))),
         })
         await saveObservation(row)
         onSaved(row, another)
         if (another) {
           // The next one on a walk is usually the same kind of thing in the same room, so the
           // room, tags, building, trade and the day stay; what was seen starts empty.
-          setTitle(''); setDetail(''); setPhotos([]); setDueOn(''); setStatus('open')
+          setTitle(''); setDetail(''); setPhotos([]); setPhotoLabels({}); setDueOn(''); setStatus('open')
           setKept((n) => n + 1)
           titleBox.current?.focus()
         }
@@ -474,7 +480,8 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
         <section className="obs-quad obs-quad-photos" aria-label="Photos">
           <span className="obs-attach-label">Photos</span>
           <Photos project={project} paths={photos} about={title.trim() || 'Observation'}
-            editable onChange={setPhotos} onTrouble={onTrouble} />
+            editable onChange={setPhotos} onTrouble={onTrouble}
+            labels={photoLabels} onLabels={setPhotoLabels} day={observedOn} />
           <span className="obs-photo-from">
             {fromPage && fromPage.photos.length > 0 && (
               <button type="button" className="link obs-from-page" onClick={() => setFromPagePicking(true)}>From this page’s photos</button>
@@ -491,28 +498,23 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           {fieldPicking && (
             <FieldPhotoPicker project={project} startOn={existing?.visit_id ?? visitId ?? null} onTrouble={onTrouble}
               onClose={() => setFieldPicking(false)}
-              onTaken={({ paths, labels }) => {
+              onTaken={({ paths, labels, named }) => {
                 setFieldPicking(false)
                 setPhotos((ps) => [...ps, ...paths.filter((p) => !ps.includes(p))])
-                if (labels.length) {
-                  if (!title.trim()) setTitle(labels[0])
-                  const line = `Photos: ${labels.join('; ')}`
-                  setDetail((d) => (d.includes(line) ? d : d.trim() ? `${d.trim()}\n${line}` : line))
-                }
+                // Their labels come as their captions (12/1); the first names it if it has no name yet.
+                addLabels(named)
+                if (labels.length && !title.trim()) setTitle(labels[0])
               }} />
           )}
           {fromPage && fromPagePicking && (
             <PagePhotoPicker project={project} photos={fromPage.photos} tile={fromPage.tile} onTrouble={onTrouble}
               onClose={() => setFromPagePicking(false)}
-              onTaken={({ paths, labels, offPage }) => {
+              onTaken={({ paths, labels, offPage, named }) => {
                 setFromPagePicking(false)
                 setPhotos((ps) => [...ps, ...paths.filter((p) => !ps.includes(p))])
-                // The labels come too: the first names it if it has no name yet; all are kept in its notes.
-                if (labels.length) {
-                  if (!title.trim()) setTitle(labels[0])
-                  const line = `Photos: ${labels.join('; ')}`
-                  setDetail((d) => (d.includes(line) ? d : d.trim() ? `${d.trim()}\n${line}` : line))
-                }
+                // Their labels come as their captions (12/1); the first names it if it has no name yet.
+                addLabels(named)
+                if (labels.length && !title.trim()) setTitle(labels[0])
                 if (offPage.length) fromPage.offPage(offPage)
               }} />
           )}

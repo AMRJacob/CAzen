@@ -11,6 +11,15 @@ from it.
 
 ---
 
+## 2026-12-01 — Punch list photos get the field documentation's photo tools
+
+- **One photo viewer** (`PhotoViewer`) for a field-notes page's documentation photos and for an observation's / punch list item's: the photo with its drawing, ‹ ›, "What does it show?", when and who took it, Draw on it (again), Remove (goes on to the next), Done. A single photo just taken opens there asking what it shows — on a page, in the observation form, and in the punch list's quick add.
+- **Captions on observations**: migration 0059 (applied) adds `observations.photo_labels` (path → caption). Saved with the form and the quick add; only changed captions are merged over the server's. Photos brought from a page or another field report now bring their labels as captions (no longer a "Photos: …" line in the notes).
+- **Markup**: a photo's drawing is its pad titled "photo:<path>", the same as documentation photos, drawn on with the sketch pad over any dialog. Tiles show the drawing.
+- **Printing**: drawings are laid into photos for the punch list PDF, a field report's Observations and the field report's photo pages (documentation photo drawings did not print before); captions print under each photo on a ribbon (and show in Arrange photos, which still matches the page). A photo copied from a field report keeps its drawing.
+
+---
+
 ## 2026-12-01 — Export names use the report's own date
 
 - A field report's file name now takes the field report's date (meeting notes: the meeting's; agenda: its day), not the day it was exported — the issue date only for a form with no date of its own. Before, a form's issue date could be picked up first. Checked: a report dated 11/24 exported on 12/1 is "… FR-001 - 2026-11-24.pdf".

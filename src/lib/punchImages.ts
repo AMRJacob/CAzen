@@ -2,6 +2,7 @@ import { readFile, type ProjectStore } from './files'
 import { fileFromCache } from './offline/store'
 import { listCurrentSheets, localCurrentSheets } from './sheets'
 import { pdfPageThumb } from './pdf/pdfjs'
+import { inkedCanvas } from './photoInk'
 import type { Observation } from './observations'
 import type { Mark } from './tags'
 
@@ -12,7 +13,7 @@ import type { Mark } from './tags'
  */
 
 /** `scale` sizes it on a ribbon, against the usual height (1); `drawing` marks the drawing crop. */
-export interface Picture { bytes: Uint8Array; width: number; height: number; scale?: number; drawing?: boolean }
+export interface Picture { bytes: Uint8Array; width: number; height: number; scale?: number; drawing?: boolean; caption?: string }
 
 /** Long side of a photograph on a ribbon: about 300 dpi at 2 inches. */
 const PHOTO_LONGEST = 900
@@ -29,12 +30,15 @@ async function jpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
 export async function photoForPrint(project: ProjectStore, path: string): Promise<Picture> {
   const cached = await fileFromCache(path).catch(() => null)
   const blob = cached ?? new Blob([(await readFile(project, path)) as BlobPart], { type: 'image/jpeg' })
-  const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' })
+  const raw = await createImageBitmap(blob, { imageOrientation: 'from-image' })
+  // What is drawn on it prints with it (12/1).
+  const inked = await inkedCanvas(project.id, path, raw).catch(() => null)
+  const bitmap: CanvasImageSource & { width: number; height: number; close?: () => void } = inked ?? raw
   const k = Math.min(1, PHOTO_LONGEST / Math.max(bitmap.width, bitmap.height))
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(bitmap.width * k)); c.height = Math.max(1, Math.round(bitmap.height * k))
   c.getContext('2d')!.drawImage(bitmap, 0, 0, c.width, c.height)
-  bitmap.close?.()
+  raw.close?.()
   return { bytes: await jpeg(c), width: c.width, height: c.height }
 }
 

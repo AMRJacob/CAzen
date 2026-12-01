@@ -123,7 +123,7 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
           closed: o.status === 'closed', trade: o.trade, tags: o.tags ?? [],
           // As arranged for the observation (order, size, crop), less what is hidden on this list.
           photos: (await arranged(o.id,
-            o.photos.filter((p) => !isHidden(o, p)).map((p) => ({ key: p, pic: pics.current.get(p) })).filter((x): x is { key: string; pic: Picture } => !!x.pic),
+            o.photos.filter((p) => !isHidden(o, p)).map((p) => { const pic = pics.current.get(p); const cap = o.photo_labels?.[p]?.trim(); return { key: p, pic: pic && cap ? { ...pic, caption: cap } : pic } }).filter((x): x is { key: string; pic: Picture } => !!x.pic),
             isHidden(o, DRAWING) ? null : crops.current.get(o.id) ?? null)).all,
           drawing: null,
         })

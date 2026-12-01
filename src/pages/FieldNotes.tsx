@@ -689,7 +689,7 @@ function ObservationRow({ o, types, project, onOpen, onStatus, takeOff, hideBuil
         </select>
       </div>
       {o.photos.length > 0 && project && (
-        <Photos project={project} paths={o.photos} about={o.title} editable={false}
+        <Photos project={project} paths={o.photos} about={o.title} editable={false} labels={o.photo_labels} day={o.observed_on}
           onChange={() => {}} onTrouble={() => {}} />
       )}
       {o.detail && <p className="muted small obs-detail">{o.detail}</p>}

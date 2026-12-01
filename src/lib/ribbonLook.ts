@@ -42,7 +42,7 @@ export async function lookPicture(pic: Picture, key: string, look: RibbonLook): 
   bitmap.close?.()
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85))
   if (!blob) return pic
-  return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height, ...(scale ? { scale } : {}) }
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height, ...(scale ? { scale } : {}), ...(pic.caption ? { caption: pic.caption } : {}) }
 }
 
 /** An observation's printed pictures, as arranged: ordered, without the hidden, cropped and sized. */

@@ -1,6 +1,5 @@
 import { sketchPicture } from '../lib/sketchPicture'
 import { RecoverPhotos } from './RecoverPhotos'
-import { PhotoWhen } from './PhotoHover'
 import { useVisibleLift } from '../lib/phoneActions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PhoneInput } from './PhoneInput'
@@ -16,7 +15,7 @@ import { ADDED, BUILT_IN, COLS, holds, LABEL, ON, onOf, settle, SPREAD, spreadOf
 import { tearOut } from '../lib/tearOut'
 import IssueForm from '../pages/IssueForm'
 import { usDate as usDateOf } from '../lib/templates/fields'
-import { getPad, isPicture, listMarks, listPads, newPad, setPad, type NotePad as Pad, type PadMark } from '../lib/pads'
+import { getPad, listMarks, newPad, type NotePad as Pad, type PadMark } from '../lib/pads'
 import {
   editObservation, listObservations, listTypes, nameOf, photosOf, STATUS_LABELS,
   type Observation, type ObservationType,
@@ -27,7 +26,7 @@ import { defaultName, groupNames, groupNotes, groupPlaces, groupsOf, sectionTitl
 import { dropEmpty } from '../lib/noteBoard'
 import { ObsPicker } from './ObsPlaces'
 import { AgendaBlock } from './AgendaBlock'
-import { ZoomPhoto } from './ZoomPhoto'
+import { PhotoInk, PhotoViewer, usePhotoPads } from './PhotoViewer'
 import { AiCheck } from './AiCheck'
 import { canLinkPages, REMOVED_EVENT } from '../lib/observations'
 import {
@@ -65,19 +64,6 @@ const paperKey = (kind: VisitKind) => `cazen.pref.notebookPaper.${kind}`
 const BOOK: Record<VisitKind, { title: string; page: string; exportAs: string }> = {
   visit: { title: 'Field Notes', page: 'visit', exportAs: 'Make the field report' },
   meeting: { title: 'Meeting Notes', page: 'meeting', exportAs: 'Make the meeting notes' },
-}
-
-/** What a photograph's overlay pad is called, so it can be found again from the photograph. */
-const PHOTO_PAD = 'photo:'
-
-/** What has been drawn over a photograph, laid back over it. */
-function PhotoInk({ pad }: { pad: Pad }) {
-  const [marks, setMarks] = useState<PadMark[] | null>(null)
-  useEffect(() => { let gone = false; listMarks(pad.id).then((m) => { if (!gone) setMarks(m) }).catch(() => {}); return () => { gone = true } }, [pad.id])
-  const pic = marks?.find(isPicture)
-  if (!marks || !pic) return null
-  const g = pic.geometry as { x: number; y: number; w: number; h?: number }
-  return <span className="nb-light-ink"><PadStill marks={marks.filter((m) => !isPicture(m))} rule="blank" frame={{ x: g.x, y: g.y, w: g.w, h: g.h ?? g.w }} contrast={!!pad.contrast} /></span>
 }
 
 function Thumb({ project, path }: { project: Project; path: string | null }) {
@@ -761,33 +747,9 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const [drawing, setDrawing] = useState(false)
   /** The notes spread over the whole screen, to be laid out by hand (Jacob, 11/24). */
   const [spreading, setSpreading] = useState(false)
-  // Each photograph can have a sketch laid over it: a pad of its own, found by its title
-  // ("photo:" and the photograph's path), drawn on with the very same pad the page's sketch is.
-  const [photoPads, setPhotoPads] = useState<Record<string, Pad>>({})
-  const [photoPad, setPhotoPad] = useState<{ pad: Pad; path: string } | null>(null)
-  const [inkSeen, setInkSeen] = useState(0)
-  useEffect(() => {
-    let gone = false
-    listPads(project.id, 'field_report').then((all) => {
-      if (gone) return
-      const map: Record<string, Pad> = {}
-      for (const p of all) if (p.title?.startsWith(PHOTO_PAD)) map[p.title.slice(PHOTO_PAD.length)] = p
-      setPhotoPads(map)
-    }).catch(() => {})
-    return () => { gone = true }
-  }, [project.id])
-  async function drawOnPhoto(path: string) {
-    try {
-      let p = photoPads[path]
-      if (!p) {
-        p = await newPad(project.id, 'field_report', { noted_on: page.visited_on, title: PHOTO_PAD + path })
-        await setPad(p.id, { rule: 'blank' }).catch(() => {})
-        p = { ...p, rule: 'blank' }
-        setPhotoPads((m) => ({ ...m, [path]: p }))
-      }
-      setPhotoPad({ pad: p, path })
-    } catch (e) { onTrouble(message(e)) }
-  }
+  // Each photograph can have a sketch laid over it: a pad of its own ("photo:" and its path),
+  // drawn on from the photograph viewer — the same viewer an observation's photographs open in.
+  const photoPads = usePhotoPads(project.id)
   const [exporting, setExporting] = useState(false)
   // The page's sketch as a picture, offered (unticked) in the report's photographs (Jacob, 12/1).
   // undefined while it is drawn; null when there is none.
@@ -1014,12 +976,6 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const before = visit ? observations.filter((o) => madeAt(o) < began && o.status !== 'closed' && !own.includes(o)).sort((a, b) => madeAt(b) - madeAt(a)) : []
   const cover = visit ? coverOf(page, photosOf(own)) : null
 
-  if (photoPad) {
-    // The same pad as the page's sketch — one component, so a tool added to one is in both.
-    return <NotePad key={photoPad.pad.id} pad={photoPad.pad} drawOver={photoPad.path} backdrop
-      onChanged={(p) => { setPhotoPad({ pad: p, path: photoPad.path }); setPhotoPads((m) => ({ ...m, [photoPad.path]: p })) }}
-      onClose={() => { const path = photoPad.path; setPhotoPad(null); setInkSeen((n) => n + 1); setViewing({ path, fresh: false }) }} onTrouble={onTrouble} />
-  }
   if (spreading) {
     return <NoteSpread notes={notes} spots={spreadOf(page.widgets)} onClose={() => setSpreading(false)}
       onSave={({ notes: n, spots }) => {
@@ -1261,42 +1217,13 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void taken(e.target.files)} />
       <input ref={library} type="file" accept="image/*" multiple hidden onChange={(e) => void taken(e.target.files)} />
       {viewing && at >= 0 && (
-        <div className="nb-light" role="dialog" aria-label="Photograph" onClick={() => setViewing(null)}>
-          <div className="nb-light-in" onClick={(e) => e.stopPropagation()}>
-            <div className="nb-light-img">
-              <ZoomPhoto key={viewing.path}>
-                <span className="nb-light-pic">
-                  <Thumb project={project} path={viewing.path} />
-                  {photoPads[viewing.path] && <PhotoInk key={`${viewing.path}-${inkSeen}`} pad={photoPads[viewing.path]} />}
-                </span>
-              </ZoomPhoto>
-            </div>
-            <div className="nb-light-row">
-              <button disabled={at <= 0} onClick={() => setViewing({ path: page.photos[at - 1], fresh: false })} aria-label="Previous photograph">‹</button>
-              <input key={viewing.path} autoFocus={viewing.fresh} defaultValue={label(viewing.path)} placeholder="What does it show?"
-                aria-label="Label" enterKeyHint="done"
-                onKeyDown={(e) => { if (e.key === 'Enter') { setLabel(viewing.path, e.currentTarget.value); setViewing(null) } }}
-                onBlur={(e) => { if (e.target.value.trim() !== label(viewing.path)) setLabel(viewing.path, e.target.value) }} />
-              <button disabled={at >= page.photos.length - 1} onClick={() => setViewing({ path: page.photos[at + 1], fresh: false })} aria-label="Next photograph">›</button>
-            </div>
-            <div className="nb-light-row nb-light-foot">
-              <span>{at + 1} of {page.photos.length}</span>
-              <PhotoWhen path={viewing.path} />
-              <button className={cover === viewing.path ? 'on' : ''} onClick={() => change({ cover_photo: viewing.path })}>{cover === viewing.path ? 'Cover' : 'Make cover'}</button>
-              {/* The same tools as the sketch: the photograph is laid on the page's pad and drawn over there. */}
-              <button onClick={() => { const p = viewing.path; setViewing(null); void drawOnPhoto(p) }}>{photoPads[viewing.path] ? 'Draw on it again' : 'Draw on it'}</button>
-              <button onClick={() => {
-                const next = { ...(page.photo_labels ?? {}) }; delete next[viewing.path]
-                const rest = page.photos.filter((x) => x !== viewing.path)
-                change({ photos: rest, photo_labels: next })
-                // On to the next photograph (Jacob, 12/1), or the one before at the end; closed when none are left.
-                const go = rest[Math.min(at, rest.length - 1)]
-                setViewing(go ? { path: go, fresh: false } : null)
-              }}>Remove</button>
-              <button onClick={() => setViewing(null)}>Done</button>
-            </div>
-          </div>
-        </div>
+        <PhotoViewer project={project} paths={page.photos} path={viewing.path} fresh={viewing.fresh} day={page.visited_on}
+          label={label} onLabel={setLabel} onGo={(p) => setViewing({ path: p, fresh: false })} onClose={() => setViewing(null)}
+          onRemove={(p) => {
+            const next = { ...(page.photo_labels ?? {}) }; delete next[p]
+            change({ photos: page.photos.filter((x) => x !== p), photo_labels: next })
+          }}
+          extra={<button className={cover === viewing.path ? 'on' : ''} onClick={() => change({ cover_photo: viewing.path })}>{cover === viewing.path ? 'Cover' : 'Make cover'}</button>} />
       )}
 
       {picking && (

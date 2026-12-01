@@ -1,6 +1,7 @@
 import { readFile, type ProjectStore } from './files'
 import { fileFromCache } from './offline/store'
 import { whole } from './photoSheet'
+import { inkedCanvas } from './photoInk'
 import type { PagePhoto } from './templates/photoPages'
 
 export { sheetFor, type SheetItem, type SheetState } from './sheetState.ts'
@@ -19,7 +20,9 @@ async function blobOf(project: ProjectStore, path: string): Promise<Blob> {
 export async function photosForPdf(project: ProjectStore, state: SheetState): Promise<PagePhoto[]> {
   const out: PagePhoto[] = []
   for (const item of state.items.filter((i) => i.use)) {
-    const bitmap = await createImageBitmap(await blobOf(project, item.path), { imageOrientation: 'from-image' })
+    const raw = await createImageBitmap(await blobOf(project, item.path), { imageOrientation: 'from-image' })
+    // What is drawn on it prints with it (12/1).
+    const bitmap: CanvasImageSource & { width: number; height: number } = (await inkedCanvas(project.id, item.path, raw).catch(() => null)) ?? raw
     const c = whole(item.crop) ? { x: 0, y: 0, w: 1, h: 1 } : item.crop!
     const sx = c.x * bitmap.width, sy = c.y * bitmap.height, sw = c.w * bitmap.width, sh = c.h * bitmap.height
     const k = Math.min(1, LONGEST / Math.max(sw, sh))
@@ -29,7 +32,7 @@ export async function photosForPdf(project: ProjectStore, state: SheetState): Pr
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('This browser will not prepare photographs for printing.')
     ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, width, height)
-    bitmap.close?.()
+    raw.close?.()
     const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.82))
     if (!blob) throw new Error('This browser will not prepare photographs for printing.')
     out.push({ id: item.path, bytes: new Uint8Array(await blob.arrayBuffer()), width, height, label: item.label })

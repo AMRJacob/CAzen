@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPhoto, photoUrl } from '../lib/photos'
+import { inkedCanvas } from '../lib/photoInk'
 import { originOf } from '../lib/photoInfo'
 import { listVisits, shortDay, takePhotosOff, type SiteVisit } from '../lib/visits'
 import { message } from '../lib/errors'
@@ -20,7 +21,7 @@ export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble
   project: ProjectStore
   /** The field-notes page to open on: the one the observation was made on. */
   startOn: string | null
-  onTaken: (got: { paths: string[]; labels: string[] }) => void
+  onTaken: (got: { paths: string[]; labels: string[]; named: Record<string, string> }) => void
   onClose: () => void
   onTrouble: (m: string) => void
 }) {
@@ -53,13 +54,19 @@ export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble
       for (const path of picked) {
         const url = await photoUrl(project, path)
         try {
-          const blob = await (await fetch(url)).blob()
+          let blob = await (await fetch(url)).blob()
+          // Anything drawn on it comes too, laid into the copy (12/1).
+          const bm = await createImageBitmap(blob, { imageOrientation: 'from-image' })
+          const inked = await inkedCanvas(project.id, path, bm).catch(() => null)
+          bm.close?.()
+          if (inked) blob = await new Promise<Blob>((ok, no) => inked.toBlob((b) => (b ? ok(b) : no(new Error('The photograph could not be copied.'))), 'image/jpeg', 0.9))
           paths.push(await keepPhoto(project, blob, label(path) || 'Observation', n++, await originOf(path)))
         } finally { URL.revokeObjectURL(url) }
       }
       const labels = picked.map(label).filter(Boolean)
+      const named = Object.fromEntries(picked.map((p, i) => [paths[i], label(p)]).filter(([, t]) => t))
       if (offPage) await takePhotosOff(page, picked)
-      onTaken({ paths, labels })
+      onTaken({ paths, labels, named })
     } catch (e) { onTrouble(message(e)); setBusy(false) }
   }
 

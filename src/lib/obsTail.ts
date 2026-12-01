@@ -3,6 +3,9 @@ import { drawRibbon, drawRibbonHeading, imageCache, measureRibbon, ribbonInk, RI
 import { STATUS_LABELS, type Observation } from './observations'
 import { markOf, type Tag } from './tags'
 import { arranged } from './ribbonLook'
+
+/** A photograph's caption printed under it on the ribbon (12/1). */
+const captioned = (pic: Picture, caption?: string): Picture => (caption?.trim() ? { ...pic, caption: caption.trim() } : pic)
 import { hexToRgb, type TailBlock } from './templates/render'
 import type { ProjectStore } from './files'
 import type { PDFDocument } from 'pdf-lib'
@@ -23,7 +26,7 @@ export async function observationsTail(project: ProjectStore, list: Observation[
   const items: RibbonItem[] = []
   for (const [k, o] of list.entries()) {
     const got: { key: string; pic: Picture }[] = []
-    for (const path of o.photos) { try { got.push({ key: path, pic: await photoForPrint(project, path) }) } catch { /* not to hand: left off */ } step() }
+    for (const path of o.photos) { try { got.push({ key: path, pic: captioned(await photoForPrint(project, path), o.photo_labels?.[path]) }) } catch { /* not to hand: left off */ } step() }
     const cropped = o.sheet_id && o.region ? await crop(o, markOf(o.trade, o.title, custom)).catch(() => null) : null
     if (o.sheet_id && o.region) step()
     if (!o.photos.length && !(o.sheet_id && o.region) && total === list.length) step()

@@ -28,6 +28,7 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_sketchpdf.py                          # field report: the page's sketch offered in the photographs, prints when chosen
     python3 t_arrange.py                            # arrange an observation's photos (move, size, crop, hide); the window is the ribbon at its printed width; the preview redraws
     node --experimental-strip-types exportname.test.ts  # export file names: project name - report type - date
+    python3 t_punchphotos.py                        # punch list photos: the same viewer as field documentation; caption when taken, Draw on it; both print
     python3 t_replace.py                            # replace an issued document: same entry and number, new PDF
     python3 t_filedate.py                           # export file name takes the report's own date, not today's
     python3 t_closing.py                            # field report: closing line after the observations, before the photo pages (with captions)

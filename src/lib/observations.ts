@@ -58,6 +58,8 @@ export interface Observation {
   ref?: number | null
   /** Further field-notes pages it has been put on, beyond the one it was made on. */
   also_on?: string[]
+  /** What each photograph shows, by its path (migration 0059), as a field-notes page keeps its own. */
+  photo_labels?: Record<string, string>
   /** Put on the punch list by hand, whatever its type. */
   on_punch?: boolean
   /** The room or location it was seen in, typed before what was seen (migration 0055). */
@@ -214,6 +216,7 @@ export function buildObservation(o: {
   onPunch?: boolean
   room?: string | null
   tags?: string[]
+  photoLabels?: Record<string, string>
 }): Observation {
   const now = new Date().toISOString()
   return {
@@ -240,6 +243,8 @@ export function buildObservation(o: {
     ...(linkKnown && o.visitId ? { visit_id: o.visitId } : {}),
     ...(linkKnown ? { also_on: o.alsoOn ?? [], on_punch: !!o.onPunch } : {}),
     ...(punchKnown ? { room: o.room?.trim() || null, tags: o.tags ?? [] } : {}),
+    // Only when there are some, so a row made where the column is not yet known is not refused.
+    ...(o.photoLabels && Object.keys(o.photoLabels).length ? { photo_labels: o.photoLabels } : {}),
   }
 }
 
@@ -286,6 +291,15 @@ export async function saveChanges(opened: Observation, edited: Editable): Promis
   for (const [k, v] of Object.entries(edited) as [keyof Observation, unknown][]) {
     if (same(v, opened[k])) continue
     if (k === 'photos' || k === 'tags' || k === 'also_on') patch[k] = merge(opened[k] as string[], v as string[], now[k] as string[])
+    else if (k === 'photo_labels') {
+      // Only the captions changed here go over what the server has now.
+      const was = opened.photo_labels ?? {}, mine = (v ?? {}) as Record<string, string>, out = { ...(now.photo_labels ?? {}) }
+      for (const p of new Set([...Object.keys(was), ...Object.keys(mine)])) {
+        if (was[p] === mine[p]) continue
+        if (mine[p]) out[p] = mine[p]; else delete out[p]
+      }
+      patch[k] = out
+    }
     else patch[k] = v
   }
   if (!Object.keys(patch).length) return now

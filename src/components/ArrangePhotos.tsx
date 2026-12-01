@@ -112,15 +112,15 @@ export function ArrangePhotos({ project, o, custom = [], width = RIBBON_W, onClo
         {tiles === null ? <p className="muted">Getting the photos…</p> : !tiles.length ? <p className="muted">This observation has no photos or drawing tag.</p> : (
           (() => {
             const shown = keys.filter((k) => !hidden(k))
-            const at = new Map(placePictures(shown.map((k) => { const t = tileOf(k); return { width: ratioOf(t), height: 1, scale: scaleOf(k) } }), picW).map((p, i) => [shown[i], p]))
+            const at = new Map(placePictures(shown.map((k) => { const t = tileOf(k); return { width: ratioOf(t), height: 1, scale: scaleOf(k), caption: k === DRAWING ? undefined : o.photo_labels?.[k] } }), picW).map((p, i) => [shown[i], p]))
             // Left off: in a row of their own under the ribbon, to put back.
             const off = keys.filter(hidden)
             const offAt = new Map(placePictures(off.map((k) => ({ width: ratioOf(tileOf(k)), height: 1, scale: 0.6 })), picW).map((p, i) => [off[i], p]))
             const P = RIBBON.PAD
-            const picsH = shown.length ? Math.max(...[...at.values()].map((p) => p.y + p.h)) : RIBBON.PIC_H
+            const picsH = shown.length ? Math.max(...[...at.values()].map((p) => p.y + p.h + p.cap)) : RIBBON.PIC_H
             const ribbonH = Math.max(picsH + 2 * P, 34)
             const offH = off.length ? Math.max(...[...offAt.values()].map((p) => p.y + p.h)) + 22 : 0
-            const tile = (k: string, p: { x: number; y: number; w: number; h: number }, top: number) => {
+            const tile = (k: string, p: { x: number; y: number; w: number; h: number; cap?: number }, top: number) => {
               const t = tileOf(k), c = look.crop?.[k]
               return (
                 <div key={k} ref={(el) => { if (el) tileEls.current.set(k, el); else tileEls.current.delete(k) }}
@@ -134,6 +134,7 @@ export function ArrangePhotos({ project, o, custom = [], width = RIBBON_W, onClo
                     <button type="button" onClick={() => setCropping(k)}>Crop</button>
                     <button type="button" onClick={() => change({ ...look, hidden: hidden(k) ? (look.hidden ?? []).filter((x) => x !== k) : [...(look.hidden ?? []), k] })}>{hidden(k) ? 'Show' : 'Hide'}</button>
                   </span>
+                  {!hidden(k) && k !== DRAWING && o.photo_labels?.[k] && <span className="arr-cap" style={{ fontSize: 6.5 * K, top: p.h * K + 2 * K }}>{o.photo_labels[k]}</span>}
                   {!hidden(k) && <span className="arr-size" title="Drag to make it bigger or smaller" onPointerDown={(e) => down(e, k, 'size')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
                 </div>
               )

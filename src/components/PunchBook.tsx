@@ -13,6 +13,7 @@ import { PunchSettings } from './PunchSettings'
 import { PunchImport } from './PunchImport'
 import { TagMark } from './TagMark'
 import { keepPhoto, photoUrl } from '../lib/photos'
+import { PhotoViewer } from './PhotoViewer'
 import { SheetSpot, type Spot } from './SheetSpot'
 import { useFirm } from '../lib/firm'
 import { byTrade, glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
@@ -305,6 +306,9 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const titleBox = useRef<HTMLInputElement>(null)
   // What goes on the next item with its words (Jacob, 12/1): photographs, a drawing tag, a trade and tags.
   const [qPhotos, setQPhotos] = useState<string[]>([])
+  // Captions for them, and the viewer they open in — the same as a field-notes page's (12/1).
+  const [qLabels, setQLabels] = useState<Record<string, string>>({})
+  const [qViewing, setQViewing] = useState<{ path: string; fresh: boolean } | null>(null)
   const [qSpot, setQSpot] = useState<Spot | null>(null)
   const [qTrade, setQTrade] = useState('')
   const [qTags, setQTags] = useState<string[]>([])
@@ -320,11 +324,14 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     if (!files?.length) return
     const list = [...files]
     setKeeping((n) => n + list.length)
+    const kept: string[] = []
     for (const f of list) {
-      try { const path = await keepPhoto(project, f, title.trim() || 'Punch item', qPhotos.length + 1); setQPhotos((ps) => [...ps, path]) }
+      try { const path = await keepPhoto(project, f, title.trim() || 'Punch item', qPhotos.length + 1); kept.push(path); setQPhotos((ps) => [...ps, path]) }
       catch (e) { onTrouble(message(e)) }
       finally { setKeeping((n) => n - 1) }
     }
+    // One photograph just taken is asked what it shows, there and then, as on a field-notes page.
+    if (kept.length === 1) setQViewing({ path: kept[0], fresh: true })
   }
 
   const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
@@ -547,11 +554,12 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         projectId: project.id, typeId: null, title: t, room: room.trim() || null, visitId: page.id,
         area: withBuildings && last && last.day === today() ? last.name : null,
         photos: qPhotos, trade: qTrade || null, tags: qTags,
+        photoLabels: Object.fromEntries(Object.entries(qLabels).filter(([p]) => qPhotos.includes(p))),
         sheetId: qSpot?.sheetId ?? null, revisionId: qSpot?.revisionId || null, region: qSpot ? { x: qSpot.region.x, y: qSpot.region.y } : null,
       })
       setAll((l) => [row, ...l])
       setTitle(''); setSuggest(false)
-      setQPhotos([]); setQSpot(null); setQTrade(''); setQTags([]); setTagOpen(false)
+      setQPhotos([]); setQLabels({}); setQSpot(null); setQTrade(''); setQTags([]); setTagOpen(false)
       writePref(ROOM(page.id), room.trim())
       titleBox.current?.focus()
       await saveObservation(row)
@@ -803,13 +811,21 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             {qMark ? <TagMark mark={qMark} size={16} /> : <span aria-hidden="true">#</span>}{qTrade || 'Tag'}{qTags.length ? ` + ${qTags.length}` : ''}
           </button>
           {qPhotos.map((p) => (
-            <span key={p} className="pb-with-photo">
-              <RoundPhoto project={project} path={p} />
+            <span key={p} className="pb-with-photo" title={qLabels[p] || 'Open — caption, draw on it'}>
+              <button type="button" className="pb-with-open" onClick={() => setQViewing({ path: p, fresh: false })} aria-label={qLabels[p] || 'Open this photo'}><RoundPhoto project={project} path={p} /></button>
               <button type="button" aria-label="Take this photo off" onClick={() => setQPhotos((ps) => ps.filter((x) => x !== p))}>×</button>
             </span>
           ))}
           {keeping > 0 && <span className="muted small">Keeping {keeping} photo{keeping === 1 ? '' : 's'}…</span>}
           {qSpot && <button type="button" className="link small" onClick={() => setQSpot(null)}>Take the drawing tag off</button>}
+          {qViewing && qPhotos.includes(qViewing.path) && (
+            <PhotoViewer project={project} paths={qPhotos} path={qViewing.path} fresh={qViewing.fresh} day={today()}
+              label={(p) => qLabels[p] ?? ''}
+              onLabel={(p, t) => setQLabels((l) => { const n = { ...l }; if (t.trim()) n[p] = t.trim(); else delete n[p]; return n })}
+              onGo={(p) => setQViewing({ path: p, fresh: false })}
+              onClose={() => { setQViewing(null); titleBox.current?.focus() }}
+              onRemove={(p) => setQPhotos((ps) => ps.filter((x) => x !== p))} />
+          )}
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
           <input ref={library} type="file" accept="image/*" multiple hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
         </div>

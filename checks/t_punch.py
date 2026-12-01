@@ -63,7 +63,8 @@ with sync_playwright() as p:
     print('sent:', [(x['title'],x.get('room'),x.get('visit_id')==lid) for x in state['sent']], '| focus stays:', pg.evaluate("document.activeElement.className"))
     # An item made with a photo, a trade and tag, and a drawing tag, straight from the quick add (Jacob, 12/1).
     pg.locator('.pb-add input[type=file][multiple]').set_input_files('/tmp/ph1.jpg'); pg.wait_for_timeout(1200)
-    print('photo on the next item:', pg.locator('.pb-with-photo').count())
+    # One photo taken asks what it shows, in the photo viewer (12/1); Done leaves it without one.
+    print('photo on the next item:', pg.locator('.pb-with-photo').count(), '| viewer asked:', pg.locator('.photo-viewer').count()); tap('.photo-viewer .nb-light-foot button:has-text("Done")'); pg.wait_for_timeout(200)
     tap('.pb-with:has-text("Tag")'); pg.locator('.pb-add-tags .obs-tag-search').fill('glaz'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
     pg.locator('.pb-add-tags .obs-tag-search').fill('Owner walk'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
     tap('.pb-add-tags .link:has-text("Done")')

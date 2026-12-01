@@ -17,6 +17,10 @@ with sync_playwright() as p:
     ctx.route(re.compile(r'.*/blob/site\.jpg'), lambda r: r.fulfill(status=200,content_type='image/jpeg',body=jpg))
     pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.tap('.p-name'); pg.wait_for_timeout(400); pg.goto(BASE+'#/field-notes/reports'); pg.tap('.nb-toc li button'); pg.wait_for_selector('.nb-page'); pg.wait_for_timeout(600)
+    pg.screenshot(path='drawon_page.png')
+    if not pg.locator('.nb-shot').first.is_visible():
+        t=pg.locator('[role=tab]:has-text("Photo"), .pg-tab:has-text("Photo"), button:has-text("Photos")').first
+        if t.count(): t.tap(); pg.wait_for_timeout(400)
     pg.locator('.nb-shot').first.scroll_into_view_if_needed(); pg.locator('.nb-shot').first.tap(); pg.wait_for_selector('.nb-light'); print('viewer buttons:',pg.locator('.nb-light-foot button').all_inner_texts())
     made=[]
     pg.tap('.nb-light-foot button:has-text("Draw on it")'); pg.wait_for_selector('.padview'); pg.wait_for_selector('.pad-pic img',timeout=15000); pg.wait_for_timeout(900)

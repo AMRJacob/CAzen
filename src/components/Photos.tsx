@@ -1,6 +1,6 @@
-import { PhotoCaption } from './PhotoHover'
-import { useEffect, useRef, useState } from 'react'
-import { keepPhoto, photoUrl } from '../lib/photos'
+import { PhotoViewer, InkedThumb, usePhotoPads } from './PhotoViewer'
+import { useRef, useState } from 'react'
+import { keepPhoto } from '../lib/photos'
 import { message } from '../lib/errors'
 import type { ProjectStore } from '../lib/files'
 
@@ -11,7 +11,7 @@ import type { ProjectStore } from '../lib/files'
  * what is kept is a resized JPEG, because thirty full-resolution photographs of sealant joints
  * is a morning of uploading for no gain in what anybody can see.
  */
-export function Photos({ project, paths, about, editable, onChange, onTrouble, cover, onCover }: {
+export function Photos({ project, paths, about, editable, onChange, onTrouble, cover, onCover, labels, onLabels, day }: {
   project: ProjectStore
   paths: string[]
   /** What the photographs are of, used to name the files. */
@@ -22,7 +22,22 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
   /** The photograph that stands for the set, and the way to choose another. */
   cover?: string | null
   onCover?: (path: string) => void
+  /** What each photograph shows, by path, and the way to change it (12/1). */
+  labels?: Record<string, string>
+  onLabels?: (labels: Record<string, string>) => void
+  /** The day a drawing on one of them is dated. */
+  day?: string
 }) {
+  // The same viewer as a field-notes page's documentation photographs (Jacob, 12/1).
+  const [viewing, setViewing] = useState<{ path: string; fresh: boolean } | null>(null)
+  const pads = usePhotoPads(project.id)
+  const label = (p: string) => labels?.[p] ?? ''
+  const setLabel = (p: string, text: string) => {
+    if (!onLabels) return
+    const next = { ...(labels ?? {}) }
+    if (text.trim()) next[p] = text.trim(); else delete next[p]
+    onLabels(next)
+  }
   const input = useRef<HTMLInputElement | null>(null)
   const library = useRef<HTMLInputElement | null>(null)
   const [busy, setBusy] = useState(0)
@@ -38,6 +53,8 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
       setBusy((n) => n - 1)
     }
     if (kept.length) onChange([...paths, ...kept])
+    // One photograph just taken is asked what it shows, there and then, as on a field-notes page.
+    if (kept.length === 1 && onLabels) setViewing({ path: kept[0], fresh: true })
     if (input.current) input.current.value = ''
     if (library.current) library.current.value = ''
   }
@@ -46,9 +63,17 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
     <div className="photos">
       <div className="photo-strip">
         {paths.map((p) => (
-          <Photo key={p} project={project} path={p} editable={editable}
-            isCover={cover === p} onCover={onCover ? () => onCover(p) : undefined}
-            onRemove={() => onChange(paths.filter((x) => x !== p))} />
+          <div key={p} className="photo" title={label(p) || undefined}>
+            <button type="button" className="photo-open" onClick={() => setViewing({ path: p, fresh: false })} aria-label={label(p) || 'Open this photo'}>
+              <InkedThumb project={project} path={p} pads={pads} />
+            </button>
+            {label(p) && <span className="photo-label">{label(p)}</span>}
+            {editable && <button type="button" className="photo-drop" onClick={() => onChange(paths.filter((x) => x !== p))} aria-label="Remove this photo">×</button>}
+            {onCover && (
+              <button type="button" className={`photo-cover${cover === p ? ' on' : ''}`} onClick={() => onCover(p)}
+                aria-pressed={cover === p}>{cover === p ? 'Cover' : 'Make cover'}</button>
+            )}
+          </div>
         ))}
         {busy > 0 && <div className="photo photo-waiting"><span className="muted small">{busy}…</span></div>}
         {editable && (
@@ -66,54 +91,15 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
           </button>
         )}
       </div>
+      {viewing && paths.includes(viewing.path) && (
+        <PhotoViewer project={project} paths={paths} path={viewing.path} fresh={viewing.fresh} day={day ?? new Date().toISOString().slice(0, 10)}
+          label={label} onLabel={onLabels ? setLabel : () => {}} onGo={(p) => setViewing({ path: p, fresh: false })} onClose={() => setViewing(null)}
+          onRemove={editable ? (p) => { onChange(paths.filter((x) => x !== p)); if (labels?.[p] && onLabels) { const n = { ...labels }; delete n[p]; onLabels(n) } } : undefined} />
+      )}
       <input ref={input} type="file" accept="image/*" capture="environment" hidden
         onChange={(e) => void take(e.target.files)} />
       <input ref={library} type="file" accept="image/*" multiple hidden
         onChange={(e) => void take(e.target.files)} />
     </div>
-  )
-}
-
-function Photo({ project, path, editable, onRemove, isCover, onCover }: {
-  isCover?: boolean
-  onCover?: () => void
-  project: ProjectStore
-  path: string
-  editable: boolean
-  onRemove: () => void
-}) {
-  const [url, setUrl] = useState<string | null>(null)
-  const [big, setBig] = useState(false)
-
-  useEffect(() => {
-    let made: string | null = null
-    let gone = false
-    photoUrl(project, path).then((u) => {
-      if (gone) { URL.revokeObjectURL(u); return }
-      made = u
-      setUrl(u)
-    }).catch(() => { /* a photo that will not load is not worth an error banner */ })
-    return () => { gone = true; if (made) URL.revokeObjectURL(made) }
-  }, [project, path])
-
-  return (
-    <>
-      <div className="photo">
-        {url
-          ? <img src={url} alt="" data-photo={path} onClick={() => setBig(true)} />
-          : <span className="muted small">…</span>}
-        {editable && <button type="button" className="photo-drop" onClick={onRemove} aria-label="Remove this photo">×</button>}
-        {onCover && (
-          <button type="button" className={`photo-cover${isCover ? ' on' : ''}`} onClick={onCover}
-            aria-pressed={!!isCover}>{isCover ? 'Cover' : 'Make cover'}</button>
-        )}
-      </div>
-      {big && url && (
-        <div className="photo-full" role="dialog" onClick={() => setBig(false)}>
-          <img src={url} alt="" data-photo={path} />
-          <PhotoCaption path={path} />
-        </div>
-      )}
-    </>
   )
 }

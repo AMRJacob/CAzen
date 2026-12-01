@@ -4451,3 +4451,17 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .register button.pr-status { font: inherit; font-size: 11.5px; line-height: 18px; padding: 1px 9px; min-height: 0; height: auto; cursor: pointer; }
 .register button.pr-status:hover { filter: brightness(0.95); box-shadow: 0 0 0 2px var(--moss-soft); }
 .pr-status-caret { font-size: 9px; opacity: 0.7; margin-left: 2px; }
+
+/* The one photograph viewer, over any dialog (12/1); drawing on a photograph over it in turn. */
+.photo-viewer { z-index: 1150; }
+.photo-draw .padview { z-index: 1200; }
+/* An observation's photographs as a field-notes page's: tap to open the viewer; the drawing over it; what it shows under it (12/1). */
+.photo-open { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: none; background: #e9e6df; cursor: zoom-in; }
+/* Sized by the photograph, so the drawing lies exactly over it. */
+.photo-open .nb-light-pic { display: inline-block; max-width: 100%; max-height: 100%; }
+.photo .photo-open img { width: auto; height: auto; max-width: 92px; max-height: 92px; object-fit: contain; }
+.photo-label { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 5px; font-size: 10.5px; line-height: 1.25; color: #fff; background: rgba(20, 22, 21, 0.62);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.pb-with-open { padding: 0; border: none; background: none; border-radius: 50%; cursor: zoom-in; line-height: 0; }
+.arr-cap { position: absolute; left: 0; right: 0; color: #666; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.arr-tile { overflow: visible; }
