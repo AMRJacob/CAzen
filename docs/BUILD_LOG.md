@@ -11,6 +11,24 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 08:50 CST (photos from field reports onto an observation, later)
+
+Jacob, 08:34: add a photo from a field report's documentation photos to an observation later.
+
+- **From field reports…** in the observation window's Photos part, wherever it is opened (the
+  Observations list, a punch list, a sheet, a notebook page). It lists the field-notes pages with
+  photographs, newest first, and opens on the page the observation was made on ("made here");
+  photos are chosen by touch with their labels, as on the page (`FieldPhotoPicker`).
+- **Each chosen photograph is copied** into the observation as its own file (`keepPhoto`), so the
+  page keeps its photo and tearing the page out later does not take the observation's. Ink drawn
+  over a page photo is not carried (the existing *From this page's photos*, on a page, still
+  carries it). Labels name the observation if it has no name, and go into its notes as
+  `Photos: …`, as that button does.
+- `checks/t_fieldphoto.py`: from the Observations list — two pages offered, opened on the one it was
+  made on, labelled photos drawn, one added, saved as a new path (not the page's).
+
+---
+
 # Checkpoint — 2026-12-01, 08:40 CST (Refresh app; Punch List in the phone's first row)
 
 - **Refresh app** (Jacob, 08:28) beside the version at the foot of Settings: asks the service

@@ -30,6 +30,7 @@ import {
   canLinkPages, canHoldPunch, listObservations, nameOf,
 } from '../lib/observations'
 import { ObsDelete } from './ObsDelete'
+import { FieldPhotoPicker } from './FieldPhotoPicker'
 import type { ProjectStore } from '../lib/files'
 import { readPref, writePref } from '../lib/prefs'
 
@@ -128,6 +129,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   const [dueOn, setDueOn] = useState(existing?.due_on ?? '')
   const [photos, setPhotos] = useState<string[]>(existing?.photos ?? [])
   const [fromPagePicking, setFromPagePicking] = useState(false)
+  const [fieldPicking, setFieldPicking] = useState(false)
   // Where on the drawings it is: given by the sheet it was raised from, already on the
   // observation, or chosen here with "Tag to drawing".
   // It can be in several places — more than one spot on a sheet, or on several sheets. The
@@ -377,8 +379,25 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           <span className="obs-attach-label">Photos</span>
           <Photos project={project} paths={photos} about={title.trim() || 'Observation'}
             editable onChange={setPhotos} onTrouble={onTrouble} />
-          {fromPage && fromPage.photos.length > 0 && (
-            <button type="button" className="link obs-from-page" onClick={() => setFromPagePicking(true)}>From this page’s photos</button>
+          <span className="obs-photo-from">
+            {fromPage && fromPage.photos.length > 0 && (
+              <button type="button" className="link obs-from-page" onClick={() => setFromPagePicking(true)}>From this page’s photos</button>
+            )}
+            {/* Any field report's documentation photos, at any time (Jacob, 12/1). */}
+            <button type="button" className="link obs-from-field" onClick={() => setFieldPicking(true)}>From field reports…</button>
+          </span>
+          {fieldPicking && (
+            <FieldPhotoPicker project={project} startOn={existing?.visit_id ?? visitId ?? null} onTrouble={onTrouble}
+              onClose={() => setFieldPicking(false)}
+              onTaken={({ paths, labels }) => {
+                setFieldPicking(false)
+                setPhotos((ps) => [...ps, ...paths.filter((p) => !ps.includes(p))])
+                if (labels.length) {
+                  if (!title.trim()) setTitle(labels[0])
+                  const line = `Photos: ${labels.join('; ')}`
+                  setDetail((d) => (d.includes(line) ? d : d.trim() ? `${d.trim()}\n${line}` : line))
+                }
+              }} />
           )}
           {fromPage && fromPagePicking && (
             <PagePhotoPicker project={project} photos={fromPage.photos} tile={fromPage.tile} onTrouble={onTrouble}
