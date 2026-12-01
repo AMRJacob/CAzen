@@ -4401,3 +4401,19 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
   .pb-item .pb-cols { order: 5; flex-basis: 100%; flex-wrap: wrap; gap: 4px 12px; padding: 0 0 2px 46px; font-size: 12px; }
   .pb-item .pb-col { width: auto; max-width: 100%; }
 }
+
+/* Sorting and filtering by a column (Jacob, 12/1). */
+.pb-colhead-col { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; overflow: visible; }
+.pb-colhead-col:hover { color: var(--ink, #222); }
+.pb-col-sorted { font-size: 10px; color: var(--moss); }
+.pb-col-off { border: 1px solid var(--moss); background: var(--moss-soft, #e8eee6); color: var(--ink, #222); border-radius: 999px; padding: 1px 7px; font-size: 10.5px;
+  text-transform: none; letter-spacing: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.pb-colhead-col.filtered { flex-wrap: wrap; }
+.pb-colmenu { max-height: 80vh; overflow-y: auto; }
+.pb-colmenu-sub { padding: 6px 12px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pb-colmenu-values { max-height: 220px; overflow-y: auto; border-bottom: 1px solid var(--line, #e2ded6); margin-bottom: 4px; }
+.pb-colmenu-n { margin-left: auto; padding-left: 12px; }
+@media (max-width: 700px) {
+  .pb-colhead .pb-cols { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pb-colhead .pb-col { width: auto; }
+}

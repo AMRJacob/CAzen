@@ -47,6 +47,25 @@ const PUNCH_COLS: { key: PunchCol; label: string }[] = [
   { key: 'status', label: 'Status' }, { key: 'seen', label: 'Seen' }, { key: 'due', label: 'Due' }, { key: 'photos', label: 'Photos' },
 ]
 const COLS = 'cazen.punch.columns'
+const COL_SORT = (id: string) => `cazen.punch.colsort.${id}`
+const COL_FILTER = (id: string) => `cazen.punch.colfilter.${id}`
+const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+/**
+ * Items ordered by a column: under a heading for each value of who made it, its status or its tags;
+ * in date order (none last) for seen and due; the most photos first. Within, by their number.
+ */
+function groupByColumn<T extends Observation>(list: readonly T[], col: PunchCol, cell: (o: T) => string, noOf: (o: T) => number | null): { name: string | null; items: T[] }[] {
+  const byNo = (a: T, b: T) => (noOf(a) ?? 1e9) - (noOf(b) ?? 1e9)
+  if (col === 'seen' || col === 'due') {
+    const d = (o: T) => (col === 'seen' ? o.observed_on : o.due_on) || '9999'
+    return [{ name: null, items: [...list].sort((a, b) => d(a).localeCompare(d(b)) || byNo(a, b)) }]
+  }
+  if (col === 'photos') return [{ name: null, items: [...list].sort((a, b) => b.photos.length - a.photos.length || byNo(a, b)) }]
+  const heads = new Map<string, T[]>()
+  for (const o of [...list].sort(byNo)) { const h = cell(o) || `No ${PUNCH_COLS.find((c) => c.key === col)!.label.toLowerCase()}`; heads.set(h, [...(heads.get(h) ?? []), o]) }
+  return [...heads.entries()].sort(([a], [b]) => (a.startsWith('No ') ? 1 : 0) - (b.startsWith('No ') ? 1 : 0) || natural.compare(a, b)).map(([name, items]) => ({ name, items }))
+}
 const colDay = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return y && m && dd ? `${m}/${dd}` : d }
 
 /** The room typed last on a punch list, so the next item starts in it. */
@@ -423,23 +442,6 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     // Turned off, nothing is narrowed or sorted by a building any more.
     if (!on && (view.by === 'building' || view.filter.building)) keepView({ by: view.by === 'building' ? 'room' : view.by, filter: { ...view.filter, building: null } })
   }
-  // Off, a building left in the stored view is ignored rather than narrowing the list unseen.
-  const by: SortBy = !withBuildings && view.by === 'building' ? 'room' : view.by
-  const filter = useMemo(() => (withBuildings ? view.filter : { ...view.filter, building: null }), [withBuildings, view.filter])
-  const shown = useMemo(() => filterPunch(items, filter), [items, filter])
-  // The list's own order (Jacob, 12/1): locations as they are put, items under each, numbered
-  // 1, 2, 3 from the top of the page down. The project-wide number is not shown here.
-  const kept = punchOf(page)
-  const keptSeq = 'seq' in kept && Array.isArray(kept.seq) ? kept.seq : null
-  const earlier = useMemo(() => readNumbers(kept).numbers, [page.widgets]) // eslint-disable-line react-hooks/exhaustive-deps
-  const arranged = useMemo(() => arrange(items, keptSeq, earlier), [items, keptSeq, earlier])
-  const noOf = useCallback((o: { id: string }) => arranged.numbers[o.id] ?? null, [arranged])
-  const groups = useMemo(() => {
-    if (by !== 'room') return groupPunch(shown, by, noOf)
-    const on = new Set(shown.map((o) => o.id))
-    return arranged.groups.map((g) => ({ ...g, items: g.items.filter((o) => on.has(o.id)) })).filter((g) => g.items.length)
-  }, [shown, by, noOf, arranged])
-  const tags = useMemo(() => tagsOf(items), [items])
   // Who made the items on this list, by name, to show only one person's (Jacob, 12/1).
   const [people, setPeople] = useState<Record<string, string>>(() => readPref<Record<string, string>>(`cazen.people.${project.id}`, {}))
   const [me, setMe] = useState<string | null>(null)
@@ -460,10 +462,16 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   // turned on by right-clicking the headings). Kept on this device, the same on every punch list.
   const [cols, setCols] = useState<PunchCol[]>(() => readPref<PunchCol[]>(COLS, []))
   const flipCol = (c: PunchCol) => setCols((was) => { const next = was.includes(c) ? was.filter((x) => x !== c) : PUNCH_COLS.map((x) => x.key).filter((k) => k === c || was.includes(k)); writePref(COLS, next); return next })
-  const [colMenu, setColMenu] = useState<{ x: number; y: number; at: number } | null>(null)
-  const openCols = (e: React.MouseEvent) => {
+  const [colMenu, setColMenu] = useState<{ x: number; y: number; at: number; col?: PunchCol } | null>(null)
+  // Sorting and filtering by a column (Jacob, 12/1: right-click a heading → sort by or filter by;
+  // a filtered heading shows a toggle to take the filter off). Kept for this punch list, on this device.
+  const [colSort, setColSortRaw] = useState<PunchCol | null>(() => readPref<PunchCol | null>(COL_SORT(page.id), null))
+  const setColSort = (c: PunchCol | null) => { setColSortRaw(c); writePref(COL_SORT(page.id), c) }
+  const [colFilter, setColFilterRaw] = useState<Partial<Record<PunchCol, string>>>(() => readPref(COL_FILTER(page.id), {}))
+  const setColFilter = (f: Partial<Record<PunchCol, string>>) => { setColFilterRaw(f); writePref(COL_FILTER(page.id), f) }
+  const openCols = (e: React.MouseEvent, col?: PunchCol) => {
     if ((e.target as HTMLElement).closest('input, select, button:not(.pb-colhead-cell)')) return
-    e.preventDefault(); e.stopPropagation(); setColMenu({ x: e.clientX, y: e.clientY, at: Date.now() })
+    e.preventDefault(); e.stopPropagation(); setColMenu({ x: e.clientX, y: e.clientY, at: Date.now(), col })
   }
   const cellOf = (o: Observation, c: PunchCol): string => {
     switch (c) {
@@ -477,11 +485,57 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       case 'room': return o.room ?? ''
     }
   }
+  const colLabel = (c: PunchCol) => PUNCH_COLS.find((x) => x.key === c)!.label
+  /** What a column is filtered to, as shown on its heading; null when it is not. */
+  const filterOn = (c: PunchCol): string | null => {
+    if (c === 'by') return view.filter.by ? (view.filter.by === me ? people[view.filter.by] ?? 'Me' : people[view.filter.by] ?? 'Someone') : null
+    if (c === 'tags') return view.filter.tags.length ? view.filter.tags.join(', ') : null
+    return c in colFilter ? colFilter[c] || `No ${colLabel(c).toLowerCase()}` : null
+  }
+  const clearFilter = (c: PunchCol) => {
+    if (c === 'by') keepView({ ...view, filter: { ...view.filter, by: null } })
+    else if (c === 'tags') keepView({ ...view, filter: { ...view.filter, tags: [] } })
+    else { const next = { ...colFilter }; delete next[c]; setColFilter(next) }
+  }
+  /** The values a column can be filtered to, from the items on this list, the most used first. */
+  const valuesOf = (c: PunchCol): { label: string; n: number; pick: () => void }[] => {
+    if (c === 'by') return makers.map((m) => ({ label: m.id === me ? people[m.id] ?? 'Me' : m.name, n: m.n, pick: () => keepView({ ...view, filter: { ...view.filter, by: m.id } }) }))
+    if (c === 'tags') return tags.map((t) => ({ label: t, n: items.filter((o) => (o.tags ?? []).some((x) => x.toLowerCase() === t.toLowerCase())).length, pick: () => keepView({ ...view, filter: { ...view.filter, tags: [...view.filter.tags.filter((x) => x.toLowerCase() !== t.toLowerCase()), t] } }) }))
+    const n = new Map<string, number>()
+    for (const o of items) { const v = cellOf(o, c); n.set(v, (n.get(v) ?? 0) + 1) }
+    return [...n.entries()].sort(([a, x], [b, y]) => (a ? 0 : 1) - (b ? 0 : 1) || y - x || natural.compare(a, b))
+      .map(([v, k]) => ({ label: v || `No ${colLabel(c).toLowerCase()}`, n: k, pick: () => setColFilter({ ...colFilter, [c]: v }) }))
+  }
+  /** Sorting by a column: room, trade and date are the list's own sorts; the rest order it by the column. */
+  const NATIVE: Partial<Record<PunchCol, SortBy>> = { room: 'room', trade: 'trade', seen: 'date' }
+  const sortedBy = (c: PunchCol) => (colSort ? colSort === c : NATIVE[c] === view.by)
+  const sortBy = (c: PunchCol) => { const n = NATIVE[c]; if (n) { setColSort(null); keepView({ ...view, by: n }) } else setColSort(c) }
+  // Off, a building left in the stored view is ignored rather than narrowing the list unseen.
+  const by: SortBy = !withBuildings && view.by === 'building' ? 'room' : view.by
+  const filter = useMemo(() => (withBuildings ? view.filter : { ...view.filter, building: null }), [withBuildings, view.filter])
+  const shown = useMemo(() => {
+    const cf = Object.entries(colFilter) as [PunchCol, string][]
+    return filterPunch(items, filter).filter((o) => cf.every(([c, v]) => cellOf(o, c).toLowerCase() === v.toLowerCase()))
+  }, [items, filter, colFilter, people, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The list's own order (Jacob, 12/1): locations as they are put, items under each, numbered
+  // 1, 2, 3 from the top of the page down. The project-wide number is not shown here.
+  const kept = punchOf(page)
+  const keptSeq = 'seq' in kept && Array.isArray(kept.seq) ? kept.seq : null
+  const earlier = useMemo(() => readNumbers(kept).numbers, [page.widgets]) // eslint-disable-line react-hooks/exhaustive-deps
+  const arranged = useMemo(() => arrange(items, keptSeq, earlier), [items, keptSeq, earlier])
+  const noOf = useCallback((o: { id: string }) => arranged.numbers[o.id] ?? null, [arranged])
+  const groups = useMemo(() => {
+    if (colSort) return groupByColumn(shown, colSort, (o) => cellOf(o, colSort), noOf)
+    if (by !== 'room') return groupPunch(shown, by, noOf)
+    const on = new Set(shown.map((o) => o.id))
+    return arranged.groups.map((g) => ({ ...g, items: g.items.filter((o) => on.has(o.id)) })).filter((g) => g.items.length)
+  }, [shown, by, noOf, arranged, colSort, people, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tags = useMemo(() => tagsOf(items), [items])
   const rooms = useMemo(() => roomsOf(all), [all])
   const offered = useMemo(() => titleSuggestions(title, all), [title, all])
   const open = items.filter((o) => o.status !== 'closed').length
-  const sortLabel = SORTS.find((s) => s.key === by)!.label
-  const summary = [`sorted by ${sortLabel.toLowerCase()}`, filter.open ? 'open items' : '', filter.building ? buildings.find((b) => buildingKey(b) === filter.building) ?? '' : '', ...filter.tags.map((t) => `# ${t}`)].filter(Boolean).join(' · ')
+  const sortLabel = colSort ? PUNCH_COLS.find((c) => c.key === colSort)!.label : SORTS.find((s) => s.key === by)!.label
+  const summary = [`sorted by ${sortLabel.toLowerCase()}`, filter.open ? 'open items' : '', filter.building ? buildings.find((b) => buildingKey(b) === filter.building) ?? '' : '', ...filter.tags.map((t) => `# ${t}`), ...(Object.entries(colFilter) as [PunchCol, string][]).map(([c, v]) => `${PUNCH_COLS.find((x) => x.key === c)!.label.toLowerCase()}: ${v || 'none'}`)].filter(Boolean).join(' · ')
 
   /** Quick add: a room, what is wrong, Enter — kept at once, and the box is ready for the next. */
   async function add(text = title) {
@@ -653,7 +707,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       keepSeq(moveGroup(arranged.groups, drag.key, order[i + 1] ?? null))
     }
   }
-  const filtered = filter.open || filter.tags.length > 0 || !!filter.building || !!filter.by
+  const filtered = filter.open || filter.tags.length > 0 || !!filter.building || !!filter.by || Object.keys(colFilter).length > 0 || !!colSort
   const canDrag = by === 'room' && !filtered && canHoldWidgets()
   // Items in the order on screen, for Shift-click runs.
   const order = groups.flatMap((g) => g.items.map((o) => o.id))
@@ -813,7 +867,8 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
 
       <div className="pb-bar">
         <label className="inline-field">Sort by
-          <select value={by} onChange={(e) => keepView({ ...view, by: e.target.value as SortBy })}>
+          <select value={colSort ? `col:${colSort}` : by} onChange={(e) => { setColSort(null); if (!e.target.value.startsWith('col:')) keepView({ ...view, by: e.target.value as SortBy }) }}>
+            {colSort && <option value={`col:${colSort}`}>{colLabel(colSort)}</option>}
             {SORTS.filter((s) => withBuildings || s.key !== 'building').map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
@@ -845,7 +900,21 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         // The table's headings: right-click (or hold) to choose the columns.
         <div className={`pb-colhead${cols.length ? '' : ' bare'}`} onContextMenu={openCols} title="Right-click to choose columns">
           <span className="pb-colhead-item">Item</span>
-          {cols.length > 0 && <span className="pb-cols">{cols.map((c) => <span key={c} className={`pb-col pb-col-${c}`}>{PUNCH_COLS.find((x) => x.key === c)!.label}</span>)}</span>}
+          {cols.length > 0 && <span className="pb-cols">{cols.map((c) => {
+            const on = filterOn(c)
+            return (
+              <span key={c} className={`pb-col pb-col-${c} pb-colhead-col${on ? ' filtered' : ''}`} onContextMenu={(e) => openCols(e, c)}
+                onClick={(e) => { if (!(e.target as HTMLElement).closest('.pb-col-off')) { const r = e.currentTarget.getBoundingClientRect(); setColMenu({ x: r.left, y: r.bottom + 4, at: Date.now(), col: c }) } }}
+                title={on ? `${colLabel(c)}: only ${on}` : `${colLabel(c)} — click or right-click to sort or filter`}>
+                {colLabel(c)}{sortedBy(c) && <span className="pb-col-sorted" aria-label="sorted by this">▾</span>}
+                {on && (
+                  // The filter's toggle: on the heading, touch to take it off.
+                  <button type="button" className="pb-colhead-cell pb-col-off" aria-label={`Stop filtering by ${colLabel(c)}`} title={`Showing only ${on} — touch to show all`}
+                    onClick={(e) => { e.stopPropagation(); clearFilter(c) }}>{on}<span aria-hidden="true"> ×</span></button>
+                )}
+              </span>
+            )
+          })}</span>}
           <button type="button" className="pb-colhead-cell pb-colhead-pick" aria-label="Choose columns" title="Choose columns"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setColMenu({ x: r.right - 200, y: r.bottom + 4, at: Date.now() }) }}>⋮</button>
         </div>
@@ -963,7 +1032,27 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       {colMenu && (
         <div className="pick-menu-shade" onClick={() => { if (Date.now() - colMenu.at > 300) setColMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setColMenu(null) }}>
           <div className="pick-menu obs-menu pb-colmenu" role="menu" onClick={(e) => e.stopPropagation()}
-            style={{ left: Math.max(8, Math.min(colMenu.x, window.innerWidth - 220)), top: Math.max(8, Math.min(colMenu.y, window.innerHeight - 330)) }}>
+            style={{ left: Math.max(8, Math.min(colMenu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(colMenu.y, window.innerHeight - (colMenu.col ? 520 : 330))) }}>
+            {colMenu.col && (() => {
+              const c = colMenu.col, on = filterOn(c)
+              return (
+                <>
+                  <div className="obs-menu-name">{colLabel(c)}</div>
+                  <button role="menuitemcheckbox" aria-checked={sortedBy(c)} onClick={() => { sortBy(c); setColMenu(null) }}>
+                    <span className="pb-colmenu-tick">{sortedBy(c) ? '✓' : ''}</span>Sort by {colLabel(c).toLowerCase()}
+                  </button>
+                  {on && <button role="menuitem" onClick={() => { clearFilter(c); setColMenu(null) }}><span className="pb-colmenu-tick">×</span>Stop filtering ({on})</button>}
+                  <div className="pb-colmenu-sub">Filter by {colLabel(c).toLowerCase()}</div>
+                  <div className="pb-colmenu-values">
+                    {valuesOf(c).map((v) => (
+                      <button key={v.label} role="menuitem" onClick={() => { v.pick(); setColMenu(null) }}>
+                        <span className="pb-colmenu-tick" />{v.label}<span className="muted small pb-colmenu-n">{v.n}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )
+            })()}
             <div className="obs-menu-name">Columns</div>
             {PUNCH_COLS.map((c) => (
               <button key={c.key} role="menuitemcheckbox" aria-checked={cols.includes(c.key)} onClick={() => flipCol(c.key)}>

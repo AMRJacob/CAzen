@@ -11,6 +11,14 @@ from it.
 
 ---
 
+## 2026-12-01 — Sort and filter by a column on a punch list
+
+- Right-click (or click) a column heading: **Sort by** it, or **Filter by** one of its values (each with how many items have it). Room, Trade and Seen use the list's own sorts; Made by, Status and Tags group under a heading per value; Due and Photos order the list.
+- A filtered heading shows a toggle with the value (e.g. "Painting ×"); touching it shows all again. Made by and Tags share the bar's own filters. The Sort by menu shows a column sort, and choosing another sort there ends it.
+- Kept per punch list on this device; dragging to reorder is off while sorted or filtered by a column; the PDF's summary line names column filters.
+
+---
+
 ## 2026-12-01 — Trades as scope, removing tags, true-size photo arranging, captions, punch columns
 
 - **Trades are scope, not deficiencies.** The trade picker lists CSI divisions with common elements under each (08: Doors / Hardware, Door frames, Windows, Glazing, Storefront / Curtain wall…). No built-in "issue" tags; picking a trade takes one tap.
