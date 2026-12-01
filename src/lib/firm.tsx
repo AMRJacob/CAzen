@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { PhoneInput } from '../components/PhoneInput'
 import { db } from './supabase'
 import { useAuth } from './auth'
@@ -64,6 +64,22 @@ export function FirmProvider({ children }: { children: ReactNode }) {
 
   const select = (id: string) => { setCurrentId(id); saved.set(id) }
   const firm = firms.find((f) => f.id === currentId) ?? firms[0] ?? null
+
+  // The firm's title blocks — every layout, the logo, the letterhead — read once the firm is known
+  // and there is signal, so they are on the device for anything made later with none.
+  const warmed = useRef<string | null>(null)
+  useEffect(() => {
+    const key = firm ? firm.id + (firm.logo_path ?? '') + (firm.letterhead_path ?? '') : null
+    if (!firm || warmed.current === key || !navigator.onLine) return
+    // Marked done only when it runs: the firm is read twice at start (the device's copy, then the
+    // server's), and the second would otherwise cancel the first's timer after marking it done.
+    const t = window.setTimeout(() => {
+      warmed.current = key
+      void import('./templates/store').then(({ loadLayouts, ALL_KINDS }) => loadLayouts(firm.id, ALL_KINDS)).catch(() => {})
+      void import('./brand').then(({ loadBrand }) => loadBrand(firm)).catch(() => {})
+    }, 3000)
+    return () => window.clearTimeout(t)
+  }, [firm])
   const role = firm ? roles[firm.id] ?? null : null
 
   if (loading) return <div className="signin"><p className="muted">Loading…</p></div>

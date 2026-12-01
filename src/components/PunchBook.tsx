@@ -5,9 +5,10 @@ import { ObservationForm } from './ObservationForm'
 import { ObsPicker } from './ObsPlaces'
 import { PunchExport } from './PunchExport'
 import { TagMark } from './TagMark'
-import { photoUrl } from '../lib/photos'
+import { keepPhoto, photoUrl } from '../lib/photos'
+import { SheetSpot, type Spot } from './SheetSpot'
 import { useFirm } from '../lib/firm'
-import { glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
+import { byTrade, glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
 import {
   buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, nameOf, REMOVED_EVENT,
   saveObservation, watchObservations, type Observation, type ObservationType,
@@ -206,6 +207,29 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const [exporting, setExporting] = useState(false)
   const [asking, setAsking] = useState(false)
   const titleBox = useRef<HTMLInputElement>(null)
+  // What goes on the next item with its words (Jacob, 12/1): photographs, a drawing tag, a trade and tags.
+  const [qPhotos, setQPhotos] = useState<string[]>([])
+  const [qSpot, setQSpot] = useState<Spot | null>(null)
+  const [qTrade, setQTrade] = useState('')
+  const [qTags, setQTags] = useState<string[]>([])
+  const [spotting, setSpotting] = useState(false)
+  const [tagOpen, setTagOpen] = useState(false)
+  const [tagQ, setTagQ] = useState('')
+  const [keeping, setKeeping] = useState(0)
+  const camera = useRef<HTMLInputElement>(null)
+  const library = useRef<HTMLInputElement>(null)
+  const groupsOfTrades = useMemo(() => byTrade(custom), [custom])
+  const qMark = markOf(qTrade, title, custom)
+  const takePhotos = async (files: FileList | null) => {
+    if (!files?.length) return
+    const list = [...files]
+    setKeeping((n) => n + list.length)
+    for (const f of list) {
+      try { const path = await keepPhoto(project, f, title.trim() || 'Punch item', qPhotos.length + 1); setQPhotos((ps) => [...ps, path]) }
+      catch (e) { onTrouble(message(e)) }
+      finally { setKeeping((n) => n - 1) }
+    }
+  }
 
   const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
   const withBuildings = usesBuildings(page)
@@ -236,9 +260,12 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       const row = buildObservation({
         projectId: project.id, typeId: null, title: t, room: room.trim() || null, visitId: page.id,
         area: withBuildings && last && last.day === today() ? last.name : null,
+        photos: qPhotos, trade: qTrade || null, tags: qTags,
+        sheetId: qSpot?.sheetId ?? null, revisionId: qSpot?.revisionId || null, region: qSpot ? { x: qSpot.region.x, y: qSpot.region.y } : null,
       })
       setAll((l) => [row, ...l])
       setTitle(''); setSuggest(false)
+      setQPhotos([]); setQSpot(null); setQTrade(''); setQTags([]); setTagOpen(false)
       writePref(ROOM(page.id), room.trim())
       titleBox.current?.focus()
       await saveObservation(row)
@@ -301,9 +328,77 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             </ul>
           )}
         </div>
-        <button className="primary" disabled={!title.trim()} onClick={() => void add()}>Add</button>
-        <button title="Open the full observation: photos, drawing tag, tags" onClick={() => setEditing('new')}>Details…</button>
+        <button className="primary" disabled={!title.trim() || keeping > 0} onClick={() => void add()}>{keeping > 0 ? 'Keeping…' : 'Add'}</button>
+        <button title="Open the full observation: notes, several drawing tags, the punch lists and field reports it is on" onClick={() => setEditing('new')}>Details…</button>
+        {/* Photographs, a drawing tag and tags for the item about to be added (Jacob, 12/1). */}
+        <div className="pb-add-with">
+          <button type="button" className="pb-with" onClick={() => camera.current?.click()} title="Take a photo">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>Photo
+          </button>
+          <button type="button" className="pb-with pb-with-lib" onClick={() => library.current?.click()} title="Choose photos">Library</button>
+          <button type="button" className={`pb-with${qSpot ? ' set' : ''}`} onClick={() => setSpotting(true)} title="Tag it on a drawing">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="11" r="3" /><path d="M12 21s-6.5-5.6-6.5-10.2a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z" /></svg>{qSpot ? qSpot.number || 'On a sheet' : 'Drawing'}
+          </button>
+          <button type="button" className={`pb-with${qTrade || qTags.length ? ' set' : ''}`} aria-expanded={tagOpen} onClick={() => { setTagOpen(!tagOpen); setTagQ('') }} title="A trade or tags">
+            {qMark ? <TagMark mark={qMark} size={16} /> : <span aria-hidden="true">#</span>}{qTrade || 'Tag'}{qTags.length ? ` + ${qTags.length}` : ''}
+          </button>
+          {qPhotos.map((p) => (
+            <span key={p} className="pb-with-photo">
+              <RoundPhoto project={project} path={p} />
+              <button type="button" aria-label="Take this photo off" onClick={() => setQPhotos((ps) => ps.filter((x) => x !== p))}>×</button>
+            </span>
+          ))}
+          {keeping > 0 && <span className="muted small">Keeping {keeping} photo{keeping === 1 ? '' : 's'}…</span>}
+          {qSpot && <button type="button" className="link small" onClick={() => setQSpot(null)}>Take the drawing tag off</button>}
+          <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
+          <input ref={library} type="file" accept="image/*" multiple hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
+        </div>
+        {tagOpen && (() => {
+          const q = tagQ.trim().toLowerCase()
+          const words = q.split(/\s+/).filter(Boolean)
+          const hit = (t: string) => words.every((w) => t.toLowerCase().includes(w))
+          const trades = q ? groupsOfTrades.filter((g) => hit(g.trade)) : groupsOfTrades
+          const own = tags.concat(qTags.filter((t) => !tags.some((x) => x.toLowerCase() === t.toLowerCase())))
+          const shownTags = q ? own.filter(hit) : own
+          const exact = own.some((t) => t.toLowerCase() === q)
+          const flipTag = (t: string) => setQTags((ts) => (ts.some((x) => x.toLowerCase() === t.toLowerCase()) ? ts.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...ts, t]))
+          return (
+            <div className="obs-tags pb-add-tags">
+              <input className="obs-tag-search" type="search" value={tagQ} autoFocus enterKeyHint="done" placeholder="Search trades and tags, or type a new tag" aria-label="Search trades and tags"
+                onChange={(e) => setTagQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') { setTagOpen(false); return }
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing || !q) return
+                  e.preventDefault()
+                  if (trades[0]) setQTrade(trades[0].trade); else if (shownTags[0]) flipTag(shownTags[0]); else flipTag(tagQ.trim())
+                  setTagQ('')
+                }} />
+              <div className="obs-tags-h">Trade</div>
+              <div className="obs-tag-trades">
+                {trades.map((g) => (
+                  <button key={g.trade} type="button" className={`chip${qTrade === g.trade ? ' on' : ''}`} onClick={() => setQTrade(qTrade === g.trade ? '' : g.trade)}>
+                    <TagMark mark={g.mark} size={16} />{g.trade}
+                  </button>
+                ))}
+              </div>
+              <div className="obs-tags-h">Tags</div>
+              <div className="obs-tag-trades">
+                {shownTags.map((t) => (
+                  <button key={t} type="button" className={`chip${qTags.some((x) => x.toLowerCase() === t.toLowerCase()) ? ' on' : ''}`} onClick={() => flipTag(t)}>{t}</button>
+                ))}
+                {q && !exact && <button type="button" className="chip obs-tag-new" onClick={() => { flipTag(tagQ.trim()); setTagQ('') }}>+ Tag “{tagQ.trim()}”</button>}
+                {!q && !own.length && <span className="muted small">No tags yet — type one above.</span>}
+              </div>
+              <button type="button" className="link small" onClick={() => setTagOpen(false)}>Done</button>
+            </div>
+          )
+        })()}
       </div>
+      {spotting && (
+        <SheetSpot project={project} mark={qMark} start={qSpot ? { sheetId: qSpot.sheetId, region: qSpot.region } : null}
+          groups={groupsOfTrades} trade={qTrade} onTag={(tr) => setQTrade(tr)}
+          onPick={(sp) => { setQSpot(sp); setSpotting(false) }} onClose={() => setSpotting(false)} />
+      )}
 
       <div className="pb-bar">
         <label className="inline-field">Sort by

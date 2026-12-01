@@ -61,6 +61,21 @@ with sync_playwright() as p:
     pg.locator('.pb-title').fill('Outlet cover missing'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     pg.fill('.pb-room','Corridor 1'); pg.locator('.pb-title').fill('Ceiling tile stained'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
     print('sent:', [(x['title'],x.get('room'),x.get('visit_id')==lid) for x in state['sent']], '| focus stays:', pg.evaluate("document.activeElement.className"))
+    # An item made with a photo, a trade and tag, and a drawing tag, straight from the quick add (Jacob, 12/1).
+    pg.locator('.pb-add input[type=file][multiple]').set_input_files('/tmp/ph1.jpg'); pg.wait_for_timeout(1200)
+    print('photo on the next item:', pg.locator('.pb-with-photo').count())
+    tap('.pb-with:has-text("Tag")'); pg.locator('.pb-add-tags .obs-tag-search').fill('glaz'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
+    pg.locator('.pb-add-tags .obs-tag-search').fill('Owner walk'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
+    tap('.pb-add-tags .link:has-text("Done")')
+    tap('.pb-with:has-text("Drawing")'); pg.fill('.spot-bar input','101'); pg.click('.spot-list button'); pg.wait_for_selector('.spot-page img',timeout=15000); pg.wait_for_timeout(400)
+    bx=pg.locator('.spot-page').bounding_box(); pg.mouse.click(bx['x']+bx['width']*0.4,bx['y']+bx['height']*0.6); pg.wait_for_timeout(250)
+    pg.click('.spot-menu .nb-menu-mark'); pg.wait_for_timeout(450); pg.click('.spot-menu .nb-menu-spot:has-text("Close")'); pg.wait_for_timeout(300)
+    print('bar now:', [t.replace('\n',' ') for t in pg.locator('.pb-add-with .pb-with').all_inner_texts()])
+    pg.fill('.pb-room','Lobby'); pg.locator('.pb-title').fill('Storefront sealant gap'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1500)
+    x=[r for r in state['sent'] if r['title']=='Storefront sealant gap'][0]
+    print('sent with:', {'photos': len(x.get('photos') or []), 'trade': x.get('trade'), 'tags': x.get('tags'), 'sheet': x.get('sheet_id')==S1, 'region': bool(x.get('region'))}, '| bar cleared:', pg.locator('.pb-with-photo').count()==0 and pg.locator('.pb-with.set').count()==0)
+    state['sent']=[r for r in state['sent'] if r['title']!='Storefront sealant gap']; state['obs']=[o for o in state['obs'] if o['title']!='Storefront sealant gap']
+    pg.fill('.pb-room','Corridor 1')
     heads=lambda: [h.split('\n')[0] for h in pg.locator('.pb-group-h').all_inner_texts()]
     print('by room:', heads(), [g.locator('.pb-item-t').all_inner_texts() for g in pg.locator('.pb-group').all()])
     # Add the earlier observation with photos and a drawing tag.

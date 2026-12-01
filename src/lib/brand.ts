@@ -1,4 +1,5 @@
 import { db } from './supabase'
+import { cacheFile, fileFromCache } from './offline/store'
 import type { Firm } from './types'
 
 /** Everything a generated document needs to look like the firm's own paperwork. */
@@ -31,11 +32,25 @@ export function brandFromFirm(firm: Firm, assets: Pick<Brand, 'logo' | 'letterhe
   }
 }
 
+/** Where a firm file (logo, letterhead) is kept on the device, beside the project files. */
+const kept = (path: string) => `brand:${path}`
+
+/**
+ * A firm file — the logo or the letterhead. Each time it is fetched a copy is kept on the device,
+ * and with no signal that copy is used, so a document made offline still has its title block
+ * whole (Jacob, 12/1: a punch list exported offline lost AMR's logo).
+ */
 async function download(path: string | null): Promise<Uint8Array | undefined> {
   if (!path) return undefined
-  const { data, error } = await db().storage.from('templates').download(path)
-  if (error || !data) return undefined
-  return new Uint8Array(await data.arrayBuffer())
+  try {
+    const { data, error } = await db().storage.from('templates').download(path)
+    if (!error && data) {
+      void cacheFile(kept(path), '_firm', data).catch(() => {})
+      return new Uint8Array(await data.arrayBuffer())
+    }
+  } catch { /* no signal: the copy on the device */ }
+  const here = await fileFromCache(kept(path)).catch(() => null)
+  return here ? new Uint8Array(await here.arrayBuffer()) : undefined
 }
 
 /** Firm brand with its logo and letterhead files loaded. */

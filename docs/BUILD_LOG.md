@@ -11,6 +11,26 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 10:50 CST (photos, drawing tag and tags in the punch list's quick add; title blocks offline)
+
+- **Quick add takes photos, a drawing tag and tags** (Jacob, 10:27). Under the room and words:
+  *Photo* (camera), *Library* (several), *Drawing* (the tagging screen; the button then reads the
+  sheet number), *Tag* (a panel with a search box: trades, the project's tags, *+ Tag "…"*; Enter takes
+  the first trade, else the first tag, else adds it). Photos show as small circles with ×; Add waits
+  while they are kept. All go on the item with Enter or Add, and the bar clears for the next.
+  `t_punch.py`: an item sent with 1 photo, Glazing, the tag "Owner walk", A-101 and its point.
+- **Title blocks whole with no signal** (Jacob, 10:29: a punch list exported offline lost AMR's
+  logo). The firm's logo and letterhead are kept on the device each time they are fetched
+  (`brand:<path>` in the device's file store) and used when there is no signal; every layout is
+  kept as it is read (`cazen.kept.layout.<firm>.<kind>`), and used instead of the built-in one with
+  no signal. Both are read a few seconds after the app opens with signal, so they are there before
+  anything is made offline. Applies to every document made in the app, not only punch lists.
+  Found on the way: that first read was being cancelled by the firm list arriving a second time.
+  `checks/t_offlinebrand.py`: 10 layouts and the logo kept; then every request refused — the PDF has
+  the logo and the firm's layout.
+
+---
+
 # Checkpoint — 2026-12-01, 10:35 CST (the punch list PDF's heading, tighter)
 
 Jacob, 09:58, marked up an export: the punch list's name up into the heading, DATE and LOCATION
