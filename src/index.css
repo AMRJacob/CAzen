@@ -4331,3 +4331,11 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 
 .el-obs-ghost { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-top: 3px; border-top: 1px solid currentColor; opacity: .55; }
 .el-obs-rib { display: block; height: 14px; border: 1px solid #c9c6bd; border-left: 2px solid currentColor; background: #f6f4ef; border-radius: 2px; }
+
+/* Dragging (12/1): the copy under the finger, the line where it would go, the ghost in its place. */
+.pb-floating { box-shadow: 0 0 0 2px var(--moss), 0 18px 34px -12px rgba(40, 35, 25, .5) !important; opacity: .97; border-radius: 999px; }
+.pb-group.pb-floating { border-radius: 10px; background: var(--paper, #fbf9f2); padding: 4px 8px; }
+.pb-item.ghost, .pb-group.ghost { opacity: .35; outline: 2px dashed var(--moss); outline-offset: -2px; box-shadow: none; transition: opacity .18s; }
+.pb-group.ghost { border-radius: 10px; }
+.pb-dropline { position: fixed; z-index: 1001; height: 3px; margin-top: -1px; border-radius: 3px; background: var(--moss); box-shadow: 0 0 0 3px color-mix(in srgb, var(--moss) 25%, transparent); pointer-events: none; animation: pb-line .25s ease-out; }
+@keyframes pb-line { from { opacity: 0; transform: scaleX(.6); } to { opacity: 1; transform: none; } }

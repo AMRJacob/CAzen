@@ -11,6 +11,17 @@ from it.
 
 ---
 
+## 2026-12-01 — Punch list dragging: line, then ghost, then it fills in
+
+Jacob: "a little jerky … preview where the item will go with a small line for like a second, then show a ghost
+version of the element in the location, and then fill it in once it's released." Now a copy of what is dragged
+floats under the finger (its own place stays, faded and dashed); a line shows where it would go; held there about
+half a second, the others slide apart (220 ms) and its ghost opens in that place; let go, the copy glides into
+its place and it fills in. Nothing in the list moves until the line has been held, so passing over items no
+longer jostles them. Locations drag the same way. `t_punchdrag.py [phone]` still passes.
+
+---
+
 ## 2026-12-01 — Field report: observations reliably printed; sketches offered in the photographs
 
 - **Observations missing from the export** (Jacob: "it's gone now?"). The ribbons were prepared again every time

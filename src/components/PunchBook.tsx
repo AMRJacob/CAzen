@@ -485,88 +485,125 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     for (let k = 0; k < others.length; k++) { const r = box(others[k]); if (r && y < r.top + r.height / 2) { at = k; break } }
     return [...others.slice(0, at), self, ...others.slice(at)]
   }
-  // What is dragged follows the finger, and everything else slides to its new place (Jacob, 12/1:
-  // "an animation showing the movement in between"). Positions are read from offsetTop, which a
-  // transform does not change, so moving things never confuses where they are.
+  // Dragging, in three steps (Jacob, 12/1: smoother; "preview where the item will go with a small
+  // line for like a second, then show a ghost version of the element in the location, and then
+  // fill it in once it's released"):
+  //   1. A copy of what is dragged floats under the finger; its own place stays, faded.
+  //   2. A line shows where it would go. Held there a moment, the others slide apart and a ghost
+  //      of it opens in that place.
+  //   3. Let go, the copy glides into its place and it fills in.
+  // Positions are read from offsetTop, which a slide does not change, so nothing jumps.
   const boxes = useRef<Map<string, HTMLElement>>(new Map())
-  const grab = useRef<{ id: string; dy: number; y: number; shift: number } | null>(null)
   const elOf = (d: NonNullable<typeof drag>) => (d.kind === 'item' ? rows.current.get(d.id) : boxes.current.get(d.key))
-  const follow = () => {
-    const g = grab.current, el = drag ? elOf(drag) : null
-    if (!g || !el) return
-    const top = el.getBoundingClientRect().top - g.shift
-    g.shift = g.y - g.dy - top
-    el.style.transform = `translateY(${g.shift}px)`
-  }
+  const float = useRef<{ el: HTMLElement; y0: number } | null>(null)
+  const pending = useRef<string[] | null>(null)
+  const dwell = useRef<number | null>(null)
+  const [line, setLine] = useState<{ x: number; y: number; w: number } | null>(null)
+  const DWELL = 550
   const startDrag = (e: React.PointerEvent, d: NonNullable<typeof drag>) => {
     e.preventDefault(); e.stopPropagation()
     const el = d.kind === 'item' ? rows.current.get(d.id) : boxes.current.get(d.key)
-    const r = el?.getBoundingClientRect()
-    grab.current = { id: d.kind === 'item' ? d.id : d.key, dy: r ? e.clientY - r.top : 0, y: e.clientY, shift: 0 }
+    if (el) {
+      const r = el.getBoundingClientRect()
+      const copy = el.cloneNode(true) as HTMLElement
+      copy.classList.add('pb-floating')
+      copy.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;margin:0;z-index:1000;pointer-events:none;`
+      document.body.appendChild(copy)
+      float.current = { el: copy, y0: e.clientY }
+    }
+    pending.current = d.order
     setDrag(d)
   }
   // Where each thing sat before this render, to slide it from there.
   const tops = useRef<Map<HTMLElement, number>>(new Map())
   useLayoutEffect(() => {
     const els = [...rows.current.values(), ...boxes.current.values()]
-    const lifted = drag ? elOf(drag) : null
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     for (const el of els) {
       const now = el.offsetTop + (el.offsetParent as HTMLElement | null ?? document.body).getBoundingClientRect().top + window.scrollY
       const was = tops.current.get(el)
       tops.current.set(el, now)
-      if (el === lifted || (lifted && lifted.contains(el)) || was === undefined || reduce || !drag) continue
+      if (was === undefined || reduce || !drag) continue
       const d = was - now
-      if (Math.abs(d) > 1 && el.animate) el.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0)' }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+      if (Math.abs(d) > 1 && el.animate) el.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0)' }], { duration: 220, easing: 'cubic-bezier(0.25, 0.8, 0.25, 1)' })
     }
-    if (drag) follow()
   })
-  // Followed on the window: what is dragged moves in the page as it goes, and would lose the pointer.
+  // Followed on the window: the finger can go anywhere while it drags.
   const dragRef = useRef<{ move: (e: PointerEvent) => void; end: () => void }>({ move: () => {}, end: () => {} })
   const dragging = !!drag
+  const stopDrag = () => {
+    if (dwell.current) { window.clearTimeout(dwell.current); dwell.current = null }
+    float.current?.el.remove(); float.current = null
+    pending.current = null; setLine(null)
+  }
   useEffect(() => {
     if (!dragging) return
     const move = (e: PointerEvent) => { e.preventDefault(); dragRef.current.move(e) }
     const end = () => dragRef.current.end()
-    const cancel = () => { for (const el of [...rows.current.values(), ...boxes.current.values()]) el.style.transform = ''; grab.current = null; setDrag(null) }
+    const cancel = () => { stopDrag(); ending.current = false; setDrag(null) }
     window.addEventListener('pointermove', move, { passive: false })
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', cancel)
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', cancel) }
-  }, [dragging])
+  }, [dragging]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Where something laid out sits on screen now (not where a slide has it on the way).
+  const at = (el: HTMLElement | undefined, h?: number) => {
+    const t = el ? tops.current.get(el) : undefined
+    return el && t !== undefined ? ({ top: t - window.scrollY, height: h ?? el.offsetHeight, left: el.getBoundingClientRect().left, width: el.offsetWidth } as DOMRect) : undefined
+  }
+  const ending = useRef(false)
   const moveDrag = (e: { clientY: number }) => {
-    if (!drag) return
-    if (grab.current) { grab.current.y = e.clientY; follow() }
-    // Where things are laid out, not where a slide has them on the way: the order does not flicker.
-    const at = (el: HTMLElement | undefined, h?: number) => {
-      const t = el ? tops.current.get(el) : undefined
-      return el && t !== undefined ? ({ top: t - window.scrollY, height: h ?? el.offsetHeight } as DOMRect) : undefined
-    }
-    const order = drag.kind === 'item'
-      ? place(drag.order, drag.id, e.clientY, (id) => at(rows.current.get(id)))
-      : place(drag.order, drag.key, e.clientY, (k) => at(boxes.current.get(k), heads.current.get(k)?.offsetHeight))
-    if (order.join() !== drag.order.join()) setDrag({ ...drag, order })
+    if (!drag || ending.current) return
+    if (float.current) float.current.el.style.transform = `translateY(${e.clientY - float.current.y0}px)`
+    const self = drag.kind === 'item' ? drag.id : drag.key
+    const box = (id: string) => (drag.kind === 'item' ? at(rows.current.get(id)) : at(boxes.current.get(id), heads.current.get(id)?.offsetHeight))
+    const next = place(drag.order, self, e.clientY, box)
+    if (next.join() === (pending.current ?? drag.order).join()) return
+    pending.current = next
+    // The line: between the things it would go between, as they sit now.
+    const others = next.filter((x) => x !== self)
+    const i = next.indexOf(self)
+    const after = others[i], before = others[i - 1]
+    const ra = after ? box(after) : undefined, rb = before ? (drag.kind === 'item' ? at(rows.current.get(before)) : at(boxes.current.get(before))) : undefined
+    const ref = ra ?? rb
+    if (ref) setLine({ x: ref.left, w: ref.width, y: ra ? ra.top - 4 : rb!.top + rb!.height + 2 })
+    if (dwell.current) window.clearTimeout(dwell.current)
+    // Held there a moment: the others make room, and its ghost opens in the place.
+    dwell.current = window.setTimeout(() => {
+      dwell.current = null
+      if (!pending.current) return
+      setLine(null)
+      setDrag((d) => (d ? { ...d, order: pending.current! } : d))
+    }, next.join() === drag.order.join() ? 0 : DWELL)
   }
   dragRef.current = { move: (e) => moveDrag(e), end: () => endDrag() }
   function endDrag() {
-    if (!drag) return
-    // Let go: it settles into its place.
-    const el = elOf(drag), g = grab.current
-    if (el) {
-      el.style.transform = ''
-      if (g && Math.abs(g.shift) > 1 && el.animate) el.animate([{ transform: `translateY(${g.shift}px)` }, { transform: 'translateY(0)' }], { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
-    }
-    grab.current = null
-    setDrag(null)
+    if (!drag || ending.current) return
+    ending.current = true
+    const order = pending.current ?? drag.order
+    const copy = float.current?.el
+    float.current = null
+    stopDrag()
+    // Its place, once laid out in the new order: the copy glides there, then it fills in.
+    setDrag({ ...drag, order })
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const el = elOf(drag)
+      if (copy && el) {
+        const to = el.getBoundingClientRect()
+        const go = copy.animate ? copy.animate([{ transform: copy.style.transform || 'none' }, { transform: `translateY(${to.top - parseFloat(copy.style.top)}px)` }], { duration: 170, easing: 'cubic-bezier(0.25, 0.8, 0.25, 1)', fill: 'forwards' }) : null
+        const done = () => { copy.remove(); ending.current = false; setDrag(null) }
+        if (go) go.onfinish = done; else done()
+      } else { copy?.remove(); ending.current = false; setDrag(null) }
+    }))
     if (drag.kind === 'item') {
       const g = arranged.groups.find((x) => x.key === drag.g)
-      if (!g || g.items.map((o) => o.id).join() === drag.order.join()) return
-      keepSeq(arranged.groups.flatMap((x) => (x.key === drag.g ? drag.order : x.items.map((o) => o.id))))
+      if (!g || g.items.map((o) => o.id).join() === order.join()) return
+      keepSeq(arranged.groups.flatMap((x) => (x.key === drag.g ? order : x.items.map((o) => o.id))))
     } else {
       const was = arranged.groups.map((x) => x.key)
-      if (was.join() === drag.order.join()) return
-      const at = drag.order.indexOf(drag.key)
-      keepSeq(moveGroup(arranged.groups, drag.key, drag.order[at + 1] ?? null))
+      if (was.join() === order.join()) return
+      const i = order.indexOf(drag.key)
+      keepSeq(moveGroup(arranged.groups, drag.key, order[i + 1] ?? null))
     }
   }
   const filtered = filter.open || filter.tags.length > 0 || !!filter.building
@@ -751,7 +788,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             const gk = 'key' in g ? (g.key as string) : String(i)
             const lifting = drag?.kind === 'item' && drag.g === gk
             return (
-            <div key={gk} ref={(el) => { if (el) boxes.current.set(gk, el); else boxes.current.delete(gk) }} className={`pb-group${drag?.kind === 'group' && drag.key === gk ? ' lifted' : ''}`}>
+            <div key={gk} ref={(el) => { if (el) boxes.current.set(gk, el); else boxes.current.delete(gk) }} className={`pb-group${drag?.kind === 'group' && drag.key === gk ? ' ghost' : ''}`}>
               {g.name && (
                 <h3 className="pb-group-h" ref={(el) => { if (el) heads.current.set(gk, el); else heads.current.delete(gk) }}>
                   {canDrag && drawn.length > 1 && (
@@ -773,7 +810,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                     // A pill, as observations are on a field-notes page (Jacob, 12/1): the first
                     // photograph in a circle, or the trade's mark in one when there is none.
                     <li key={o.id} ref={(el) => { if (el) rows.current.set(o.id, el); else rows.current.delete(o.id) }}
-                      className={`pb-item pb-pill${done ? ' done' : ''}${drag?.kind === 'item' && drag.id === o.id ? ' lifted' : ''}${sel.includes(o.id) ? ' chosen' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}
+                      className={`pb-item pb-pill${done ? ' done' : ''}${drag?.kind === 'item' && drag.id === o.id ? ' ghost' : ''}${sel.includes(o.id) ? ' chosen' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}
                       onContextMenu={(e) => {
                         e.preventDefault(); e.stopPropagation()
                         if (!sel.includes(o.id)) { setSel([o.id]); anchor.current = o.id }
@@ -850,6 +887,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           </div>
         </div>
       )}
+      {line && <div className="pb-dropline" style={{ left: line.x, top: line.y, width: line.w }} aria-hidden="true" />}
       {itemMenu && (
         <div className="pick-menu-shade" onClick={() => { if (Date.now() - itemMenu.at > 450) setItemMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setItemMenu(null) }}>
           <div className="pick-menu obs-menu" role="menu" onClick={(e) => e.stopPropagation()}
