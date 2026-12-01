@@ -22,7 +22,7 @@ component). There is no remove there for anyone; an admin takes people off in Se
 - `invite-user` v3: a firm admin can still put anyone on any firm project. Anyone else must name at least one
   project and be on every project named; otherwise 403. Firm membership is added as `member`; an existing
   project membership is left as it was (`ignoreDuplicates`), so adding someone already on it does not change their part.
-- Not yet live: needs the migration applied and the function deployed.
+- Live 12/1: 0056 applied, invite-user version 3 deployed.
 
 **Punch list numbers.** Each punch list counts its own items from 1 (oldest first) and keeps them on the list's page
 (`widgets._punch.numbers` by observation id, `last`), so a number holds when items are added, sorted or taken off,

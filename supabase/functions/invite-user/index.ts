@@ -12,7 +12,7 @@
 // of their own. Someone who has not signed in yet gets a fresh link each time this is called.
 //
 // Version 2 deployed to production 2026-11-19; version 3 (members may invite to their own
-// projects) written 2026-12-01. This file is the source of record.
+// projects) deployed 2026-12-01. This file is the source of record.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = {
