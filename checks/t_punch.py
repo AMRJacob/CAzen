@@ -53,7 +53,7 @@ with sync_playwright() as p:
     pg.goto(BASE+'#/field-notes/punch'); pg.wait_for_selector('.pb-new'); pg.wait_for_timeout(300)
     pg.fill('.pb-new-row input[aria-label=Name]','Substantial completion walk'); tap('.pb-new-row button.primary'); pg.wait_for_selector('.pb-add'); pg.wait_for_timeout(300)
     lid=state['visits'][0]['id'] if state['visits'] else None
-    print('buildings off by default: sort options', pg.locator('.pb-bar select').first.locator('option').all_inner_texts(), '| building filter:', pg.locator('.pb-bar select[aria-label=Building]').count(), '| toggle:', pg.locator('.pb-head-opt input').is_checked())
+    print('buildings off by default: sort options', pg.locator('.pb-bar select').first.locator('option').all_inner_texts(), '| building filter:', pg.locator('.pb-bar select[aria-label=Building]').count(), '| toggle in the head:', pg.locator('.pb-head-opt').count())
     print('punch list made:', [(v['kind'],v['title']) for v in state['visits']], '| head:', pg.locator('.pb-name').input_value())
     # Quick add: room, a suggestion from an earlier title, then two typed.
     pg.fill('.pb-room','Room 104'); pg.locator('.pb-title').fill('pain'); pg.wait_for_timeout(150)
@@ -79,15 +79,18 @@ with sync_playwright() as p:
     heads=lambda: [h.split('\n')[0] for h in pg.locator('.pb-group-h').all_inner_texts()]
     print('by room:', heads(), [g.locator('.pb-item-t').all_inner_texts() for g in pg.locator('.pb-group').all()])
     # Add the earlier observation with photos and a drawing tag.
-    tap('.pb-bar button:has-text("Add existing")'); pg.wait_for_selector('.obs-picker')
+    tap('.pb-gear'); tap('.obs-menu button:has-text("Add existing")'); pg.wait_for_selector('.obs-picker')
     pg.locator('.obs-picker-list label:has-text("Paint touch-up at door frame") input').check(); tap('.obs-picker .actions .primary'); pg.wait_for_timeout(1200)
     print('added existing:', [(i[:8],p.get('also_on')==[lid]) for i,p in state['patches']])
     pg.select_option('.pb-bar select', 'trade'); pg.wait_for_timeout(200); print('by trade:', heads())
     print('pill sub-line without buildings:', pg.locator('.pb-item:has-text("Paint touch-up at door frame") .pb-item-sub').first.inner_text())
-    pg.locator('.pb-head-opt input').check(); pg.wait_for_timeout(600)
+    def buildings(on):
+        tap('.pb-gear'); tap('.obs-menu button:has-text("Settings")'); pg.wait_for_selector('.pb-settings')
+        box=pg.locator('.pb-set-opt input'); (box.check() if on else box.uncheck()); tap('.pb-set-end button'); pg.wait_for_timeout(600)
+    buildings(True)
     print('turned on: sort options', pg.locator('.pb-bar select').first.locator('option').all_inner_texts(), '| building filter:', pg.locator('.pb-bar select[aria-label=Building]').count(), '| saved:', [v.get('widgets') for v in state['visits']][-1:])
     print('pill sub-line with buildings:', pg.locator('.pb-item:has-text("Paint touch-up at door frame") .pb-item-sub').first.inner_text())
-    pg.locator('.pb-head-opt input').uncheck(); pg.wait_for_timeout(300)
+    buildings(False)
     pg.select_option('.pb-bar select', 'room'); pg.wait_for_timeout(200)
     # Close one with its tick.
     pg.locator('.pb-item:has-text("Outlet cover missing") .pb-tick').click(); pg.wait_for_timeout(600)

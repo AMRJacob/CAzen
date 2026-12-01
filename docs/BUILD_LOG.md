@@ -11,6 +11,44 @@ from it.
 
 ---
 
+## 2026-12-01 — Punch list: numbers top to bottom, drag locations, import pasted items, a menu, settings, header rows, PDF margins
+
+**Numbers run down the page.** (Jacob: "shouldn't the numbering go from the top of the page to the bottom?")
+A punch list now keeps its own order — locations as they were put, items under each — as item ids on the list's
+page (`widgets._punch.seq`). Numbers are not stored: they are 1, 2, 3 from the top of the list as arranged.
+- A new item goes to the end of its location (a new location at the bottom); the ones below move down one.
+- Drag an item's grip within its location, or a location's grip (on its heading) to move it with all its items.
+  Only when sorted by room / location with nothing filtered. Drags are followed on the window, so they finish
+  wherever the finger is let go (the moving heading otherwise lost the pointer).
+- Sorted by trade, date or building, items keep the numbers they have in the list's order.
+- Offline: with nothing stored per number, two people can no longer be given the same one. An item missing from
+  the kept order (added on another phone) is placed at the end of its location when the list next opens.
+- Lists made earlier today with stored numbers are put in that order first. The Renumber button is gone.
+
+**Import items.** Menu → Import items…: paste from Word, Google Docs, an email or a table; each line is an item.
+Bullets, checkboxes and list numbers come off; a short line ending in a colon, or in capitals, is a location for
+the lines under it; a table row is location then item (a number cell and a header row are dropped); optionally
+"Room 104: patch wall" splits at the colon. A preview shows each item with its location before they are added, in
+the order pasted (`parsePasted` in `lib/punch.ts`).
+
+**The list's menu.** Right-click the page, or ⋯ in its head: Import items, Add existing observations, Export PDF,
+Settings, Delete. On the contents page, right-click a list for the same (it opens the list and does it). The
+"Add existing" link, the "By building" checkbox and the "Delete this punch list" link left the page.
+
+**Settings window.** Covers more than one building; and rows for the PDF header — Client project no., Contractor,
+Attendees (several lines), or any label — added whenever, reordered, removed. Printed under DATE and LOCATION in
+the same columns and style; a row with no value stays off. A label too long for the column moves every value
+over (DATE's and LOCATION's too) so the values stay in one column.
+
+**PDF margins.** Ribbons and headings start where the header's logo and DATE start (54 pt on AMR's layout, from
+the layout itself rather than a fixed 36 pt), with the same margin on the right; the list's name sits on the same
+line. Phone: the list's name box no longer pushes the page wider than the screen.
+
+Checks: `t_punchdrag.py [phone]` (order, drags, import, menus), `t_punchhead.py` (FR_LAYOUT for the firm's
+layout: margins, settings, header rows), `punch.test.ts` (order, paste). `t_punchnum.py` removed (stored numbers).
+
+---
+
 ## 2026-12-01 — Drag to renumber punch items; Renumber as shown; an open punch list looks like a page
 
 - **Drag to renumber.** Each item has a grip (six dots) at its left. Dragged within its heading, and let go, the

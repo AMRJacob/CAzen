@@ -164,26 +164,96 @@ export function readNumbers(w: { numbers?: unknown; last?: unknown } | undefined
   return { numbers, last: Math.max(top, typeof w?.last === 'number' ? w.last : 0) }
 }
 
+
+/** Rows a punch list adds to its PDF header (its settings window), kept with its own settings on the page. */
+export function headerFieldsOf(p: { widgets?: Record<string, unknown> | null }): { label: string; value: string }[] {
+  const w = p.widgets?._punch as { fields?: unknown } | undefined
+  if (!w || !Array.isArray(w.fields)) return []
+  return w.fields.filter((f): f is { label: string; value: string } => !!f && typeof f === 'object' && typeof (f as { label?: unknown }).label === 'string' && typeof (f as { value?: unknown }).value === 'string')
+}
+
 /**
- * Numbers for every item on the list: kept ones stay; new ones go on from the last, oldest first.
- * If two items were given the same number (two people adding at once on different devices), the
- * one made first keeps it and the other is numbered on.
+ * A punch list's own order (Jacob, 12/1): its locations in the order they are put in, and the
+ * items under each; numbers run 1, 2, 3 from the top of the page to the bottom. Kept on the list's
+ * page as the order of item ids (`widgets._punch.seq`). Numbers are not stored, so two people can
+ * never be given the same one: an item the kept order does not have yet (added on another phone,
+ * or just now) goes to the end of its location, or a new location at the bottom.
  */
-export function numberItems(items: { id: string; created_at: string }[], kept: PunchNumbers): PunchNumbers & { changed: boolean } {
-  const byAge = items.slice().sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1))
-  const numbers = { ...kept.numbers }
-  let last = kept.last
-  let changed = false
-  const taken = new Set<number>()
-  // Numbers of items no longer on the list are still taken: one put back gets its old number.
-  const here = new Set(items.map((i) => i.id))
-  for (const [id, n] of Object.entries(numbers)) if (!here.has(id)) taken.add(n)
-  const fresh: string[] = []
-  for (const i of byAge) {
-    const n = numbers[i.id]
-    if (n && !taken.has(n)) taken.add(n)
-    else fresh.push(i.id)
+export interface Arranged<T> { groups: { name: string; key: string; items: T[] }[]; seq: string[]; numbers: Record<string, number>; changed: boolean }
+
+const roomKey = (o: Punchable) => key(o.room)
+
+export function arrange<T extends Punchable>(items: readonly T[], seq: readonly string[] | null | undefined, earlier?: Record<string, number>): Arranged<T> {
+  const byId = new Map(items.map((o) => [o.id, o]))
+  const order: T[] = []
+  const seen = new Set<string>()
+  for (const id of seq ?? []) { const o = byId.get(id); if (o && !seen.has(id)) { order.push(o); seen.add(id) } }
+  // Not in the kept order: as numbered before this (if they were), then oldest first.
+  const rest = items.filter((o) => !seen.has(o.id)).sort((a, b) =>
+    (earlier?.[a.id] ?? Number.MAX_SAFE_INTEGER) - (earlier?.[b.id] ?? Number.MAX_SAFE_INTEGER) || a.created_at.localeCompare(b.created_at) || (a.id < b.id ? -1 : 1))
+  for (const o of rest) {
+    let at = -1
+    for (let k = order.length - 1; k >= 0; k--) if (roomKey(order[k]) === roomKey(o)) { at = k; break }
+    if (at < 0) order.push(o); else order.splice(at + 1, 0, o)
   }
-  for (const id of fresh) { last += 1; numbers[id] = last; changed = true }
-  return { numbers, last, changed }
+  // Under headings by location, in the order each location first comes.
+  const groups: Arranged<T>['groups'] = []
+  const index = new Map<string, number>()
+  for (const o of order) {
+    const k = roomKey(o)
+    if (!index.has(k)) { index.set(k, groups.length); groups.push({ name: tidy(o.room) || 'No room given', key: k, items: [] }) }
+    groups[index.get(k)!].items.push(o)
+  }
+  const flat = groups.flatMap((g) => g.items.map((o) => o.id))
+  const numbers: Record<string, number> = {}
+  flat.forEach((id, k) => { numbers[id] = k + 1 })
+  return { groups, seq: flat, numbers, changed: flat.join() !== (seq ?? []).join() }
+}
+
+/** The kept order with one location moved to before another (or to the end, `before` null). */
+export function moveGroup(groups: { key: string; items: { id: string }[] }[], from: string, before: string | null): string[] {
+  const g = groups.find((x) => x.key === from)
+  if (!g) return groups.flatMap((x) => x.items.map((o) => o.id))
+  const others = groups.filter((x) => x.key !== from)
+  const at = before === null ? others.length : Math.max(0, others.findIndex((x) => x.key === before))
+  return [...others.slice(0, at), g, ...others.slice(at)].flatMap((x) => x.items.map((o) => o.id))
+}
+
+/**
+ * Punch list items pasted from a Word or Google document (Jacob, 12/1): each line an item. Bullets,
+ * checkboxes and list numbers are taken off the front. A short line ending in a colon, or a short
+ * line in capitals, is a location heading for the lines under it. A table row pasted as cells
+ * (tabs) is location then item, with a leading number cell dropped. With `colon` on, "Room 104:
+ * patch wall" is location and item too.
+ */
+export interface Pasted { room: string | null; title: string }
+const LEAD = /^\s*(?:[\u2022\u00b7\u25aa\u25e6\u2023\u2043\u25cf\u25cb\u25a1\u2610\u2611\u2612\u2713\u2714\-\u2013\u2014*>]|\[\s?[xX]?\s?\]|\(?\d{1,3}[.)\]]|\(?[a-zA-Z][.)](?=\s)|#\s*\d+[.):]?|\d{1,3}\s+-)\s*/
+
+export function parsePasted(text: string, opts: { colon?: boolean; room?: string | null } = {}): Pasted[] {
+  const out: Pasted[] = []
+  let room: string | null = opts.room?.trim() || null
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    let line = raw.replace(/\u00a0/g, ' ')
+    if (!line.trim()) continue
+    let cells = line.split('\t').map((c) => c.trim()).filter(Boolean)
+    if (cells.length > 1) {
+      if (/^(?:#?\d{1,4}[.)]?|item|no\.?|#)$/i.test(cells[0])) cells = cells.slice(1)
+      if (cells.length > 1) {
+        // A header row of a table (Location / Item / Description) is not an item.
+        if (/^(room|location|area)$/i.test(cells[0]) && /^(item|description|deficiency|work|note)/i.test(cells[1])) continue
+        out.push({ room: cells[0].replace(/:$/, ''), title: cells.slice(1).join(' \u2014 ') })
+        continue
+      }
+      line = cells[0]
+    }
+    for (let k = 0; k < 3 && LEAD.test(line); k++) line = line.replace(LEAD, '')
+    line = line.replace(/\s+/g, ' ').trim()
+    if (!line) continue
+    const heading = (/:$/.test(line) && line.length <= 60) || (line.length <= 40 && /[A-Z]/.test(line) && !/[a-z]/.test(line) && !/[.!?]$/.test(line))
+    if (heading) { room = line.replace(/:$/, '').trim(); continue }
+    const m = opts.colon ? /^([^:]{1,30}):\s+(.+)$/.exec(line) : null
+    if (m) { out.push({ room: m[1].trim(), title: m[2].trim() }); continue }
+    out.push({ room, title: line })
+  }
+  return out
 }

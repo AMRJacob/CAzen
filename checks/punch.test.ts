@@ -1,5 +1,5 @@
 // node --experimental-strip-types punch.test.ts — punch lists: sort, headings, filters, tags, title suggestions.
-import { numberItems, readNumbers, sortPunch, groupPunch, filterPunch, tagsOf, roomsOf, titleSuggestions, settleTag, NO_FILTER } from '../src/lib/punch.ts'
+import { arrange, moveGroup, parsePasted, readNumbers, sortPunch, groupPunch, filterPunch, tagsOf, roomsOf, titleSuggestions, settleTag, NO_FILTER } from '../src/lib/punch.ts'
 let bad = 0
 const eq = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`}`) }
 const O = (id: string, ref: number | null, room: string | null, trade: string | null, area: string | null, day: string, tags: string[] = [], status = 'open', title = id) =>
@@ -26,17 +26,29 @@ eq('titles: words anywhere', titleSuggestions('door', T), ['Door closer adjust',
 eq('titles: nothing under two letters', titleSuggestions('d', T), [])
 eq('titles: not the one typed exactly', titleSuggestions('ceiling tile stained', T), [])
 eq('tag joins spelling in use', settleTag(' owner  ITEM', ['Owner item']), 'Owner item')
-// Numbers on one punch list (12/1): from 1, oldest first, kept, never reissued.
-const I = (id: string, at: string) => ({ id, created_at: at })
-const n1 = numberItems([I('x', '2026-12-01T02'), I('w', '2026-12-01T01'), I('v', '2026-12-01T03')], readNumbers(undefined))
-eq('first numbering: oldest first from 1', [n1.numbers, n1.last, n1.changed], [{ w: 1, x: 2, v: 3 }, 3, true])
-const n2 = numberItems([I('w', '2026-12-01T01'), I('v', '2026-12-01T03'), I('u', '2026-12-01T04')], { numbers: n1.numbers, last: n1.last })
-eq('one taken off, one added: the rest keep theirs, the new one is 4 not 2', [n2.numbers.w, n2.numbers.v, n2.numbers.u], [1, 3, 4])
-eq('nothing new: unchanged', numberItems([I('w', '2026-12-01T01')], { numbers: n2.numbers, last: n2.last }).changed, false)
-eq('put back: keeps its old number', numberItems([I('x', '2026-12-01T02')], { numbers: n2.numbers, last: n2.last }).numbers.x, 2)
-const clash = numberItems([I('p', '2026-12-01T01'), I('q', '2026-12-01T02')], { numbers: { p: 5, q: 5 }, last: 5 })
-eq('two given the same number: the older keeps it', [clash.numbers.p, clash.numbers.q], [5, 6])
 eq('read: junk ignored, last never below the highest', readNumbers({ numbers: { a: 4, b: 'x' }, last: 2 }), { numbers: { a: 4 }, last: 4 })
 eq('sorted by the list\'s numbers when given', sortPunch(L, 'number', (o) => ({ a: 1, b: 3, c: 2, d: 4 } as Record<string, number>)[o.id]).map((o) => o.id), ['a', 'c', 'b', 'd'])
+
+// The list's own order (12/1): locations as put, numbers top to bottom, nothing stored twice.
+const P = (id: string, room: string | null, at: string) => ({ id, room, title: id, status: 'open', trade: null, area: null, observed_on: '2026-12-01', created_at: `2026-12-01T${at}` })
+const items = [P('r224', 'Room 224', '01'), P('ext', 'Exterior', '02'), P('roof1', 'Roof', '03'), P('roof2', 'Roof', '04')]
+const a1 = arrange(items, null)
+eq('first: locations as they were first used, numbered down the page', [a1.groups.map((g) => g.name), a1.numbers], [['Room 224', 'Exterior', 'Roof'], { r224: 1, ext: 2, roof1: 3, roof2: 4 }])
+const a2 = arrange([...items, P('ext2', 'exterior', '05')], a1.seq)
+eq('a new item goes to the end of its location; the ones below move down', [a2.seq, a2.numbers.roof1, a2.changed], [['r224', 'ext', 'ext2', 'roof1', 'roof2'], 4, true])
+const a3 = arrange(items, ['roof2', 'ext', 'r224', 'roof1'])
+eq('kept order: items of a location together, at its first place', a3.seq, ['roof2', 'roof1', 'ext', 'r224'])
+eq('earlier numbers order the ones not yet placed', arrange(items, null, { roof2: 1, roof1: 2 }).seq, ['roof2', 'roof1', 'r224', 'ext'])
+eq('a location moved, with its items', moveGroup(a1.groups, 'Roof'.toLowerCase(), 'room 224'), ['roof1', 'roof2', 'r224', 'ext'])
+eq('to the end', moveGroup(a1.groups, 'room 224', null), ['ext', 'roof1', 'roof2', 'r224'])
+eq('two phones each add one offline: both kept, no shared number', Object.values(arrange([...items, P('x', 'Roof', '06'), P('y', 'Roof', '06')], a1.seq).numbers).sort((p, q) => p - q), [1, 2, 3, 4, 5, 6])
+
+// Pasted from Word / Google Docs (12/1).
+eq('bullets, numbers and headings', parsePasted('EXTERIOR:\n\u2022 Clean brick faces\n2. Touch up paint\n\nROOF\n- Clean up seams\n\u2610 Repair fascia'), [
+  { room: 'EXTERIOR', title: 'Clean brick faces' }, { room: 'EXTERIOR', title: 'Touch up paint' }, { room: 'ROOF', title: 'Clean up seams' }, { room: 'ROOF', title: 'Repair fascia' }])
+eq('a table: number, location, item; its header row left out', parsePasted('No.\tLocation\tItem\n1\tRoom 224\tClean window sill\n2\tLobby\tAdjust closer'), [
+  { room: 'Room 224', title: 'Clean window sill' }, { room: 'Lobby', title: 'Adjust closer' }])
+eq('colon splits only when asked; a starting room', [parsePasted('Room 104: patch wall', { colon: true }), parsePasted('Patch wall at door', { room: 'Corridor' })], [[{ room: 'Room 104', title: 'patch wall' }], [{ room: 'Corridor', title: 'Patch wall at door' }]])
+eq('a sentence in capitals stays an item', parsePasted('REPLACE CRACKED TILE AT ENTRY VESTIBULE FLOOR NEAR DOOR.'), [{ room: null, title: 'REPLACE CRACKED TILE AT ENTRY VESTIBULE FLOOR NEAR DOOR.' }])
 
 if (bad) { console.log(`${bad} failed`); process.exit(1) }

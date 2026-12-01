@@ -8,6 +8,7 @@ import { usDate } from '../lib/dates'
 import { message } from '../lib/errors'
 import { photoUrl } from '../lib/photos'
 import type { Observation } from '../lib/observations'
+import { headerFieldsOf } from '../lib/punch'
 import { markOf, type Tag } from '../lib/tags'
 import { photoForPrint, sheetPainter, type Picture } from '../lib/punchImages'
 import { punchPdf, type RibbonItem } from '../lib/punchPdf'
@@ -123,7 +124,7 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
     }
     const day = usDate(page.visited_on)
     return punchPdf(
-      { title: page.title || 'Punch list', day, summary, groups: ribbons },
+      { title: page.title || 'Punch list', day, summary, groups: ribbons, fields: headerFieldsOf(page) },
       {
         layout: kit!.layouts.field_report, letterhead: kit!.layouts.general, brand: kit!.brand,
         values: {

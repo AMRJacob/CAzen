@@ -16,8 +16,8 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_obstabs.py       # Observations tabs: All, General, Field Notes (one page), Punch list; "premig" for before 0045
     node --experimental-strip-types obspages.test.ts   # which field-notes page an observation is on
     python3 t_projpeople.py                         # anyone on a project adds people to it from the Overview; no remove there
-    python3 t_punchdrag.py [phone]                  # drag a punch item's grip to renumber; Renumber as shown; paper look
-    python3 t_punchnum.py                           # punch list numbers per list; right-click a punch list to delete it
+    python3 t_punchdrag.py [phone]                  # punch list order top to bottom; drag items and locations; import pasted items; menus
+    python3 t_punchhead.py                          # punch PDF margins from the header; settings window; header rows (FR_LAYOUT=… for a firm layout)
     node --experimental-strip-types agenda.test.ts     # an agenda: carry-forward and its outline
     python3 t_places.py        # numbers, trades, one observation in several places, the Agenda block and its PDF
     python3 t_unfold.py        # a folding phone opened mid-use: each corner menu tapped before and after widening

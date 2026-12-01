@@ -4,6 +4,8 @@ import { BookMenu } from './Notebook'
 import { ObservationForm } from './ObservationForm'
 import { ObsPicker } from './ObsPlaces'
 import { PunchExport } from './PunchExport'
+import { PunchSettings } from './PunchSettings'
+import { PunchImport } from './PunchImport'
 import { TagMark } from './TagMark'
 import { keepPhoto, photoUrl } from '../lib/photos'
 import { SheetSpot, type Spot } from './SheetSpot'
@@ -15,7 +17,7 @@ import {
 } from '../lib/observations'
 import { buildVisit, canHoldWidgets, listVisits, removeVisit, saveVisit, setVisit, shortDay, type SiteVisit } from '../lib/visits'
 import { buildingsOf, buildingKey } from '../lib/buildings'
-import { filterPunch, groupPunch, NO_FILTER, numberItems, readNumbers, roomsOf, SORTS, tagsOf, titleSuggestions, type PunchFilter, type SortBy } from '../lib/punch'
+import { arrange, filterPunch, groupPunch, headerFieldsOf, moveGroup, NO_FILTER, readNumbers, roomsOf, SORTS, tagsOf, titleSuggestions, type PunchFilter, type SortBy } from '../lib/punch'
 import { readPref, writePref } from '../lib/prefs'
 import { today, usDate } from '../lib/dates'
 import { message } from '../lib/errors'
@@ -46,6 +48,8 @@ const onList = (o: Observation, id: string) => o.visit_id === id || (o.also_on ?
  * off nothing on the list, its items or its PDF speaks of buildings (no "No building" heading).
  */
 const PUNCH = '_punch'
+/** What a punch list's menu (right-click, or ⋯) can open (Jacob, 12/1: the less used things live there). */
+type PageAction = 'import' | 'existing' | 'export' | 'settings' | 'delete'
 export const usesBuildings = (p: SiteVisit) => { const w = p.widgets?.[PUNCH]; return !!w && 'buildings' in w && !!w.buildings }
 /** The list's own settings, whatever is kept there (buildings, item numbers). */
 const punchOf = (p: SiteVisit) => { const w = p.widgets?.[PUNCH]; return w && 'buildings' in w ? w : { buildings: false } }
@@ -87,7 +91,9 @@ export function PunchBook({ project }: { project: Project }) {
     return () => window.removeEventListener(REMOVED_EVENT, gone)
   }, [])
 
-  const goTo = (id: string | null) => setParams(id ? { list: id } : {}, { replace: false })
+  const goTo = (id: string | null, then?: PageAction) => setParams(id ? { list: id, ...(then ? { do: then } : {}) } : {}, { replace: false })
+  // Something chosen from a list's menu on the contents page, done once the list is open.
+  const startWith = params.get('do') as PageAction | null
 
   if (ready === null) return <p className="muted page-wait">Opening the book…</p>
   if (!ready) {
@@ -109,11 +115,12 @@ export function PunchBook({ project }: { project: Project }) {
       {trouble && <div className="notice error pb-trouble" onClick={() => setTrouble(null)}>{trouble}</div>}
       {open
         ? <PunchPage key={open.id} project={project} page={open} all={all} setAll={setAll} types={types} custom={custom}
+            startWith={startWith} onStarted={() => setParams({ list: open.id }, { replace: true })}
             onPage={(p) => setLists((l) => (l ?? []).map((x) => (x.id === p.id ? p : x)))}
             onGone={() => { setLists((l) => (l ?? []).filter((x) => x.id !== open.id)); goTo(null) }}
             onContents={() => goTo(null)} onNew={() => goTo(null)} onTrouble={setTrouble} />
         : <Contents project={project} lists={lists} all={all}
-            onOpen={goTo}
+            onOpen={(id, then) => goTo(id, then)}
             onMade={(p) => { setLists((l) => [p, ...(l ?? [])]); goTo(p.id) }}
             onGone={(id) => setLists((l) => (l ?? []).filter((x) => x.id !== id))}
             onClose={() => navigate('/project')} onTrouble={setTrouble} />}
@@ -126,7 +133,7 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
   project: Project
   lists: SiteVisit[] | null
   all: Observation[]
-  onOpen: (id: string) => void
+  onOpen: (id: string, then?: PageAction) => void
   onMade: (p: SiteVisit) => void
   /** A punch list deleted from its right-click (or held) menu. */
   onGone: (id: string) => void
@@ -188,9 +195,13 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
         // The finger that held the row lifts onto this shade: that lift is not a tap away.
         <div className="pick-menu-shade" onClick={() => { if (Date.now() - menu.at > 450) setMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
           <div className="pick-menu obs-menu" role="menu" onClick={(e) => e.stopPropagation()}
-            style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 115)) }}>
+            style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 260)) }}>
             <div className="obs-menu-name">{menu.l.title || 'Punch list'} · {shortDay(menu.l.visited_on)}</div>
             <button role="menuitem" onClick={() => { onOpen(menu.l.id); setMenu(null) }}>Open</button>
+            <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'import'); setMenu(null) }}>Import items…</button>
+            <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'existing'); setMenu(null) }}>Add existing observations…</button>
+            <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'export'); setMenu(null) }}>Export PDF…</button>
+            {canHoldWidgets() && <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'settings'); setMenu(null) }}>Settings…</button>}
             <button role="menuitem" className="obs-menu-delete" onClick={() => { setAsking(menu.l); setMenu(null) }}>Delete…</button>
           </div>
         </div>
@@ -238,7 +249,10 @@ function ListRow({ onOpen, onMenu, children }: { onOpen: () => void; onMenu: (x:
 }
 
 /** One punch list, open. */
-function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, onContents, onNew, onTrouble }: {
+function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, onContents, onNew, onTrouble, startWith, onStarted }: {
+  /** Chosen from the list's menu on the contents page: done as the list opens. */
+  startWith?: PageAction | null
+  onStarted?: () => void
   project: Project
   page: SiteVisit
   all: Observation[]
@@ -287,8 +301,32 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
 
   const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
   const withBuildings = usesBuildings(page)
-  const setBuildings = (on: boolean) => {
-    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), buildings: on } } })
+  const [setting, setSetting] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [pageMenu, setPageMenu] = useState<{ x: number; y: number; at: number } | null>(null)
+  const doAction = (a: PageAction) => {
+    setPageMenu(null)
+    if (a === 'import') setImporting(true)
+    else if (a === 'existing') setPicking(true)
+    else if (a === 'export') { if (items.length) setExporting(true) }
+    else if (a === 'settings') setSetting(true)
+    else if (a === 'delete') setAsking(true)
+  }
+  useEffect(() => { if (startWith) { doAction(startWith); onStarted?.() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Pasted items, in the order pasted: each a moment after the last, so they number in that order.
+  const importItems = async (list: { room: string | null; title: string }[]) => {
+    setImporting(false)
+    const base = Date.now()
+    const rows = list.map((it, k) => ({
+      ...buildObservation({ projectId: project.id, typeId: null, title: it.title, room: it.room?.trim() || null, visitId: page.id, photos: [], trade: null, tags: [] }),
+      created_at: new Date(base + k).toISOString(),
+    }))
+    setAll((l) => [...rows.slice().reverse(), ...l])
+    for (const row of rows) { try { await saveObservation(row) } catch (e) { onTrouble(message(e)); break } }
+  }
+  const saveSettings = (next: { fields: { label: string; value: string }[]; buildings: boolean }) => {
+    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), buildings: next.buildings, fields: next.fields } } })
+    const on = next.buildings
     // Turned off, nothing is narrowed or sorted by a building any more.
     if (!on && (view.by === 'building' || view.filter.building)) keepView({ by: view.by === 'building' ? 'room' : view.by, filter: { ...view.filter, building: null } })
   }
@@ -296,11 +334,18 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const by: SortBy = !withBuildings && view.by === 'building' ? 'room' : view.by
   const filter = useMemo(() => (withBuildings ? view.filter : { ...view.filter, building: null }), [withBuildings, view.filter])
   const shown = useMemo(() => filterPunch(items, filter), [items, filter])
-  // Numbers on this list (Jacob, 12/1), from 1; the project-wide number is not shown here.
-  const kept = useMemo(() => readNumbers(punchOf(page)), [page.widgets]) // eslint-disable-line react-hooks/exhaustive-deps
-  const numbering = useMemo(() => numberItems(items, kept), [items, kept])
-  const noOf = useCallback((o: { id: string }) => numbering.numbers[o.id] ?? null, [numbering])
-  const groups = useMemo(() => groupPunch(shown, by, noOf), [shown, by, noOf])
+  // The list's own order (Jacob, 12/1): locations as they are put, items under each, numbered
+  // 1, 2, 3 from the top of the page down. The project-wide number is not shown here.
+  const kept = punchOf(page)
+  const keptSeq = 'seq' in kept && Array.isArray(kept.seq) ? kept.seq : null
+  const earlier = useMemo(() => readNumbers(kept).numbers, [page.widgets]) // eslint-disable-line react-hooks/exhaustive-deps
+  const arranged = useMemo(() => arrange(items, keptSeq, earlier), [items, keptSeq, earlier])
+  const noOf = useCallback((o: { id: string }) => arranged.numbers[o.id] ?? null, [arranged])
+  const groups = useMemo(() => {
+    if (by !== 'room') return groupPunch(shown, by, noOf)
+    const on = new Set(shown.map((o) => o.id))
+    return arranged.groups.map((g) => ({ ...g, items: g.items.filter((o) => on.has(o.id)) })).filter((g) => g.items.length)
+  }, [shown, by, noOf, arranged])
   const tags = useMemo(() => tagsOf(items), [items])
   const buildings = useMemo(() => buildingsOf(items), [items])
   const rooms = useMemo(() => roomsOf(all), [all])
@@ -337,58 +382,70 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     catch (e) { setAll((l) => l.map((x) => (x.id === o.id ? o : x))); onTrouble(message(e)) }
   }
   const rename = (patch: Partial<SiteVisit>) => { void setVisit(page.id, patch).catch((e) => onTrouble(message(e))); onPage({ ...page, ...patch }) }
-  // New items are given their numbers on the list's page once, so the numbers hold from then on.
-  const keepNumbers = (numbers: Record<string, number>, last: number) =>
-    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), numbers, last } } })
+  const keepSeq = (seq: string[]) =>
+    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), seq } } })
+  // Items the kept order does not have yet are written into it once, where they were put.
   useEffect(() => {
-    if (!numbering.changed || !canHoldWidgets()) return
-    keepNumbers(numbering.numbers, numbering.last)
-  }, [numbering]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!arranged.changed || !canHoldWidgets() || !items.length) return
+    keepSeq(arranged.seq)
+  }, [arranged]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Renumbering by dragging (Jacob, 12/1). An item is dragged by its grip within its heading; on
-  // letting go, the items under that heading take that heading's numbers in their new order, so
-  // nothing elsewhere on the list changes.
-  const [drag, setDrag] = useState<{ g: number; id: string; order: string[] } | null>(null)
-  const rows = useRef<Map<string, HTMLLIElement>>(new Map())
-  const startDrag = (g: number, id: string, e: React.PointerEvent) => {
-    e.preventDefault(); e.stopPropagation()
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    setDrag({ g, id, order: groups[g].items.map((o) => o.id) })
-  }
-  const moveDrag = (e: React.PointerEvent) => {
-    if (!drag) return
-    const others = drag.order.filter((x) => x !== drag.id)
-    // The dragged item goes before the first other item whose middle is below the finger.
+  // Dragging (Jacob, 12/1): an item by its grip, within its location; or a whole location, with
+  // everything under it, by the grip on its heading. Letting go saves the order, and the numbers
+  // follow it from top to bottom. Only in the list's own order (sorted by room / location) with
+  // nothing filtered out, so what is dragged is the whole list.
+  const [drag, setDrag] = useState<{ kind: 'item'; g: string; id: string; order: string[] } | { kind: 'group'; key: string; order: string[] } | null>(null)
+  const rows = useRef<Map<string, HTMLElement>>(new Map())
+  const heads = useRef<Map<string, HTMLElement>>(new Map())
+  const place = (list: string[], self: string, y: number, box: (id: string) => DOMRect | undefined) => {
+    const others = list.filter((x) => x !== self)
     let at = others.length
-    for (let k = 0; k < others.length; k++) {
-      const r = rows.current.get(others[k])?.getBoundingClientRect()
-      if (r && e.clientY < r.top + r.height / 2) { at = k; break }
-    }
-    const order = [...others.slice(0, at), drag.id, ...others.slice(at)]
+    for (let k = 0; k < others.length; k++) { const r = box(others[k]); if (r && y < r.top + r.height / 2) { at = k; break } }
+    return [...others.slice(0, at), self, ...others.slice(at)]
+  }
+  const startDrag = (e: React.PointerEvent, d: NonNullable<typeof drag>) => {
+    e.preventDefault(); e.stopPropagation()
+    setDrag(d)
+  }
+  // Followed on the window: what is dragged moves in the page as it goes, and would lose the pointer.
+  const dragRef = useRef<{ move: (e: PointerEvent) => void; end: () => void }>({ move: () => {}, end: () => {} })
+  const dragging = !!drag
+  useEffect(() => {
+    if (!dragging) return
+    const move = (e: PointerEvent) => { e.preventDefault(); dragRef.current.move(e) }
+    const end = () => dragRef.current.end()
+    const cancel = () => setDrag(null)
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', cancel)
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', cancel) }
+  }, [dragging])
+  const moveDrag = (e: { clientY: number }) => {
+    if (!drag) return
+    const order = drag.kind === 'item'
+      ? place(drag.order, drag.id, e.clientY, (id) => rows.current.get(id)?.getBoundingClientRect())
+      : place(drag.order, drag.key, e.clientY, (k) => heads.current.get(k)?.getBoundingClientRect())
     if (order.join() !== drag.order.join()) setDrag({ ...drag, order })
   }
-  const endDrag = () => {
+  dragRef.current = { move: (e) => moveDrag(e), end: () => endDrag() }
+  function endDrag() {
     if (!drag) return
-    const was = groups[drag.g]?.items.map((o) => o.id) ?? []
     setDrag(null)
-    if (was.join() === drag.order.join()) return
-    const slots = was.map((id) => numbering.numbers[id]).filter((n): n is number => !!n).sort((a, b) => a - b)
-    if (slots.length !== drag.order.length) return
-    const numbers = { ...numbering.numbers }
-    drag.order.forEach((id, k) => { numbers[id] = slots[k] })
-    keepNumbers(numbers, numbering.last)
-  }
-  // Or all at once, in the order on screen: 1, 2, 3 down the page. Items no longer on the list
-  // lose their old numbers, so one put back is given a new one rather than a clash.
-  const [renumbering, setRenumbering] = useState(false)
-  const renumberAsShown = () => {
-    const order = groups.flatMap((g) => g.items.map((o) => o.id))
-    const numbers: Record<string, number> = {}
-    order.forEach((id, k) => { numbers[id] = k + 1 })
-    keepNumbers(numbers, order.length)
-    setRenumbering(false)
+    if (drag.kind === 'item') {
+      const g = arranged.groups.find((x) => x.key === drag.g)
+      if (!g || g.items.map((o) => o.id).join() === drag.order.join()) return
+      keepSeq(arranged.groups.flatMap((x) => (x.key === drag.g ? drag.order : x.items.map((o) => o.id))))
+    } else {
+      const was = arranged.groups.map((x) => x.key)
+      if (was.join() === drag.order.join()) return
+      const at = drag.order.indexOf(drag.key)
+      keepSeq(moveGroup(arranged.groups, drag.key, drag.order[at + 1] ?? null))
+    }
   }
   const filtered = filter.open || filter.tags.length > 0 || !!filter.building
+  const canDrag = by === 'room' && !filtered && canHoldWidgets()
+  // While a location is dragged, the headings are drawn in the order it would leave them.
+  const drawn = drag?.kind === 'group' ? drag.order.map((k) => groups.find((g) => 'key' in g && g.key === k)!).filter(Boolean) : groups
 
   if (editing) {
     return (
@@ -410,17 +467,20 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
 
   return (
     // A sheet of paper, like a field report's page, so an open punch list reads as one (Jacob, 12/1).
-    <section className="pb pb-page pb-paper">
+    <section className="pb pb-page pb-paper" onContextMenu={(e) => {
+      // Right-click on the page (not in a box being typed in): the list's menu.
+      if ((e.target as HTMLElement).closest('input, textarea, select, .pb-item, .obs-menu, .take-ask')) return
+      e.preventDefault(); setPageMenu({ x: e.clientX, y: e.clientY, at: Date.now() })
+    }}>
       <header className="pb-page-head">
         <input type="date" className="pb-day" value={page.visited_on} aria-label="Date" onChange={(e) => e.target.value && rename({ visited_on: e.target.value })} />
         <input className="pb-name" defaultValue={page.title ?? ''} placeholder="Punch list" aria-label="Name"
           onBlur={(e) => { if (e.target.value.trim() !== (page.title ?? '')) rename({ title: e.target.value.trim() || null }) }} />
         <span className="pb-count">{open} open · {items.length} {items.length === 1 ? 'item' : 'items'}</span>
-        {canHoldWidgets() && (
-          <label className="small pb-head-opt" title="Sort, filter and head the list by building">
-            <input type="checkbox" checked={withBuildings} onChange={(e) => setBuildings(e.target.checked)} /> By building
-          </label>
-        )}
+        <button type="button" className="pb-gear" title="More: import items, add existing, settings, delete" aria-label="More for this punch list" aria-haspopup="menu"
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPageMenu({ x: r.right - 220, y: r.bottom + 6, at: Date.now() }) }}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+        </button>
       </header>
 
       {/* Quick add (Jacob, 11/30: rapid creation). Room stays for the next one. */}
@@ -531,19 +591,31 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             onClick={() => keepView({ ...view, filter: { ...view.filter, tags: on ? view.filter.tags.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...view.filter.tags, t] } })}># {t}</button>
         })}
         <span className="pb-bar-end">
-          <button className="link" onClick={() => setPicking(true)}>Add existing</button>
-          <button className="link" disabled={filtered || items.length < 2} title={filtered ? 'Show the whole list to renumber it' : 'Number the items 1, 2, 3… in the order shown'} onClick={() => setRenumbering(true)}>Renumber</button>
           <button className="primary-lite" disabled={!shown.length} onClick={() => setExporting(true)}>Export PDF</button>
         </span>
       </div>
 
       {!items.length ? <div className="card muted">Nothing on this punch list yet. Type a room and what needs doing above.</div>
         : !shown.length ? <div className="card muted">Nothing here as it is filtered.</div>
-          : groups.map((g, i) => (
-            <div key={g.name ?? i} className="pb-group">
-              {g.name && <h3 className="pb-group-h">{g.name} <span className="muted small">{g.items.filter((o) => o.status !== 'closed').length} open</span></h3>}
-              <ul className={`pb-items${drag?.g === i ? ' dragging' : ''}`}>
-                {(drag?.g === i ? drag.order.map((id) => g.items.find((o) => o.id === id)!).filter(Boolean) : g.items).map((o) => {
+          : drawn.map((g, i) => {
+            const gk = 'key' in g ? (g.key as string) : String(i)
+            const lifting = drag?.kind === 'item' && drag.g === gk
+            return (
+            <div key={gk} className={`pb-group${drag?.kind === 'group' && drag.key === gk ? ' lifted' : ''}`}>
+              {g.name && (
+                <h3 className="pb-group-h" ref={(el) => { if (el) heads.current.set(gk, el); else heads.current.delete(gk) }}>
+                  {canDrag && drawn.length > 1 && (
+                    <span className="pb-grip pb-grip-h" role="button" aria-label={`Drag ${g.name} and everything under it`} title="Drag this location, with its items"
+                      onPointerDown={(e) => startDrag(e, { kind: 'group', key: gk, order: drawn.map((x, k) => ('key' in x ? (x.key as string) : String(k))) })}
+                     >
+                      <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true" fill="currentColor"><circle cx="2.5" cy="3" r="1.4" /><circle cx="7.5" cy="3" r="1.4" /><circle cx="2.5" cy="8" r="1.4" /><circle cx="7.5" cy="8" r="1.4" /><circle cx="2.5" cy="13" r="1.4" /><circle cx="7.5" cy="13" r="1.4" /></svg>
+                    </span>
+                  )}
+                  {g.name} <span className="muted small">{g.items.filter((o) => o.status !== 'closed').length} open</span>
+                </h3>
+              )}
+              <ul className={`pb-items${lifting ? ' dragging' : ''}`}>
+                {(lifting ? drag.order.map((id) => g.items.find((o) => o.id === id)!).filter(Boolean) : g.items).map((o) => {
                   const mark = markOf(o.trade, o.title, custom)
                   const done = o.status === 'closed'
                   const sub = [by !== 'room' ? o.room : null, withBuildings && by !== 'building' ? o.area : null, by !== 'trade' ? o.trade : null, ...(o.tags ?? [])].filter(Boolean)
@@ -551,10 +623,10 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                     // A pill, as observations are on a field-notes page (Jacob, 12/1): the first
                     // photograph in a circle, or the trade's mark in one when there is none.
                     <li key={o.id} ref={(el) => { if (el) rows.current.set(o.id, el); else rows.current.delete(o.id) }}
-                      className={`pb-item pb-pill${done ? ' done' : ''}${drag?.id === o.id ? ' lifted' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}>
-                      {g.items.length > 1 && (
-                        <span className="pb-grip" role="button" aria-label={`Drag to renumber ${o.title}`} title="Drag to renumber"
-                          onPointerDown={(e) => startDrag(i, o.id, e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={() => setDrag(null)}>
+                      className={`pb-item pb-pill${done ? ' done' : ''}${drag?.kind === 'item' && drag.id === o.id ? ' lifted' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}>
+                      {canDrag && g.items.length > 1 && (
+                        <span className="pb-grip" role="button" aria-label={`Drag ${o.title} up or down`} title="Drag to move it up or down"
+                          onPointerDown={(e) => startDrag(e, { kind: 'item', g: gk, id: o.id, order: g.items.map((x) => x.id) })}>
                           <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true" fill="currentColor"><circle cx="2.5" cy="3" r="1.4" /><circle cx="7.5" cy="3" r="1.4" /><circle cx="2.5" cy="8" r="1.4" /><circle cx="7.5" cy="8" r="1.4" /><circle cx="2.5" cy="13" r="1.4" /><circle cx="7.5" cy="13" r="1.4" /></svg>
                         </span>
                       )}
@@ -583,9 +655,9 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                 })}
               </ul>
             </div>
-          ))}
+            )
+          })}
 
-      <p className="small pb-foot"><button className="link pb-delete" onClick={() => setAsking(true)}>Delete this punch list</button></p>
 
       {picking && (
         <ObsPicker title="Add existing observations to this punch list" all={all} types={types} skip={(o) => onList(o, page.id)}
@@ -602,17 +674,23 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         <PunchExport project={project} page={page} groups={groups} numberOf={noOf} custom={custom} summary={summary}
           onClose={() => setExporting(false)} onTrouble={onTrouble} />
       )}
-      {renumbering && (
-        <div className="take-ask" role="alertdialog" aria-label="Renumber this punch list" onClick={() => setRenumbering(false)}>
-          <div className="take-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Renumber {page.title || 'this punch list'}?</h3>
-            <p className="muted small">The {items.length} items are numbered 1 to {items.length} in the order shown, sorted by {SORTS.find((x) => x.key === by)?.label.toLowerCase()}. Numbers already given out on paper or in a PDF will no longer match.</p>
-            <div className="take-choices">
-              <button className="primary" onClick={renumberAsShown}><strong>Renumber 1 to {items.length}</strong></button>
-            </div>
-            <button className="link" onClick={() => setRenumbering(false)}>Keep the numbers</button>
+      {pageMenu && (
+        <div className="pick-menu-shade" onClick={() => { if (Date.now() - pageMenu.at > 300) setPageMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setPageMenu(null) }}>
+          <div className="pick-menu obs-menu" role="menu" onClick={(e) => e.stopPropagation()}
+            style={{ left: Math.max(8, Math.min(pageMenu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(pageMenu.y, window.innerHeight - 250)) }}>
+            <div className="obs-menu-name">{page.title || 'Punch list'}</div>
+            <button role="menuitem" onClick={() => doAction('import')}>Import items…</button>
+            <button role="menuitem" onClick={() => doAction('existing')}>Add existing observations…</button>
+            <button role="menuitem" disabled={!items.length} onClick={() => doAction('export')}>Export PDF…</button>
+            {canHoldWidgets() && <button role="menuitem" onClick={() => doAction('settings')}>Settings…</button>}
+            <button role="menuitem" className="obs-menu-delete" onClick={() => doAction('delete')}>Delete this punch list…</button>
           </div>
         </div>
+      )}
+      {importing && <PunchImport room={room} onAdd={(l) => void importItems(l)} onClose={() => setImporting(false)} />}
+      {setting && (
+        <PunchSettings fields={headerFieldsOf(page)} buildings={withBuildings} canBuildings={canHoldWidgets()}
+          onSave={saveSettings} onClose={() => setSetting(false)} />
       )}
       {asking && (
         <div className="take-ask" role="alertdialog" aria-label="Delete this punch list" onClick={() => setAsking(false)}>
