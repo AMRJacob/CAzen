@@ -4299,3 +4299,5 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 @media (max-width: 620px) { .pb-import-opts input:not([type=checkbox]) { width: 100%; } }
 .pb-page-head .pb-name { min-width: 0; width: 100%; }
 @media (max-width: 620px) { .pb-page-head .pb-name { flex: 1 1 100%; order: 1; } }
+
+.nb-person-match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-column: 1 / -1; }

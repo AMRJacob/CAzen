@@ -1296,9 +1296,10 @@ function startOf(v: SiteVisit): number {
 // ---------- Who was there ----------
 
 /**
- * The attendees on a page, picked rather than typed. "Add name" lists the people already on
- * this project, then anyone written on an earlier page, then people from the firm's other
- * projects; "Add name to list" takes somebody new — name, company, phone, email, what a sign-in
+ * The attendees on a page, picked rather than typed. "Add name" lists the people on this
+ * project, then anyone written on one of its earlier pages — this project's only (Jacob, 12/1:
+ * names are project specific). People from the firm's other projects are not listed; typing a
+ * new name offers a match from them to fill in the company and email. "Add name to list" takes somebody new — name, company, phone, email, what a sign-in
  * sheet asks — who is then there to pick on every page after.
  */
 function Names({ projectId, names, earlier, onChange, onTrouble }: {
@@ -1362,7 +1363,15 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
 
   // Written on an earlier page but never put on the project's list.
   const typed = [...new Map(earlier.filter((l) => !onProject.has(nameIn(l).toLowerCase())).map((l) => [nameIn(l).toLowerCase(), l])).values()]
-  const others = elsewhere.filter((p) => !onProject.has(p.name.toLowerCase()))
+  // Typing a new name: someone by that name on another project, to fill in rather than retype.
+  const typing = fresh.name.trim().toLowerCase()
+  const matches = typing.length >= 2
+    ? elsewhere.filter((p) => {
+      if (onProject.has(p.name.toLowerCase())) return false
+      const words = p.name.toLowerCase().split(/\s+/)
+      return typing.split(/\s+/).every((t) => words.some((w) => w.startsWith(t)))
+    }).slice(0, 4)
+    : []
 
   async function keepPerson(p: { name: string; company?: string | null; phone?: string | null; email?: string | null }) {
     try {
@@ -1408,8 +1417,6 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
               {people.map((p) => row(p.id, here.has(p.name.toLowerCase()), () => toggleLine(asLine(p)), p.name, [p.company, p.phone, p.email]))}
               {typed.length > 0 && <h4>On earlier pages</h4>}
               {typed.map((l) => row(l, here.has(nameIn(l).toLowerCase()), () => toggleLine(l), nameIn(l), l.split('|').slice(1).map((x) => x.trim())))}
-              {others.length > 0 && <h4>From other projects</h4>}
-              {others.map((p) => row(p.id, false, () => void keepPerson(p), p.name, [p.company, p.phone, p.email]))}
             </div>
             {adding ? (
               <form className="nb-person-new" onSubmit={async (e) => {
@@ -1417,6 +1424,16 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
                 if (fresh.name.trim() && await keepPerson(fresh)) setFresh({ name: '', company: '', phone: '', email: '' })
               }}>
                 <input autoFocus value={fresh.name} onChange={set('name')} placeholder="Name" aria-label="Name" autoComplete="off" />
+                {matches.length > 0 && (
+                  <div className="nb-person-match">
+                    <span className="muted small">On another project — fill in from:</span>
+                    {matches.map((p) => (
+                      <button key={p.id} type="button" className="chip" onClick={() => setFresh({ name: p.name, company: p.company ?? '', phone: p.phone ?? '', email: p.email ?? '' })}>
+                        {p.name}{p.company ? ` · ${p.company}` : ''}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <input value={fresh.company} onChange={set('company')} placeholder="Company" aria-label="Company" autoComplete="off" />
                 <PhoneInput value={fresh.phone} onChange={set('phone')} placeholder="Phone" aria-label="Phone" autoComplete="off" />
                 <input value={fresh.email} onChange={set('email')} placeholder="Email" aria-label="Email" inputMode="email" autoComplete="off" />
