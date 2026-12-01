@@ -21,9 +21,9 @@ with sync_playwright() as p:
     if not pg.locator('.nb-shot').first.is_visible():
         t=pg.locator('[role=tab]:has-text("Photo"), .pg-tab:has-text("Photo"), button:has-text("Photos")').first
         if t.count(): t.tap(); pg.wait_for_timeout(400)
-    pg.locator('.nb-shot').first.scroll_into_view_if_needed(); pg.locator('.nb-shot').first.tap(); pg.wait_for_selector('.nb-light'); print('viewer buttons:',pg.locator('.nb-light-foot button').all_inner_texts())
+    pg.locator('.nb-shot').first.scroll_into_view_if_needed(); pg.locator('.nb-shot').first.tap(); pg.wait_for_selector('.nb-light'); pg.locator('.phone-nav .pn-mark').tap(); pg.wait_for_timeout(400); print('viewer buttons (circle menu on a phone):',[t.replace('\n',' ') for t in pg.locator('.phone-nav .pn-bar button').all_inner_texts()])
     made=[]
-    pg.tap('.nb-light-foot button:has-text("Draw on it")'); pg.wait_for_selector('.padview'); pg.wait_for_selector('.pad-pic img',timeout=15000); pg.wait_for_timeout(900)
+    pg.tap('.phone-nav .pn-act:has-text("Draw on it")'); pg.wait_for_selector('.padview'); pg.wait_for_selector('.pad-pic img',timeout=15000); pg.wait_for_timeout(900)
     bx=pg.locator('.pad-pic').bounding_box(); pic=[m for m in posts if m['kind']=='text'][-1]
     print('its own pad: picture fills the window %dx%d of %d wide'%(bx['width'],bx['height'],pg.viewport_size['width']),'| kept at',pic['geometry'],'| same file:',pic['style']['image']==v['photos'][0])
     print('same tools as the sketch:',pg.evaluate("(()=>{document.querySelector('.padmenu-mark').click();return [...document.querySelectorAll('.padbar-key')].map(b=>b.getAttribute('aria-label'))})()"))
@@ -37,4 +37,4 @@ with sync_playwright() as p:
     if pg.locator('.padmenu.open').count()==0: pg.tap('.padmenu-mark'); pg.wait_for_timeout(400)
     store['marks']=posts[:]; pg.tap('.padbar-out'); pg.wait_for_selector('.nb-light'); pg.wait_for_selector('.nb-light-ink svg',timeout=10000); pg.wait_for_timeout(500)
     r=pg.evaluate("(()=>{const i=document.querySelector('.nb-light-pic img').getBoundingClientRect(),s=document.querySelector('.nb-light-ink svg').getBoundingClientRect(),p=document.querySelector('.nb-light-ink path');return {img:[Math.round(i.width),Math.round(i.height)],overlay:[Math.round(s.width),Math.round(s.height)],strokes:document.querySelectorAll('.nb-light-ink path').length,viewBox:document.querySelector('.nb-light-ink svg').getAttribute('viewBox')}})()")
-    print('back in the viewer: ink over the photo',r,'| button now:',pg.locator('.nb-light-foot button').all_inner_texts()[1]); pg.screenshot(path='drawon.png'); print('errors:',errs); b.close()
+    print('back in the viewer: ink over the photo',r,'| circle now:',(pg.locator('.phone-nav .pn-mark').tap(), pg.wait_for_timeout(400), pg.locator('.phone-nav .pn-act').all_inner_texts()[0])[2]); pg.screenshot(path='drawon.png'); print('errors:',errs); b.close()

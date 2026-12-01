@@ -55,6 +55,8 @@ const ACTION_ICON: Record<PhoneAction['icon'], ReactElement> = {
   save: I(<><path d="M5 12.5l4.5 4.5L19 7.5" /></>),
   cancel: I(<><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>),
   delete: I(<><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></>),
+  draw: I(<><path d="M4 20l4-1L19 8l-3-3L5 16l-1 4Z" /><path d="M14 7l3 3" /></>),
+  cover: I(<><rect x="4" y="5" width="16" height="14" rx="1.5" /><path d="M4 15l4-4 4 4 3-3 5 5" /></>),
 }
 
 export function PhoneNav() {

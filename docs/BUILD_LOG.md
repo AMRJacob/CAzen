@@ -11,6 +11,13 @@ from it.
 
 ---
 
+## 2026-12-01 — Photo viewer on a phone: the caption and the circle menu
+
+- On a phone the photo viewer shows only the photo and "What does it show?" (with ‹ ›); Draw on it / Draw again, Remove, Make cover (on a page) and Done are on the circle menu, which shows over the viewer, on notebook pages too. The taken-when/by line is no longer in the viewer. On a computer the buttons stay under the photo.
+- The circle menu's screen actions are now a stack: closing the viewer gives a form's own Save / Cancel back.
+
+---
+
 ## 2026-12-01 — Punch list photos get the field documentation's photo tools
 
 - **One photo viewer** (`PhotoViewer`) for a field-notes page's documentation photos and for an observation's / punch list item's: the photo with its drawing, ‹ ›, "What does it show?", when and who took it, Draw on it (again), Remove (goes on to the next), Done. The viewer opens as soon as photos are taken or uploaded (any number; on the first new one, asking what it shows, › to the next) — on a page, in the observation form, and in the punch list's quick add.

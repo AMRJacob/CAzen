@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { NotePad, PadStill } from './NotePad'
-import { PhotoWhen } from './PhotoHover'
+import { usePhoneActions } from '../lib/phoneActions'
 import { ZoomPhoto } from './ZoomPhoto'
 import { isPicture, listMarks, newPad, setPad, type NotePad as Pad, type PadMark } from '../lib/pads'
 import { forgetPhotoPads, PHOTO_PAD, photoPadsOf } from '../lib/photoInk'
@@ -58,7 +58,19 @@ export function InkedThumb({ project, path, pads }: { project: ProjectStore; pat
  * observation's or punch list item's: the photograph with its drawing, ‹ ›, what it shows, when and
  * who took it, Draw on it, Remove, Done. A photograph just taken opens here asking what it shows.
  */
-export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo, onClose, onRemove, day, extra }: {
+/** On a phone the viewer's buttons are on the circle menu (Jacob, 12/1: "use the circle menu when possible to clean up the screen"). */
+function usePhone(): boolean {
+  const q = '(max-width: 899px)'
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches)
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const m = matchMedia(q), see = () => setOn(m.matches)
+    m.addEventListener('change', see); return () => m.removeEventListener('change', see)
+  }, [])
+  return on
+}
+
+export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo, onClose, onRemove, day, cover }: {
   project: ProjectStore
   paths: string[]
   path: string
@@ -72,13 +84,28 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
   onRemove?: (path: string) => void
   /** The day a new drawing pad is dated. */
   day: string
-  /** More buttons in the foot, as Make cover on a page. */
-  extra?: React.ReactNode
+  /** A field-notes page's cover photograph: whether this is it, and making it so. */
+  cover?: { on: boolean; set: () => void }
 }) {
   const pads = usePhotoPads(project.id)
   const [drawing, setDrawing] = useState<Pad | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
+  const phone = usePhone()
   const at = paths.indexOf(path)
+  const remove = () => {
+    if (!onRemove) return
+    const rest = paths.filter((x) => x !== path)
+    onRemove(path)
+    const go = rest[Math.min(at, rest.length - 1)]
+    if (go) onGo(go); else onClose()
+  }
+  // The circle menu's buttons while it is open on a phone: Draw on it, Remove, Cover, Done.
+  usePhoneActions(phone && !drawing && at >= 0 ? [
+    { label: pads[path] ? 'Draw again' : 'Draw on it', icon: 'draw', act: () => void draw() },
+    ...(onRemove ? [{ label: 'Remove', icon: 'delete' as const, act: remove }] : []),
+    ...(cover ? [{ label: cover.on ? 'Cover' : 'Make cover', icon: 'cover' as const, act: cover.set, disabled: cover.on }] : []),
+    { label: 'Done', icon: 'save', act: onClose, primary: true },
+  ] : null)
   if (at < 0) return null
 
   async function draw() {
@@ -105,7 +132,7 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
   }
 
   return createPortal(
-    <div className="nb-light photo-viewer" role="dialog" aria-label="Photograph" onClick={onClose}>
+    <div className={`nb-light photo-viewer${phone ? ' on-phone' : ''}`} role="dialog" aria-label="Photograph" onClick={onClose}>
       <div className="nb-light-in" onClick={(e) => e.stopPropagation()}>
         <div className="nb-light-img">
           <ZoomPhoto key={path}>
@@ -121,19 +148,16 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
             onBlur={(e) => { if (e.target.value.trim() !== label(path)) onLabel(path, e.target.value) }} />
           <button disabled={at >= paths.length - 1} onClick={() => onGo(paths[at + 1])} aria-label="Next photograph">›</button>
         </div>
-        <div className="nb-light-row nb-light-foot">
-          <span>{at + 1} of {paths.length}</span>
-          <PhotoWhen path={path} />
-          {extra}
-          <button onClick={() => void draw()}>{pads[path] ? 'Draw on it again' : 'Draw on it'}</button>
-          {onRemove && <button onClick={() => {
-            const rest = paths.filter((x) => x !== path)
-            onRemove(path)
-            const go = rest[Math.min(at, rest.length - 1)]
-            if (go) onGo(go); else onClose()
-          }}>Remove</button>}
-          <button onClick={onClose}>Done</button>
-        </div>
+        {/* On a phone these are on the circle menu; what was taken when and by whom is on a photo's tile when hovered. */}
+        {!phone && (
+          <div className="nb-light-row nb-light-foot">
+            <span>{at + 1} of {paths.length}</span>
+            {cover && <button className={cover.on ? 'on' : ''} onClick={cover.set}>{cover.on ? 'Cover' : 'Make cover'}</button>}
+            <button onClick={() => void draw()}>{pads[path] ? 'Draw on it again' : 'Draw on it'}</button>
+            {onRemove && <button onClick={remove}>Remove</button>}
+            <button onClick={onClose}>Done</button>
+          </div>
+        )}
       </div>
     </div>, document.body)
 }

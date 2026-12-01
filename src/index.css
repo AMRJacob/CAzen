@@ -4465,3 +4465,9 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .pb-with-open { padding: 0; border: none; background: none; border-radius: 50%; cursor: zoom-in; line-height: 0; }
 .arr-cap { position: absolute; left: 0; right: 0; color: #666; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .arr-tile { overflow: visible; }
+
+/* The photo viewer on a phone: the photograph, what it shows, and the circle menu over it for the rest (12/1). */
+@media (max-width: 899px) {
+  body:has(.photo-viewer) .phone-nav { display: flex; z-index: 1160; }
+  .photo-viewer.on-phone { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

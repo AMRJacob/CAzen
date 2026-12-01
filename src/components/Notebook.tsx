@@ -1223,7 +1223,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             const next = { ...(page.photo_labels ?? {}) }; delete next[p]
             change({ photos: page.photos.filter((x) => x !== p), photo_labels: next })
           }}
-          extra={<button className={cover === viewing.path ? 'on' : ''} onClick={() => change({ cover_photo: viewing.path })}>{cover === viewing.path ? 'Cover' : 'Make cover'}</button>} />
+          cover={{ on: cover === viewing.path, set: () => change({ cover_photo: viewing.path }) }} />
       )}
 
       {picking && (

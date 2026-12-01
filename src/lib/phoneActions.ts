@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 /**
  * Actions a screen puts on the phone's circle menu while it is showing (Jacob, 12/1: Save and
- * Cancel for a punch item, where the thumb already is). One screen at a time; the last to ask wins,
- * and it is taken off when that screen goes.
+ * Cancel for a punch item, where the thumb already is). The last screen to ask is shown; when it
+ * goes, the one under it (a form under the photo viewer) has its actions back.
  */
-export interface PhoneAction { label: string; icon: 'save' | 'cancel' | 'delete'; act: () => void; disabled?: boolean; primary?: boolean }
+export interface PhoneAction { label: string; icon: 'save' | 'cancel' | 'delete' | 'draw' | 'cover'; act: () => void; disabled?: boolean; primary?: boolean }
 
 let current: PhoneAction[] | null = null
+const stack: PhoneAction[][] = []
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach((l) => l())
 
@@ -23,8 +24,12 @@ export function usePhoneActions(actions: PhoneAction[] | null) {
   useEffect(() => {
     if (!latest.current) return
     const mine = latest.current.map((a, k) => ({ ...a, act: () => latest.current?.[k]?.act() }))
-    current = mine; tell()
-    return () => { if (current === mine) { current = null; tell() } }
+    stack.push(mine); current = mine; tell()
+    return () => {
+      const at = stack.indexOf(mine)
+      if (at >= 0) stack.splice(at, 1)
+      current = stack[stack.length - 1] ?? null; tell()
+    }
   }, [shape])
 }
 
