@@ -1,8 +1,8 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
 import { renderForm, safe, wrap, hexToRgb } from './templates/render'
 import { PAGE_H, PAGE_W, type El, type FieldEl, type Layout } from './templates/types'
 import type { Brand } from './brand'
-import type { Picture } from './punchImages'
+import { drawRibbon, drawRibbonHeading, imageCache, measureRibbon, ribbonInk, RIBBON, type Measured, type RibbonItem } from './ribbons'
 
 /**
  * A punch list on the firm's title block (Jacob, 11/30): the field report's header, then each
@@ -11,17 +11,7 @@ import type { Picture } from './punchImages'
  * the headings the list is sorted by.
  */
 
-export interface RibbonItem {
-  name: string
-  room: string | null
-  title: string
-  detail: string | null
-  closed: boolean
-  trade: string | null
-  tags: string[]
-  photos: Picture[]
-  drawing: Picture | null
-}
+export type { RibbonItem } from './ribbons'
 /** A row of the punch list's own added to its header (Jacob, 12/1): a client project number, the contractor, who walked it. */
 export interface HeaderField { label: string; value: string }
 
@@ -154,27 +144,9 @@ export function marginOf(els: El[], body: number): number {
 
 /** The punch list's name in the header. */
 const TITLE_H = 16
-const TEXT_W = 186, GAP = 10
-const PIC_H = 92, PIC_GAP = 6, PAD = 7
-const HEAD_H = 24
+const HEAD_H = RIBBON.HEAD_H
 
-interface Placed { page: number; y: number; kind: 'heading' | 'item'; text?: string; item?: RibbonItem; h: number; lines?: Lines; rows?: Row[]; textW?: number }
-interface Lines { name: string; room: string; title: string[]; detail: string[]; tags: string; status: string }
-interface Row { pics: { pic: Picture; w: number; drawing: boolean }[] }
-
-/** The pictures of an item, flowed into rows across the picture side of its ribbon. */
-function rowsOf(item: RibbonItem, PIC_W: number): Row[] {
-  const all = [...item.photos.map((pic) => ({ pic, drawing: false })), ...(item.drawing ? [{ pic: item.drawing, drawing: true }] : [])]
-  const rows: Row[] = []
-  let row: Row = { pics: [] }, used = 0
-  for (const p of all) {
-    const w = Math.min(PIC_W, PIC_H * (p.pic.width / Math.max(1, p.pic.height)))
-    if (row.pics.length && used + PIC_GAP + w > PIC_W) { rows.push(row); row = { pics: [] }; used = 0 }
-    row.pics.push({ ...p, w }); used += (row.pics.length > 1 ? PIC_GAP : 0) + w
-  }
-  if (row.pics.length) rows.push(row)
-  return rows
-}
+interface Placed { page: number; y: number; kind: 'heading' | 'item'; text?: string; item?: RibbonItem; h: number; m?: Measured }
 
 export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead?: Layout; brand: Brand; values: Record<string, string> }): Promise<Uint8Array> {
   const out = await PDFDocument.create()
@@ -191,9 +163,8 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
     if (need > R0.valueX) head = punchHeader(opts.layout, Math.min(need, R0.labelX + 170))
   }
   const M = head.margin, W = PAGE_W - 2 * M
-  const PIC_X = M + TEXT_W + GAP, PIC_W = W - TEXT_W - GAP
-  const ink = rgb(0.13, 0.14, 0.15), muted = rgb(0.4, 0.42, 0.44), rule = rgb(0.78, 0.77, 0.74), wash = rgb(0.972, 0.967, 0.955)
-  const accent = hexToRgb(opts.brand.accent)
+  const C = ribbonInk(hexToRgb(opts.brand.accent))
+  const { ink, muted } = C
 
   // Where everything goes, before anything is drawn: so the pages can be counted for "Page 1 of N".
   const lineH = (size: number) => size * 1.28
@@ -220,33 +191,15 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
   let y = top0
   const room = (h: number) => { if (y + h > bottom && y > (page === 0 ? top0 : topN)) { page++; y = topN } }
   // Each ribbon measured first, so a heading can be kept with the item under it.
-  const measure = (item: RibbonItem) => {
-    // With nothing to show beside it, an item's words take the whole width of its ribbon.
-    const pictured = item.photos.length > 0 || !!item.drawing
-    const textW = (pictured ? TEXT_W : W) - 2 * PAD
-    const lines: Lines = {
-      name: safe(item.name), room: safe((item.room ?? '').toUpperCase()),
-      title: wrap(safe(item.title), bold, 9.5, textW),
-      detail: item.detail ? wrap(safe(item.detail), font, 8, textW).slice(0, 14) : [],
-      tags: safe([item.trade, ...item.tags].filter(Boolean).join('  ·  ')),
-      status: item.closed ? 'CLOSED' : '',
-    }
-    const textH = PAD + lineH(9) + (lines.room ? lineH(7.5) : 0) + lines.title.length * lineH(9.5) + (lines.detail.length ? 3 + lines.detail.length * lineH(8) : 0) + (lines.tags ? 3 + lineH(7) : 0) + PAD
-    let rows = rowsOf(item, PIC_W)
-    // A ribbon never runs past a page: pictures beyond what one page holds are left off, and said.
-    const most = Math.max(1, Math.floor((bottom - topN - 2 * PAD) / (PIC_H + PIC_GAP)))
-    if (rows.length > most) rows = rows.slice(0, most)
-    const picH = rows.length ? PAD + rows.length * PIC_H + (rows.length - 1) * PIC_GAP + PAD : 0
-    return { h: Math.max(textH, picH, 34), lines, rows, textW }
-  }
+  const measure = (item: RibbonItem) => measureRibbon(item, { font, bold }, W, bottom - topN)
   for (const g of doc.groups) {
-    const sized = g.items.map((item) => ({ item, ...measure(item) }))
+    const sized = g.items.map((item) => ({ item, m: measure(item) }))
     // A heading never sits alone at the foot of a page (Jacob, 12/1): it goes over with its first item.
-    if (g.name) { room(HEAD_H + (sized[0] ? sized[0].h + 6 : 0)); placed.push({ page, y, kind: 'heading', text: g.name, h: HEAD_H }); y += HEAD_H }
+    if (g.name) { room(HEAD_H + (sized[0] ? sized[0].m.h + 6 : 0)); placed.push({ page, y, kind: 'heading', text: g.name, h: HEAD_H }); y += HEAD_H }
     for (const s of sized) {
-      room(s.h + 6)
-      placed.push({ page, y, kind: 'item', item: s.item, h: s.h, lines: s.lines, rows: s.rows, textW: s.textW })
-      y += s.h + 6
+      room(s.m.h + 6)
+      placed.push({ page, y, kind: 'item', item: s.item, h: s.m.h, m: s.m })
+      y += s.m.h + 6
     }
   }
   const pages = page + 1
@@ -273,42 +226,11 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
     a.lines.forEach((l, k) => T(sheets[0], l, R.valueX, a.y + k * lineH(R.size), R.size))
   }
 
-  const images = new Map<Picture, Awaited<ReturnType<typeof out.embedJpg>>>()
-  const imageOf = async (p: Picture) => { if (!images.has(p)) images.set(p, await out.embedJpg(p.bytes)); return images.get(p)! }
-
+  const imageOf = imageCache(out)
   for (const pl of placed) {
     const pg = sheets[pl.page]
-    if (pl.kind === 'heading') {
-      T(pg, safe(pl.text!.toUpperCase()), M, pl.y + 7, 9.5, bold, accent)
-      pg.drawLine({ start: { x: M, y: PAGE_H - pl.y - HEAD_H + 4 }, end: { x: PAGE_W - M, y: PAGE_H - pl.y - HEAD_H + 4 }, thickness: 0.5, color: rule })
-      continue
-    }
-    const it = pl.item!, L = pl.lines!
-    const Y = PAGE_H - pl.y - pl.h
-    pg.drawRectangle({ x: M, y: Y, width: W, height: pl.h, color: wash, borderColor: rule, borderWidth: 0.4 })
-    pg.drawRectangle({ x: M, y: Y, width: 2.4, height: pl.h, color: it.closed ? rule : accent })
-    let ty = pl.y + PAD
-    T(pg, L.name, M + PAD, ty, 9, bold)
-    if (L.status) T(pg, L.status, M + PAD + pl.textW! - bold.widthOfTextAtSize(L.status, 7), ty + 1, 7, bold, muted)
-    ty += lineH(9)
-    if (L.room) { T(pg, L.room, M + PAD, ty, 7.5, bold, muted); ty += lineH(7.5) }
-    for (const l of L.title) { T(pg, l, M + PAD, ty, 9.5, bold); ty += lineH(9.5) }
-    if (L.detail.length) { ty += 3; for (const l of L.detail) { T(pg, l, M + PAD, ty, 8); ty += lineH(8) } }
-    if (L.tags) { ty += 3; T(pg, L.tags, M + PAD, ty, 7, font, muted) }
-    let ry = pl.y + PAD
-    for (const row of pl.rows!) {
-      let x = PIC_X
-      for (const p of row.pics) {
-        const img = await imageOf(p.pic)
-        pg.drawImage(img, { x, y: PAGE_H - ry - PIC_H, width: p.w, height: PIC_H })
-        pg.drawRectangle({ x, y: PAGE_H - ry - PIC_H, width: p.w, height: PIC_H, borderColor: p.drawing ? ink : rule, borderWidth: p.drawing ? 0.6 : 0.4 })
-        x += p.w + PIC_GAP
-      }
-      ry += PIC_H + PIC_GAP
-    }
-    const shown = pl.rows!.reduce((n, r) => n + r.pics.length, 0)
-    const all = it.photos.length + (it.drawing ? 1 : 0)
-    if (shown < all) T(pg, `+${all - shown} more not printed`, PIC_X, pl.y + pl.h - PAD - 7, 7, font, muted)
+    if (pl.kind === 'heading') drawRibbonHeading(pg, pl.text!, M, pl.y, W, { font, bold }, C)
+    else await drawRibbon(pg, pl.item!, pl.m!, M, pl.y, W, { font, bold }, C, imageOf)
   }
 
   // Page numbers where the field report puts its own.

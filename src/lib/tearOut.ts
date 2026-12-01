@@ -1,5 +1,5 @@
 import { deleteStoredFiles, type ProjectStore } from './files'
-import { remove as localRemove } from './offline/store'
+import { all as localAll, remove as localRemove } from './offline/store'
 import { removeObservation, type Observation } from './observations'
 import { removePad } from './pads'
 import { removeVisit, type SiteVisit } from './visits'
@@ -20,7 +20,13 @@ export async function tearOut(project: ProjectStore, page: SiteVisit, alsoRemove
   if (page.pad_id) await removePad(page.pad_id)
   await removeVisit(page.id)
   for (const o of alsoRemove) await removeObservation(o)
-  const files = [...(page.photos ?? []), ...alsoRemove.flatMap((o) => o.photos ?? [])]
+  // A photograph still used by something that stays — an observation it was copied or pasted
+  // onto, another page — is kept (Jacob, 12/1: taking a photo off one place never deletes it from another).
+  const going = new Set(alsoRemove.map((o) => o.id))
+  const stays = new Set<string>()
+  for (const o of await localAll<Observation>('observations', page.project_id).catch(() => [])) if (!going.has(o.id)) for (const x of o.photos ?? []) stays.add(x)
+  for (const v of await localAll<SiteVisit>('visits', page.project_id).catch(() => [])) if (v.id !== page.id) for (const x of v.photos ?? []) stays.add(x)
+  const files = [...(page.photos ?? []), ...alsoRemove.flatMap((o) => o.photos ?? [])].filter((x) => !stays.has(x))
   for (const path of files) await localRemove('files', path).catch(() => {})
   if (files.length && navigator.onLine) await deleteStoredFiles(project, files).catch(() => { /* the page is gone either way */ })
 }

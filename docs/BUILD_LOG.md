@@ -11,6 +11,25 @@ from it.
 
 ---
 
+## 2026-12-01 — Field report: Observations as ribbons under the notes; tearing out a page keeps shared photos
+
+- **Observations in the field report** (Jacob: "a new heading … for Observations so we can include them just like a
+  punch list item — with the photo, status, tag, etc. Just add them under the meeting notes"). After the report's
+  body, an OBSERVATIONS heading and each of the page's observations as a ribbon: number (1, 2, 3 in the report),
+  room, title, notes, status (OPEN / BEING DEALT WITH / CLOSED), trade and tags, photos and drawing crop. They carry
+  on to further pages with the layout's repeating header. Also for a group of pages. They are no longer listed as
+  lines in the notes, and their photos are no longer added to the photo table (they are on the ribbons).
+- How: the ribbon drawing moved out of the punch list PDF into `lib/ribbons.ts` (both use it); `renderForm` takes
+  `tail` blocks placed after the flowing body in its column, onto pages of their own as needed, counted in
+  "Page N of M" (`lib/obsTail.ts` makes them for a report).
+- **Tearing out a page** no longer deletes a photo file that another observation or page still uses (a photo
+  pasted with a copied punch item shares its file). Removing a photo from a page or an observation never deleted
+  the file; that is unchanged.
+
+Checks: `t_frobs.py` (FR_LAYOUT, N=12 for several pages); punch PDF checks still pass.
+
+---
+
 ## 2026-12-01 — Punch items several at once (copy, cut, paste, delete); dragging animated
 
 **Several items at once** (Jacob: "a bulk delete … in case the import doesn't work. Allow shift or ctrl click …

@@ -19,7 +19,9 @@ import { db } from '../lib/supabase'
 import { defaultLayout } from '../lib/templates/defaults'
 import { FORM_LABELS, firmValues, headingsIn, inputFieldsFor, outlineOf, tradeSuggestions, usDate, withHeading, type FieldDef } from '../lib/templates/fields'
 import { momentOf, weatherAt } from '../lib/weather'
-import { prependTo, renderForm } from '../lib/templates/render'
+import { prependTo, renderForm, type TailBlock } from '../lib/templates/render'
+import { observationsTail } from '../lib/obsTail'
+import type { Observation } from '../lib/observations'
 import { loadLayouts } from '../lib/templates/store'
 import type { FormKind, Layout } from '../lib/templates/types'
 import type { Project } from '../lib/types'
@@ -33,8 +35,10 @@ import { remember, remembered } from '../lib/remembered'
 export interface ReportPhoto { path: string; label: string }
 
 /** Fill in a form and download it on the firm's template. Most fields fill themselves in. */
-export default function IssueForm({ kind, prefill, photos, sheetKey, onIssued }: {
+export default function IssueForm({ kind, prefill, photos, sheetKey, onIssued, observations }: {
   kind: FormKind
+  /** A field report's observations, printed as ribbons under its body (Jacob, 12/1). */
+  observations?: Observation[]
   /** Fields filled in before anybody types — a report written from the day's observations. */
   prefill?: Record<string, string>
   /** The day's photographs, offered as a table behind the report. */
@@ -45,11 +49,11 @@ export default function IssueForm({ kind, prefill, photos, sheetKey, onIssued }:
   onIssued?: () => void
 }) {
   return isConfigured
-    ? <SignedIn kind={kind} prefill={prefill} photos={photos} sheetKey={sheetKey} onIssued={onIssued} />
+    ? <SignedIn kind={kind} prefill={prefill} photos={photos} sheetKey={sheetKey} onIssued={onIssued} observations={observations} />
     : <Form kind={kind} brand={PLACEHOLDER_BRAND} layouts={{ general: defaultLayout('general'), [kind]: defaultLayout(kind) }} project={null} signer="" />
 }
 
-function SignedIn({ kind, prefill, photos, sheetKey, onIssued }: { kind: FormKind; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; onIssued?: () => void }) {
+function SignedIn({ kind, prefill, photos, sheetKey, onIssued, observations }: { kind: FormKind; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; onIssued?: () => void; observations?: Observation[] }) {
   const { firm } = useFirm()
   const { current } = useProject()
   const { session } = useAuth()
@@ -68,15 +72,24 @@ function SignedIn({ kind, prefill, photos, sheetKey, onIssued }: { kind: FormKin
     <>
       {current && <ProjectFolder project={current} compact />}
       <Form key={`${kind}-${current?.id ?? ''}`} kind={kind} brand={brand} layouts={layouts}
-        project={current} signer={signer} prefill={prefill} photos={photos} sheetKey={sheetKey} onIssued={onIssued} />
+        project={current} signer={signer} prefill={prefill} photos={photos} sheetKey={sheetKey} onIssued={onIssued} observations={observations} />
     </>
   )
 }
 
-function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey, onIssued }: {
+function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey, onIssued, observations }: {
   kind: FormKind; brand: Brand; layouts: Record<string, Layout>; project: Project | null
   signer: string; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; onIssued?: () => void
+  observations?: Observation[]
 }) {
+  // The report's observations as ribbons after its body, once their pictures are ready.
+  const [tail, setTail] = useState<TailBlock[] | undefined>(undefined)
+  useEffect(() => {
+    if (!project || !observations?.length) { setTail(undefined); return }
+    let gone = false
+    observationsTail(project, observations, brand.accent).then((t) => { if (!gone) setTail(t) }).catch(() => { if (!gone) setTail(undefined) })
+    return () => { gone = true }
+  }, [project, observations, brand.accent])
   const sheetAt = sheetKey ? `cazen.photoSheet.${sheetKey}` : null
   const [sheet, setSheet] = useState<SheetState>(() => sheetFor(photos ?? [], sheetAt ? remembered<SheetState>(sheetAt) : null))
   const changeSheet = (next: SheetState) => { setSheet(next); if (sheetAt) remember(sheetAt, next) }
@@ -214,7 +227,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     setStatus(null)
     try {
       const v = values()
-      let bytes = await renderForm({ layout, letterhead: layouts.general, brand, values: { ...v, ...firmValues(brand), ...closing() } })
+      let bytes = await renderForm({ layout, letterhead: layouts.general, brand, values: { ...v, ...firmValues(brand), ...closing() }, tail })
       if (attachment) bytes = await prependTo(bytes, attachment)
       if (project && sheet.on && sheet.items.some((i) => i.use)) {
         bytes = await appendPhotoPages(bytes, await photosForPdf(project, sheet), {
@@ -274,8 +287,8 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       </div>
       {printed && (
         <PrintedForm layout={layout} fields={shown} value={value}
-          stamp={JSON.stringify(fields.map((f) => value(f.key)))}
-          render={() => { const v = values(); return renderForm({ layout, letterhead: layouts.general, brand, values: { ...v, ...firmValues(brand), ...closing() } }) }}
+          stamp={JSON.stringify(fields.map((f) => value(f.key))) + (tail ? `|${tail.length}` : '')}
+          render={() => { const v = values(); return renderForm({ layout, letterhead: layouts.general, brand, values: { ...v, ...firmValues(brand), ...closing() }, tail }) }}
           input={one} />
       )}
       <div className={`form card${printed ? ' pf-rest' : ''}`}>

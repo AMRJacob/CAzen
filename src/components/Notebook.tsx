@@ -1,5 +1,5 @@
 import { useVisibleLift } from '../lib/phoneActions'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PhoneInput } from './PhoneInput'
 import { useNavigate } from 'react-router-dom'
 import { Mark } from './Logo'
@@ -479,7 +479,7 @@ export function Notebook({ project, kind, pages, onPages }: {
  * The field report (or meeting notes) for a group of pages: each page a section under its title
  * or place, with every page's attendees, photographs and observations together (Jacob, 11/24).
  */
-function GroupExport({ kind, group, all, observations, types, onBack }: {
+function GroupExport({ kind, group, all, observations, onBack }: {
   kind: VisitKind
   group: { id: string; name: string; pages: SiteVisit[] }
   all: SiteVisit[]
@@ -507,19 +507,17 @@ function GroupExport({ kind, group, all, observations, types, onBack }: {
   // Each page's empty categories left out, and named above the form.
   const trimmed = pages.map((p) => ({ ...p, notes: dropEmpty(p.notes).notes }))
   const emptyNamed = pages.flatMap((p) => dropEmpty(p.notes).empty.map((e) => `${sectionTitle(p)}: ${e}`))
-  const own = kind === 'visit'
+  // Held steady between renders: the report builds its pictures from this list.
+  const own = useMemo(() => (kind === 'visit'
     ? observations.filter((o) => pages.some((p) => onPage(o, p.id, all, canLinkPages()))).sort((a, b) => madeAt(a) - madeAt(b))
-    : []
+    : []), [kind, observations, pages.map((p) => p.id).join(), all]) // eslint-disable-line react-hooks/exhaustive-deps
   // Each page's text boxes, checklists and agenda business, after its own notes.
   const extra = (p: GroupPage) => {
     const w = (p as SiteVisit).widgets
     return widgetsForReport(shownBlocks({ v: 1, blocks: [] }, w, 'desktop', true), w, (p.notes ?? '').match(/^\d+\.\s/gm)?.length ?? 0)
   }
   const notes = groupNotes(trimmed, extra)
-  const headings = notes.match(/^\d+\.\s/gm)?.length ?? 0
-  const recorded = own.length
-    ? `\n${headings + 1}. Observations recorded\n` + own.map((o, n) => `  ${String.fromCharCode(97 + (n % 26))}. ${nameOf(o, types)} ${o.title}${o.area ? ` (${o.area})` : ''}`).join('\n')
-    : ''
+  // Observations print as ribbons under the notes (Jacob, 12/1), not as lines in them.
   const day = first.visited_on === last.visited_on
     ? usDateOf(new Date(`${first.visited_on}T12:00:00`))
     : `${usDateOf(new Date(`${first.visited_on}T12:00:00`))} – ${usDateOf(new Date(`${last.visited_on}T12:00:00`))}`
@@ -552,17 +550,15 @@ function GroupExport({ kind, group, all, observations, types, onBack }: {
       {emptyNamed.length > 0 && <p className="notice nb-empty-warn">Left out — nothing under: {emptyNamed.join('; ')}.</p>}
       {kind === 'visit' ? (
         <IssueForm key={`${group.id}:${pages.map((p) => p.id).join(',')}`} kind="field_report" sheetKey={`group:${group.id}`}
-          photos={[
-            ...pages.flatMap((p) => p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '' }))),
-            ...own.flatMap((o) => o.photos.map((path) => ({ path, label: o.title }))),
-          ]}
+          photos={pages.flatMap((p) => p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '' })))}
+          observations={own}
           prefill={{
             'fr.date': day,
             ...(first.visited_at ? { 'fr.time': clockTime(first.visited_at) } : {}),
             ...(weather ? { 'fr.weather': weather } : {}),
             'fr.location': groupPlaces(pages),
             ...(who ? { 'fr.participants': who } : {}),
-            'fr.observations': notes + recorded,
+            'fr.observations': notes,
           }} />
       ) : (
         <IssueForm key={`${group.id}:${pages.map((p) => p.id).join(',')}`} kind="meeting_notes" prefill={{
@@ -971,7 +967,8 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const began = startOf(page)
   // Which page an observation is on is the same question the Observations book's Field Notes tab asks (src/lib/obsPages.ts).
   // Made on this page, or put on it afterwards (from the observation, or Add existing here).
-  const own = visit ? observations.filter((o) => onPage(o, page.id, pages, canLinkPages())).sort((a, b) => madeAt(a) - madeAt(b)) : []
+  // Held steady between renders: the report builds its pictures from this list.
+  const own = useMemo(() => (visit ? observations.filter((o) => onPage(o, page.id, pages, canLinkPages())).sort((a, b) => madeAt(a) - madeAt(b)) : []), [visit, observations, page.id, pages])
   const [picking, setPicking] = useState(false)
   /** The notes out to an AI and its suggestions back (AiCheck). */
   const [checking, setChecking] = useState(false)
@@ -1012,10 +1009,8 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
     // Categories with nothing under them are left out of the report, and named above it (Jacob, 11/24).
     const { notes: printed, empty } = dropEmpty(notes)
     const added = widgetsForReport(shownBlocks({ ...layout, gone: [] }, page.widgets, screen, true), page.widgets, printed.match(/^\d+\.\s/gm)?.length ?? 0)
-    const headings = (printed + added).match(/^\d+\.\s/gm)?.length ?? 0
-    const recorded = own.length
-      ? `\n${headings + 1}. Observations recorded\n` + own.map((o, n) => `  ${String.fromCharCode(97 + (n % 26))}. ${nameOf(o, types)} ${o.title}${o.area ? ` (${o.area})` : ''}`).join('\n')
-      : ''
+    // The page's observations print as ribbons under the notes, with their photos, status and
+    // tags (Jacob, 12/1), not as lines in the notes.
     const day = usDateOf(new Date(`${page.visited_on}T12:00:00`))
     const who = page.names?.trim() ? page.names.trim() : null
     return (
@@ -1028,17 +1023,15 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
         {empty.length > 0 && <p className="notice nb-empty-warn">Left out — nothing under {empty.length === 1 ? 'this category' : 'these categories'}: {empty.join(', ')}.</p>}
         {visit ? (
           <IssueForm key={page.id} kind="field_report" sheetKey={page.id}
-            photos={[
-              ...page.photos.map((path) => ({ path, label: label(path) })),
-              ...own.flatMap((o) => o.photos.map((path) => ({ path, label: o.title }))),
-            ]}
+            photos={page.photos.map((path) => ({ path, label: label(path) }))}
+            observations={own}
             prefill={{
             'fr.date': day,
             ...(page.visited_at ? { 'fr.time': clockTime(page.visited_at) } : {}),
             ...(page.weather ? { 'fr.weather': page.weather } : {}),
             ...(page.location ? { 'fr.location': page.location.replace(/, (?![A-Z]{2}\b)/g, '\n') } : {}),
             ...(who ? { 'fr.participants': who } : {}),
-            'fr.observations': printed + added + recorded,
+            'fr.observations': printed + added,
           }} />
         ) : (
           <IssueForm key={page.id} kind="meeting_notes" prefill={{

@@ -1,0 +1,45 @@
+import { photoForPrint, sheetPainter, type Picture } from './punchImages'
+import { drawRibbon, drawRibbonHeading, imageCache, measureRibbon, ribbonInk, RIBBON, type RibbonItem } from './ribbons'
+import { STATUS_LABELS, type Observation } from './observations'
+import { markOf, type Tag } from './tags'
+import { hexToRgb, type TailBlock } from './templates/render'
+import type { ProjectStore } from './files'
+import type { PDFDocument } from 'pdf-lib'
+
+/**
+ * A field report's Observations (Jacob, 12/1): under the meeting notes, a heading and each
+ * observation as a ribbon, as on a punch list — number, room, what it is, notes, status, trade and
+ * tags, its photographs and the piece of drawing where it is tagged. Numbered 1, 2, 3 in the report.
+ */
+export async function observationsTail(project: ProjectStore, list: Observation[], accent: string, custom: Tag[] = []): Promise<TailBlock[]> {
+  if (!list.length) return []
+  const crop = sheetPainter(project)
+  const items: RibbonItem[] = []
+  for (const [k, o] of list.entries()) {
+    const photos: Picture[] = []
+    for (const path of o.photos) { try { photos.push(await photoForPrint(project, path)) } catch { /* not to hand: left off */ } }
+    const drawing = o.sheet_id && o.region ? await crop(o, markOf(o.trade, o.title, custom)).catch(() => null) : null
+    items.push({
+      name: String(k + 1), room: o.room ?? null, title: o.title,
+      detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,
+      closed: o.status === 'closed', status: (STATUS_LABELS[o.status] ?? o.status).toUpperCase(),
+      trade: o.trade, tags: o.tags ?? [], photos, drawing,
+    })
+  }
+  const c = ribbonInk(hexToRgb(accent))
+  // One picture cache per PDF being made.
+  const caches = new WeakMap<PDFDocument, ReturnType<typeof imageCache>>()
+  const cache = (doc: PDFDocument) => { if (!caches.has(doc)) caches.set(doc, imageCache(doc)); return caches.get(doc)! }
+  const heading: TailBlock = {
+    keepWithNext: true,
+    measure: () => RIBBON.HEAD_H,
+    draw: async (pg, x, y, w, f) => drawRibbonHeading(pg, 'Observations', x, y, w, f, c),
+  }
+  return [heading, ...items.map((it): TailBlock => {
+    let room = 10000 // drawn as it was measured: the same pictures left off for a page's height
+    return {
+      measure: (f, w, r) => { room = r; return measureRibbon(it, f, w, r).h },
+      draw: async (pg, x, y, w, f, doc) => drawRibbon(pg, it, measureRibbon(it, f, w, room), x, y, w, f, c, cache(doc)),
+    }
+  })]
+}

@@ -25,6 +25,16 @@ export interface RenderInput {
   letterhead: Layout | null   // shared letterhead; null when editing the letterhead itself
   brand: Brand
   values: Record<string, string>
+  /** Blocks after the flowing body, in its column, onto further pages as needed (a field report's Observations). */
+  tail?: TailBlock[]
+}
+
+/** Something drawn after a form's body: measured first so pages can be counted, then drawn. */
+export interface TailBlock {
+  /** Kept on the same page as the block after it (a heading with its first item). */
+  keepWithNext?: boolean
+  measure: (f: { font: PDFFont; bold: PDFFont }, width: number, room: number) => number
+  draw: (page: PDFPage, x: number, yTop: number, width: number, f: { font: PDFFont; bold: PDFFont }, doc: PDFDocument) => Promise<void>
 }
 
 export const LINE_HEIGHT = 1.3
@@ -352,7 +362,7 @@ function drawEl(c: Ctx, el: El, flowSlice?: RichLine[]) {
 }
 
 /** Render a form (or the letterhead on its own) to a PDF. Long flowing text adds pages. */
-export async function renderForm({ layout, letterhead, brand, values }: RenderInput): Promise<Uint8Array> {
+export async function renderForm({ layout, letterhead, brand, values, tail }: RenderInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   const fonts: Fonts = {
     sans: await doc.embedFont(StandardFonts.Helvetica),
@@ -391,7 +401,28 @@ export async function renderForm({ layout, letterhead, brand, values }: RenderIn
     firstSlice = all.slice(0, cap1)
     for (let i = cap1; i < all.length; i += capN) laterSlices.push(all.slice(i, i + capN))
   }
-  const pageCount = 1 + laterSlices.length
+  // Blocks after the body: where the body ends, then on down, onto pages of their own as needed.
+  const placedTail: { page: number; y: number; block: TailBlock }[] = []
+  let tailPages = 0
+  if (flow && tail?.length) {
+    const { vy, vw, vh } = fieldParts(flow)
+    const lh = flow.size * LINE_HEIGHT
+    const f = { font: fonts.sans, bold: fonts.sansBold }
+    const flowPages = 1 + laterSlices.length
+    const topOf = (p: number) => (p === 0 ? vy : cont.top)
+    const bottomOf = (p: number) => (p === 0 ? vy + vh : cont.bottom)
+    let page = flowPages - 1
+    let y = (page === 0 ? vy + (firstSlice?.length ?? 0) * lh : cont.top + laterSlices[laterSlices.length - 1].length * lh) + 12
+    const hs = tail.map((b) => b.measure(f, vw, cont.bottom - cont.top))
+    tail.forEach((b, i) => {
+      const need = hs[i] + (b.keepWithNext && hs[i + 1] ? hs[i + 1] + 6 : 0)
+      if (y + need > bottomOf(page) && y > topOf(page)) { page++; y = topOf(page) }
+      placedTail.push({ page, y, block: b })
+      y += hs[i] + 6
+    })
+    tailPages = page + 1 - flowPages
+  }
+  const pageCount = 1 + laterSlices.length + tailPages
 
   for (let p = 0; p < pageCount; p++) {
     const page = doc.addPage([PAGE_W, PAGE_H])
@@ -404,11 +435,12 @@ export async function renderForm({ layout, letterhead, brand, values }: RenderIn
     for (const el of layout.elements) {
       if (el === flow) {
         if (p === 0) drawEl(c, el, firstSlice)
-        else drawRich(c, laterSlices[p - 1], fieldParts(flow).vx, cont.top, flow)
+        else if (laterSlices[p - 1]) drawRich(c, laterSlices[p - 1], fieldParts(flow).vx, cont.top, flow)
       } else if (p === 0 || el.repeat) {
         drawEl(c, el)
       }
     }
+    if (flow) for (const t of placedTail) if (t.page === p) await t.block.draw(page, fieldParts(flow).vx, t.y, fieldParts(flow).vw, { font: fonts.sans, bold: fonts.sansBold }, doc)
   }
   return doc.save()
 }
