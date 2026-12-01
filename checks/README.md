@@ -19,6 +19,7 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_punchdrag.py [phone]                  # punch list order top to bottom; drag items and locations; import pasted items; menus
     python3 t_names_project.py                      # attendee picker: this project's people only; other projects as fill-in
     python3 t_phoneacts.py [phone]                  # Save/Cancel on the circle menu of a punch item; kept above a keyboard
+    python3 t_punchby.py                            # punch list: Made by (one person's items)
     python3 t_punchsel.py                           # punch items: ctrl/shift-click, right-click copy/cut/paste/delete, across lists
     python3 t_staleobs.py                           # saving an observation keeps photos added elsewhere
     python3 t_recover.py                            # Recover… lists stored photos nothing shows, puts them back

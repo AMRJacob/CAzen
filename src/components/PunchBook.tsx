@@ -1,4 +1,6 @@
 import { usePhoneActionsShown } from '../lib/phoneActions'
+import { listProjectPeople } from '../lib/access'
+import { whoAmI } from '../lib/supabase'
 import { readClip, writeClip, type Clip } from '../lib/punchClip'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -429,6 +431,21 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     return arranged.groups.map((g) => ({ ...g, items: g.items.filter((o) => on.has(o.id)) })).filter((g) => g.items.length)
   }, [shown, by, noOf, arranged])
   const tags = useMemo(() => tagsOf(items), [items])
+  // Who made the items on this list, by name, to show only one person's (Jacob, 12/1).
+  const [people, setPeople] = useState<Record<string, string>>(() => readPref<Record<string, string>>(`cazen.people.${project.id}`, {}))
+  const [me, setMe] = useState<string | null>(null)
+  useEffect(() => {
+    whoAmI().then(setMe).catch(() => {})
+    listProjectPeople(project.id).then((ps) => {
+      const m = Object.fromEntries(ps.map((p) => [p.user_id, p.full_name || p.email]))
+      setPeople(m); writePref(`cazen.people.${project.id}`, m)
+    }).catch(() => { /* offline: the names last seen */ })
+  }, [project.id])
+  const makers = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const o of items) if (o.created_by) n.set(o.created_by, (n.get(o.created_by) ?? 0) + 1)
+    return [...n.entries()].map(([id, k]) => ({ id, n: k, name: people[id] ?? 'Someone' })).sort((a, b) => b.n - a.n)
+  }, [items, people])
   const buildings = useMemo(() => buildingsOf(items), [items])
   const rooms = useMemo(() => roomsOf(all), [all])
   const offered = useMemo(() => titleSuggestions(title, all), [title, all])
@@ -606,7 +623,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       keepSeq(moveGroup(arranged.groups, drag.key, order[i + 1] ?? null))
     }
   }
-  const filtered = filter.open || filter.tags.length > 0 || !!filter.building
+  const filtered = filter.open || filter.tags.length > 0 || !!filter.building || !!filter.by
   const canDrag = by === 'room' && !filtered && canHoldWidgets()
   // Items in the order on screen, for Shift-click runs.
   const order = groups.flatMap((g) => g.items.map((o) => o.id))
@@ -765,6 +782,13 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             {SORTS.filter((s) => withBuildings || s.key !== 'building').map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
+        {makers.length > 1 && (
+          <select className="pb-by" value={view.filter.by ?? ''} aria-label="Made by" title="Only the items one person made"
+            onChange={(e) => keepView({ ...view, filter: { ...view.filter, by: e.target.value || null } })}>
+            <option value="">Made by anyone</option>
+            {makers.map((m) => <option key={m.id} value={m.id}>{m.name}{m.id === me ? ' (me)' : ''} · {m.n}</option>)}
+          </select>
+        )}
         <label className="small pb-openonly"><input type="checkbox" checked={view.filter.open} onChange={(e) => keepView({ ...view, filter: { ...view.filter, open: e.target.checked } })} /> Open only</label>
         {withBuildings && buildings.length > 0 && (
           <select value={view.filter.building ?? ''} aria-label="Building" onChange={(e) => keepView({ ...view, filter: { ...view.filter, building: e.target.value || null } })}>

@@ -17,6 +17,8 @@ export interface Punchable {
   ref?: number | null
   room?: string | null
   tags?: string[]
+  /** Who made it (their account). */
+  created_by?: string | null
 }
 
 export type SortBy = 'room' | 'building' | 'trade' | 'number' | 'date'
@@ -84,14 +86,17 @@ export interface PunchFilter {
   tags: string[]
   /** Only items in this building (by key); null for any. */
   building: string | null
+  /** Only items made by this person (account id), so each can work on their own (Jacob, 12/1); null for anyone. */
+  by?: string | null
 }
-export const NO_FILTER: PunchFilter = { open: false, tags: [], building: null }
+export const NO_FILTER: PunchFilter = { open: false, tags: [], building: null, by: null }
 
 export function filterPunch<T extends Punchable>(list: readonly T[], f: PunchFilter): T[] {
   const want = f.tags.map(key)
   return list.filter((o) =>
     (!f.open || o.status !== 'closed') &&
     (f.building === null || key(o.area) === f.building) &&
+    (!f.by || o.created_by === f.by) &&
     want.every((t) => (o.tags ?? []).some((x) => key(x) === t)))
 }
 

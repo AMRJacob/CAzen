@@ -11,6 +11,16 @@ from it.
 
 ---
 
+## 2026-12-01 — Punch list: Made by filter
+
+Jacob: "filter by creator so we can see which items were created by specific people and work on those only." A
+**Made by** choice in the punch list's bar (shown when more than one person made items): each person by name, with
+how many they made, "(me)" for the person signed in. Narrowed, numbers stay as on the whole list and dragging is
+off (as with any filter); the export prints what is shown. Names come from the project's people
+(`project_people_on`) and are kept on the device for when there is no signal. `t_punchby.py`.
+
+---
+
 ## 2026-12-01 — Arrange an observation's photos for print (order, size, crop, hide)
 
 Jacob: "a way to drag and resize photos in the preview to make them either more efficient or easy to see … even a
