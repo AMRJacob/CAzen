@@ -11,6 +11,25 @@ from it.
 
 ---
 
+## 2026-12-01 — Drag to renumber punch items; Renumber as shown; an open punch list looks like a page
+
+- **Drag to renumber.** Each item has a grip (six dots) at its left. Dragged within its heading, and let go, the
+  items under that heading take that heading's numbers in their new order — nothing elsewhere on the list moves.
+  Sorted by Number there is one heading, so it is the whole list. Works by mouse and by finger (the grip takes the
+  touch; the rest of the pill still opens the item).
+- **Renumber** (next to Add existing): numbers the whole list 1 to n in the order shown, after a warning that
+  numbers already given out will no longer match. Off while the list is filtered. Items no longer on the list lose
+  their old numbers, so one put back gets a new one.
+- **An open punch list is a sheet of paper**: paper colour, the red margin rule, an edge and shadow, as the field
+  report pages are; the contents page stays plain.
+- Still open (asked, 12/1): numbers are kept as one map on the list's page and the whole map is written each time,
+  so two people adding items while offline can each give out the same number; when they sync, the last to save
+  wins the map and the other item is numbered on when the list is next opened, so its number changes once.
+
+Checks: `t_punchdrag.py` (and `phone`).
+
+---
+
 ## 2026-12-01 — People add each other to projects; punch list numbers per list; delete a punch list by right-click
 
 **People on a project.** Jacob: people can add each other to projects they are already on; no removal. The Overview

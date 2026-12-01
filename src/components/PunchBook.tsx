@@ -338,10 +338,57 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   }
   const rename = (patch: Partial<SiteVisit>) => { void setVisit(page.id, patch).catch((e) => onTrouble(message(e))); onPage({ ...page, ...patch }) }
   // New items are given their numbers on the list's page once, so the numbers hold from then on.
+  const keepNumbers = (numbers: Record<string, number>, last: number) =>
+    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), numbers, last } } })
   useEffect(() => {
     if (!numbering.changed || !canHoldWidgets()) return
-    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), numbers: numbering.numbers, last: numbering.last } } })
+    keepNumbers(numbering.numbers, numbering.last)
   }, [numbering]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Renumbering by dragging (Jacob, 12/1). An item is dragged by its grip within its heading; on
+  // letting go, the items under that heading take that heading's numbers in their new order, so
+  // nothing elsewhere on the list changes.
+  const [drag, setDrag] = useState<{ g: number; id: string; order: string[] } | null>(null)
+  const rows = useRef<Map<string, HTMLLIElement>>(new Map())
+  const startDrag = (g: number, id: string, e: React.PointerEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    setDrag({ g, id, order: groups[g].items.map((o) => o.id) })
+  }
+  const moveDrag = (e: React.PointerEvent) => {
+    if (!drag) return
+    const others = drag.order.filter((x) => x !== drag.id)
+    // The dragged item goes before the first other item whose middle is below the finger.
+    let at = others.length
+    for (let k = 0; k < others.length; k++) {
+      const r = rows.current.get(others[k])?.getBoundingClientRect()
+      if (r && e.clientY < r.top + r.height / 2) { at = k; break }
+    }
+    const order = [...others.slice(0, at), drag.id, ...others.slice(at)]
+    if (order.join() !== drag.order.join()) setDrag({ ...drag, order })
+  }
+  const endDrag = () => {
+    if (!drag) return
+    const was = groups[drag.g]?.items.map((o) => o.id) ?? []
+    setDrag(null)
+    if (was.join() === drag.order.join()) return
+    const slots = was.map((id) => numbering.numbers[id]).filter((n): n is number => !!n).sort((a, b) => a - b)
+    if (slots.length !== drag.order.length) return
+    const numbers = { ...numbering.numbers }
+    drag.order.forEach((id, k) => { numbers[id] = slots[k] })
+    keepNumbers(numbers, numbering.last)
+  }
+  // Or all at once, in the order on screen: 1, 2, 3 down the page. Items no longer on the list
+  // lose their old numbers, so one put back is given a new one rather than a clash.
+  const [renumbering, setRenumbering] = useState(false)
+  const renumberAsShown = () => {
+    const order = groups.flatMap((g) => g.items.map((o) => o.id))
+    const numbers: Record<string, number> = {}
+    order.forEach((id, k) => { numbers[id] = k + 1 })
+    keepNumbers(numbers, order.length)
+    setRenumbering(false)
+  }
+  const filtered = filter.open || filter.tags.length > 0 || !!filter.building
 
   if (editing) {
     return (
@@ -362,7 +409,8 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   }
 
   return (
-    <section className="pb pb-page">
+    // A sheet of paper, like a field report's page, so an open punch list reads as one (Jacob, 12/1).
+    <section className="pb pb-page pb-paper">
       <header className="pb-page-head">
         <input type="date" className="pb-day" value={page.visited_on} aria-label="Date" onChange={(e) => e.target.value && rename({ visited_on: e.target.value })} />
         <input className="pb-name" defaultValue={page.title ?? ''} placeholder="Punch list" aria-label="Name"
@@ -484,6 +532,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         })}
         <span className="pb-bar-end">
           <button className="link" onClick={() => setPicking(true)}>Add existing</button>
+          <button className="link" disabled={filtered || items.length < 2} title={filtered ? 'Show the whole list to renumber it' : 'Number the items 1, 2, 3… in the order shown'} onClick={() => setRenumbering(true)}>Renumber</button>
           <button className="primary-lite" disabled={!shown.length} onClick={() => setExporting(true)}>Export PDF</button>
         </span>
       </div>
@@ -493,15 +542,22 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           : groups.map((g, i) => (
             <div key={g.name ?? i} className="pb-group">
               {g.name && <h3 className="pb-group-h">{g.name} <span className="muted small">{g.items.filter((o) => o.status !== 'closed').length} open</span></h3>}
-              <ul className="pb-items">
-                {g.items.map((o) => {
+              <ul className={`pb-items${drag?.g === i ? ' dragging' : ''}`}>
+                {(drag?.g === i ? drag.order.map((id) => g.items.find((o) => o.id === id)!).filter(Boolean) : g.items).map((o) => {
                   const mark = markOf(o.trade, o.title, custom)
                   const done = o.status === 'closed'
                   const sub = [by !== 'room' ? o.room : null, withBuildings && by !== 'building' ? o.area : null, by !== 'trade' ? o.trade : null, ...(o.tags ?? [])].filter(Boolean)
                   return (
                     // A pill, as observations are on a field-notes page (Jacob, 12/1): the first
                     // photograph in a circle, or the trade's mark in one when there is none.
-                    <li key={o.id} className={`pb-item pb-pill${done ? ' done' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}>
+                    <li key={o.id} ref={(el) => { if (el) rows.current.set(o.id, el); else rows.current.delete(o.id) }}
+                      className={`pb-item pb-pill${done ? ' done' : ''}${drag?.id === o.id ? ' lifted' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}>
+                      {g.items.length > 1 && (
+                        <span className="pb-grip" role="button" aria-label={`Drag to renumber ${o.title}`} title="Drag to renumber"
+                          onPointerDown={(e) => startDrag(i, o.id, e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={() => setDrag(null)}>
+                          <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true" fill="currentColor"><circle cx="2.5" cy="3" r="1.4" /><circle cx="7.5" cy="3" r="1.4" /><circle cx="2.5" cy="8" r="1.4" /><circle cx="7.5" cy="8" r="1.4" /><circle cx="2.5" cy="13" r="1.4" /><circle cx="7.5" cy="13" r="1.4" /></svg>
+                        </span>
+                      )}
                       <button className="pb-item-main" onClick={() => setEditing(o)}>
                         <span className={`pb-face${o.photos[0] ? ' photo' : ''}`} aria-hidden="true">
                           {o.photos[0] ? <RoundPhoto project={project} path={o.photos[0]} />
@@ -545,6 +601,18 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       {exporting && (
         <PunchExport project={project} page={page} groups={groups} numberOf={noOf} custom={custom} summary={summary}
           onClose={() => setExporting(false)} onTrouble={onTrouble} />
+      )}
+      {renumbering && (
+        <div className="take-ask" role="alertdialog" aria-label="Renumber this punch list" onClick={() => setRenumbering(false)}>
+          <div className="take-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Renumber {page.title || 'this punch list'}?</h3>
+            <p className="muted small">The {items.length} items are numbered 1 to {items.length} in the order shown, sorted by {SORTS.find((x) => x.key === by)?.label.toLowerCase()}. Numbers already given out on paper or in a PDF will no longer match.</p>
+            <div className="take-choices">
+              <button className="primary" onClick={renumberAsShown}><strong>Renumber 1 to {items.length}</strong></button>
+            </div>
+            <button className="link" onClick={() => setRenumbering(false)}>Keep the numbers</button>
+          </div>
+        </div>
       )}
       {asking && (
         <div className="take-ask" role="alertdialog" aria-label="Delete this punch list" onClick={() => setAsking(false)}>
