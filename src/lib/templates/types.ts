@@ -21,6 +21,12 @@ interface Base {
   h: number
   /** Multi-page documents: draw this element on every page, not just the first. */
   repeat?: boolean
+  /**
+   * Attached under another item (Jacob, 12/1): it sits `gap` points below that item's bottom, and
+   * moves down when that item grows to fit what is in it. An item with others attached under it
+   * grows to fit its contents rather than cutting them off.
+   */
+  below?: { id: string; gap: number }
 }
 
 export interface TextEl extends Base {

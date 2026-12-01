@@ -7,7 +7,7 @@ from PIL import Image
 im=Image.new('RGB',(1200,900),'#6b7f6a'); b_=io.BytesIO(); im.save(b_,'JPEG'); JPG=b_.getvalue()
 V='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1'
 day=time.strftime('%Y-%m-%d')
-visit={'id':V,'project_id':PROJ,'kind':'visit','visited_on':day,'visited_at':'10:00:00','title':'OAC walk','weather':'Clear','location':None,'notes':'1. Site\n  a. Cleared.\n2. Meeting\n  a. Schedule reviewed.','names':None,'photos':[],'photo_labels':{},'cover_photo':None,'pad_id':None,'issued_id':None,'widgets':{},'created_at':f'{day}T12:00:00Z'}
+visit={'id':V,'project_id':PROJ,'kind':'visit','visited_on':day,'visited_at':'10:00:00','title':'OAC walk','weather':'Clear','location':None,'notes':'1. Site\n  a. Cleared.\n2. Meeting\n  a. Schedule reviewed.','names':('\n'.join(f'Person {k} | Company {k} | p{k}@x.com' for k in range(int(os.environ.get('NAMES','0')))) or None),'photos':[],'photo_labels':{},'cover_photo':None,'pad_id':None,'issued_id':None,'widgets':{},'created_at':f'{day}T12:00:00Z'}
 def ob(n,t,**k):
     o={'id':f'00000000-0000-4000-8000-0000000000{n:02d}','project_id':PROJ,'set_id':None,'number':n,'ref':n,'type_id':None,'sheet_id':None,'revision_id':None,'region':None,'title':t,'detail':None,'status':'open','trade':None,'area':None,'observed_on':day,'due_on':None,'photos':[],'created_by':UID,'created_at':f'{day}T12:0{n}:00Z','updated_at':f'{day}T12:0{n}:00Z','visit_id':V,'also_on':[],'on_punch':False,'room':None,'tags':[]}
     o.update(k); return o
@@ -34,5 +34,8 @@ with sync_playwright() as p:
     t=[l for l in text.split('\n') if l.strip()]
     i=t.index('OBSERVATIONS') if 'OBSERVATIONS' in t else -1
     print('after the notes:',t[max(0,i-3):i+16])
+    blocks=doc[0].get_text('blocks')
+    def top(t): return next((round(b[1]) for b in blocks if b[4].strip().startswith(t)),None)
+    print('first page: last name at',top('Person %d'%(int(os.environ.get('NAMES','1'))-1)) if os.environ.get('NAMES') else '-','| disclaimer at',top('This confirms'),'| body starts at',top('1.'))
     doc[0].get_pixmap(dpi=90).save('frobs.png'); (doc[-1].get_pixmap(dpi=90).save('frobs_last.png') if len(doc)>1 else None)
     print('errors:',errs); b.close()

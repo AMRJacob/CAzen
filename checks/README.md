@@ -23,6 +23,7 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_staleobs.py                           # saving an observation keeps photos added elsewhere
     python3 t_recover.py                            # Recover… lists stored photos nothing shows, puts them back
     python3 t_photoinfo.py                          # hover a photo: taken when, by whom; recorded with EXIF time
+    python3 t_tplattach.py                          # template editor: attach under another item; observations shown for a field report
     python3 t_frobs.py                              # field report: observations as ribbons under the notes (N=12 to run onto more pages)
     python3 t_punchbreak.py                         # punch PDF: a heading always goes over with its first item
     python3 t_brandtitle.py                         # punch list name and field-notes page title in the firm's colour

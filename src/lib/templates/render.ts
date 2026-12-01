@@ -362,7 +362,60 @@ function drawEl(c: Ctx, el: El, flowSlice?: RichLine[]) {
 }
 
 /** Render a form (or the letterhead on its own) to a PDF. Long flowing text adds pages. */
-export async function renderForm({ layout, letterhead, brand, values, tail }: RenderInput): Promise<Uint8Array> {
+/**
+ * Where each item of a layout sits once filled in (Jacob, 12/1): an item with others attached under
+ * it grows to fit what is in it, and each attached item sits its gap below the bottom of the one it
+ * hangs from, all the way down. A flowing body attached under something keeps its bottom where it
+ * was, so it starts lower and holds less on the first page. Items attached to nothing are unchanged.
+ */
+export function settleLayout(els: El[], need: (el: El) => number | null): Map<El, El> {
+  const byId = new Map(els.map((e) => [e.id, e]))
+  const parents = new Set(els.map((e) => e.below?.id).filter(Boolean) as string[])
+  const out = new Map<El, El>()
+  const going = new Set<El>()
+  const place = (el: El): El => {
+    const done = out.get(el)
+    if (done) return done
+    let next: El = el
+    const up = el.below ? byId.get(el.below.id) : undefined
+    if (up && !going.has(up) && up !== el) {
+      going.add(el)
+      const p = place(up)
+      going.delete(el)
+      const y = p.y + p.h + el.below!.gap
+      next = el.type === 'field' && el.flow ? { ...el, y, h: Math.max(el.size * LINE_HEIGHT, el.h - (y - el.y)) } : { ...el, y }
+    }
+    if (parents.has(el.id) && !(el.type === 'field' && el.flow)) {
+      const n = need(next)
+      if (n !== null && n > next.h) next = { ...next, h: n }
+    }
+    out.set(el, next)
+    return next
+  }
+  for (const e of els) place(e)
+  return out
+}
+
+/** How tall an item needs to be to show all of what is in it, where that can grow. */
+function neededHeight(el: El, fonts: Fonts, values: Record<string, string>): number | null {
+  if (el.type === 'field' && !el.flow) {
+    const { vy, vw } = fieldParts(el)
+    const text = fieldText(el, (k) => values[k] ?? '')
+    if (!text) return null
+    const lines = el.rich
+      ? richLines(pruneOutline(text, el.headings ? 'heading' : 'line'), fonts, el.size, vw, el.serif, el.spaced, el.headings).length
+      : wrap(text, fontFor(fonts, el.serif, el.bold), el.size, vw).length
+    return vy - el.y + lines * el.size * LINE_HEIGHT + el.size * 0.3
+  }
+  if (el.type === 'table') return (el.header ? 1 : 0) * el.size * 1.55 + tableRows(values[el.field] ?? '').length * el.size * 1.55 + 2
+  if (el.type === 'text') {
+    const t = el.caps ? el.text.toUpperCase() : el.text
+    return wrap(t, fontFor(fonts, el.serif, el.bold, el.italic), el.size, el.w).length * el.size * LINE_HEIGHT + el.size * 0.3
+  }
+  return null
+}
+
+export async function renderForm({ layout: given, letterhead, brand, values, tail }: RenderInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   const fonts: Fonts = {
     sans: await doc.embedFont(StandardFonts.Helvetica),
@@ -377,7 +430,12 @@ export async function renderForm({ layout, letterhead, brand, values, tail }: Re
   const tint = rgb(1 - (1 - accent.red) * 0.12, 1 - (1 - accent.green) * 0.12, 1 - (1 - accent.blue) * 0.12)
   const wash = rgb(0.95, 0.94, 0.92)
   const logo = brand.logo ? (brand.logo.type === 'png' ? await doc.embedPng(brand.logo.bytes) : await doc.embedJpg(brand.logo.bytes)) : undefined
-  const background = layout.useLetterhead && brand.letterhead ? (await doc.embedPdf(brand.letterhead, [0]))[0] : undefined
+  const background = given.useLetterhead && brand.letterhead ? (await doc.embedPdf(brand.letterhead, [0]))[0] : undefined
+  // The first page as filled in: items attached under others moved down as those grow.
+  const settled = given.elements.some((e) => e.below) ? settleLayout(given.elements, (e) => neededHeight(e, fonts, values)) : null
+  const layout: Layout = settled ? { ...given, elements: given.elements.map((e) => settled.get(e) ?? e) } : given
+  // Later pages are drawn from the layout as made: their repeating header does not move.
+  const origOf = new Map(layout.elements.map((e, i) => [e, given.elements[i]]))
 
   // Work out how flowing text splits across pages.
   const flow = layout.elements.find((e): e is FieldEl => e.type === 'field' && !!e.flow)
@@ -436,8 +494,10 @@ export async function renderForm({ layout, letterhead, brand, values, tail }: Re
       if (el === flow) {
         if (p === 0) drawEl(c, el, firstSlice)
         else if (laterSlices[p - 1]) drawRich(c, laterSlices[p - 1], fieldParts(flow).vx, cont.top, flow)
-      } else if (p === 0 || el.repeat) {
+      } else if (p === 0) {
         drawEl(c, el)
+      } else if (el.repeat) {
+        drawEl(c, origOf.get(el) ?? el)
       }
     }
     if (flow) for (const t of placedTail) if (t.page === p) await t.block.draw(page, fieldParts(flow).vx, t.y, fieldParts(flow).vw, { font: fonts.sans, bold: fonts.sansBold }, doc)

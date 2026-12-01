@@ -11,6 +11,22 @@ from it.
 
 ---
 
+## 2026-12-01 — Form templates: attach an item under another; Observations shown in the field report template
+
+- **Attach under** (Jacob: "attach one item to the bottom of another so they shift as they expand"). Any item can be
+  attached under another (item settings → Attached under, with its gap). In the PDF, an item with others attached
+  under it grows to fit what is in it (a field's lines, a table's rows, text), and everything attached under it
+  moves down, all the way down; a flowing body attached under something keeps its bottom and starts lower. Later
+  pages draw their repeating header as made. In the editor attached items follow when the one above is moved or
+  resized, a dashed line shows the link, and moving an attached item sets its gap. (`settleLayout` in render.ts.)
+  Example checked: the body hung under the participants table — 14 names push the disclaimer and body down 90 pt.
+- **Observations in the field report template**: the body box shows where the OBSERVATIONS ribbons go (after the
+  body, in its column), the side panel says so, and Preview prints two sample ribbons.
+
+Checks: `t_tplattach.py`; `t_frobs.py` with FR_LAYOUT=/tmp/amr_fr_attached.json NAMES=14.
+
+---
+
 ## 2026-12-01 — Lost observation photos (fixed); Recover photos; photo taken when / by whom; viewer goes to next
 
 - **Bug: an observation lost photos** (Jacob: photos added to "New ramps being poured ASAP" were gone). Saving an

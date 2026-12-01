@@ -5,7 +5,8 @@ import { loadBrand, type Brand } from '../lib/brand'
 import { pdfPageImage } from '../lib/pdf/pdfjs'
 import { defaultLayout } from '../lib/templates/defaults'
 import { FORM_LABELS, fieldDef, fieldsFor, sampleValues } from '../lib/templates/fields'
-import { fieldText, renderForm, tableRows } from '../lib/templates/render'
+import { fieldText, renderForm, settleLayout, tableRows } from '../lib/templates/render'
+import { sampleTail } from '../lib/obsTail'
 import { loadLayouts, saveLayout } from '../lib/templates/store'
 import {
   DEFAULT_CONTINUATION, PAGE_H, PAGE_W, newId,
@@ -74,7 +75,10 @@ export default function Templates() {
     setLayouts((ls) => {
       if (!ls) return ls
       if (record) history.current.push({ key, layout: clone(ls[key]) })
-      return { ...ls, [key]: fn(ls[key]) }
+      // Items attached under others follow them as they are moved and sized (Jacob, 12/1).
+      const next = fn(ls[key])
+      const settled = next.elements.some((e) => e.below) ? settleLayout(next.elements, () => null) : null
+      return { ...ls, [key]: settled ? { ...next, elements: next.elements.map((e) => settled.get(e) ?? e) } : next }
     })
   }, [])
 
@@ -157,10 +161,15 @@ export default function Templates() {
       const dy = (ev.clientY - start.y) / scale
       if (!moved && Math.abs(dx) + Math.abs(dy) < 2) return
       if (!moved) { history.current.push({ key, layout: before }); moved = true }
-      const patch = mode === 'move'
+      const patch: Partial<El> = mode === 'move'
         ? { x: clamp(snap(start.el.x + dx, ev), -start.el.w + 12, PAGE_W - 12), y: clamp(snap(start.el.y + dy, ev), -start.el.h + 12, PAGE_H - 12) }
         : { w: Math.max(2, snap(start.el.w + dx, ev)), h: Math.max(2, snap(start.el.h + dy, ev)) }
-      update(key, (l) => ({ ...l, elements: l.elements.map((x) => (x.id === el.id ? ({ ...x, ...patch } as El) : x)) }), false)
+      update(key, (l) => {
+        // Moving an attached item up or down changes its gap under the one it hangs from.
+        const up = start.el.below ? l.elements.find((x) => x.id === start.el.below!.id) : undefined
+        if (up && mode === 'move' && patch.y !== undefined) patch.below = { id: up.id, gap: Math.max(0, patch.y - (up.y + up.h)) }
+        return { ...l, elements: l.elements.map((x) => (x.id === el.id ? ({ ...x, ...patch } as El) : x)) }
+      }, false)
     }
     const up = () => {
       target.removeEventListener('pointermove', move)
@@ -192,7 +201,9 @@ export default function Templates() {
   async function preview() {
     if (!layouts || !brand) return
     try {
-      const bytes = await renderForm({ layout: layouts[kind], letterhead: kind === 'general' ? null : layouts.general, brand, values: { ...values, 'doc.page': '' } })
+      // A field report's observations print after its body as ribbons: two samples show where (12/1).
+      const bytes = await renderForm({ layout: layouts[kind], letterhead: kind === 'general' ? null : layouts.general, brand, values: { ...values, 'doc.page': '' },
+        ...(kind === 'field_report' ? { tail: sampleTail(brand.accent) } : {}) })
       window.open(URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' })), '_blank')
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -287,10 +298,16 @@ export default function Templates() {
             {hasFlow && (
               <div className="continuation-mark" style={{ top: (layout.continuation ?? DEFAULT_CONTINUATION).bottom * scale }} title="Text continues on further pages from here" />
             )}
+            {layout.elements.filter((el) => el.below).map((el) => {
+              const up = layout.elements.find((x) => x.id === el.below!.id)
+              if (!up) return null
+              return <div key={`link-${el.id}`} className="attach-link" title="Attached: moves down as the item above grows"
+                style={{ left: (el.x + 6) * scale, top: (up.y + up.h) * scale, height: Math.max(2, el.below!.gap * scale) }} />
+            })}
             {layout.elements.map((el) => (
               <div
                 key={el.id}
-                className={`el ${el.id === selected ? 'selected' : ''} ${isAdmin ? 'editable' : ''}`}
+                className={`el ${el.id === selected ? 'selected' : ''} ${isAdmin ? 'editable' : ''}${el.below ? ' attached' : ''}`}
                 style={box(el, scale)}
                 onPointerDown={(e) => startDrag(e, el, 'move')}
               >
@@ -310,7 +327,8 @@ export default function Templates() {
                   {isAdmin && <button className="link" onClick={detachLetterhead}>Give this form its own header instead</button>}
                 </div>
               )}
-              <Props el={sel} kind={selLayer ?? kind} disabled={!isAdmin} onChange={(p) => patchEl(sel.id, p)} />
+              <Props el={sel} kind={selLayer ?? kind} disabled={!isAdmin} onChange={(p) => patchEl(sel.id, p)}
+                others={(selLayer && layouts ? layouts[selLayer].elements : []).filter((x) => x.id !== sel.id)} />
             </>
           ) : (
             <div className="props-body">
@@ -327,6 +345,9 @@ export default function Templates() {
                 </>
               ) : (
                 <p className="hint">The letterhead appears behind every form that uses it, on every page. {bgUrl ? 'Your uploaded letterhead PDF is shown behind it; remove built-in items that overlap it.' : 'Upload a letterhead PDF in Settings to use your designed letterhead instead.'}</p>
+              )}
+              {kind === 'field_report' && (
+                <p className="hint">The page’s observations print after the body text, in its column, under an <strong>Observations</strong> heading — one ribbon each, with photos, status and tags, as on a punch list. Preview shows two samples.</p>
               )}
               {hasFlow && (
                 <>
@@ -375,6 +396,13 @@ function ElView({ el, values, logoUrl, scale, accent }: { el: El; values: Record
           <span className="el-value" style={{ fontWeight: el.bold ? 700 : 400, color: COLOR[el.color], textAlign: el.align }}>
             {el.rich ? <RichPreview text={v} scale={scale} size={el.size} /> : v || <em className="placeholder">{fieldLabel(el.field)}</em>}
           </span>
+          {/* Where a field report's observations go: after the body, in its column (12/1). */}
+          {el.flow && el.field === 'fr.observations' && (
+            <span className="el-obs-ghost" style={{ fontSize: Math.max(8, 8 * scale), color: accent }}>
+              <strong>OBSERVATIONS</strong>
+              <span className="el-obs-rib" /><span className="el-obs-rib" />
+            </span>
+          )}
         </div>
       )
     }
@@ -469,7 +497,14 @@ function Seg<T extends string>({ value, options, onChange, disabled }: { value: 
 const COLORS: [ColorRole, string][] = [['ink', 'Ink'], ['muted', 'Grey'], ['light', 'Light grey'], ['accent', 'Accent']]
 
 /** Properties for the selected element. */
-function Props({ el, kind, onChange, disabled }: { el: El; kind: TemplateKind; onChange: (p: Partial<El>) => void; disabled: boolean }) {
+/** A short name for an item, to choose it from a list. */
+function nameOfEl(el: El, kind: TemplateKind) {
+  if (el.type === 'text') return `Text: ${el.text.slice(0, 28)}`
+  if (el.type === 'field' || el.type === 'table' || el.type === 'choices') return `${el.type === 'table' ? 'Table' : 'Field'}: ${fieldDef(kind, el.field)?.label ?? fieldDef('general', el.field)?.label ?? el.field}`
+  return { box: 'Box', line: 'Line', logo: 'Logo', checkbox: 'Checkbox' }[el.type as 'box'] ?? el.type
+}
+
+function Props({ el, kind, onChange, disabled, others = [] }: { el: El; kind: TemplateKind; onChange: (p: Partial<El>) => void; disabled: boolean; others?: El[] }) {
   const set = onChange as (p: Record<string, unknown>) => void
   const fields = fieldsFor(kind)
   const title = { text: 'Text', field: 'Field', box: 'Box', line: 'Line', logo: 'Logo', checkbox: 'Checkbox', choices: 'Choices', table: 'Table' }[el.type]
@@ -483,6 +518,18 @@ function Props({ el, kind, onChange, disabled }: { el: El; kind: TemplateKind; o
         <Num label="W" value={el.w} onChange={(v) => set({ w: Math.max(2, v) })} />
         <Num label="H" value={el.h} onChange={(v) => set({ h: Math.max(2, v) })} />
       </div>
+      {/* Attached under another item: moves down as that one grows (Jacob, 12/1). Items already
+          hanging under this one are not offered, so nothing hangs from itself. */}
+      <label className="stack">Attached under
+        <select value={el.below?.id ?? ''} onChange={(e) => {
+          const up = others.find((x) => x.id === e.target.value)
+          set({ below: up ? { id: up.id, gap: Math.max(0, Math.round(el.y - (up.y + up.h))) } : undefined })
+        }}>
+          <option value="">Nothing — stays where it is put</option>
+          {others.filter((o) => !hangsFrom(o, el.id, others)).sort((a, b) => a.y - b.y).map((o) => <option key={o.id} value={o.id}>{nameOfEl(o, kind)}</option>)}
+        </select>
+      </label>
+      {el.below && <Num label="Gap below it" value={el.below.gap} onChange={(v) => set({ below: { ...el.below!, gap: Math.max(0, v) } })} />}
 
       {el.type === 'text' && (
         <>
@@ -628,3 +675,12 @@ function AddOption({ el, kind, onAdd }: { el: ChoicesEl; kind: TemplateKind; onA
 }
 
 export type { FieldEl }
+
+/** Whether `el` hangs, directly or through others, from the item `id`. */
+function hangsFrom(el: El, id: string, all: El[], seen = new Set<string>()): boolean {
+  if (!el.below || seen.has(el.id)) return false
+  if (el.below.id === id) return true
+  seen.add(el.id)
+  const up = all.find((x) => x.id === el.below!.id)
+  return !!up && hangsFrom(up, id, all, seen)
+}

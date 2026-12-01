@@ -26,6 +26,11 @@ export async function observationsTail(project: ProjectStore, list: Observation[
       trade: o.trade, tags: o.tags ?? [], photos, drawing,
     })
   }
+  return tailOf(items, accent)
+}
+
+/** Ribbons under an OBSERVATIONS heading, as blocks to follow a form's body. */
+export function tailOf(items: RibbonItem[], accent: string): TailBlock[] {
   const c = ribbonInk(hexToRgb(accent))
   // One picture cache per PDF being made.
   const caches = new WeakMap<PDFDocument, ReturnType<typeof imageCache>>()
@@ -42,4 +47,12 @@ export async function observationsTail(project: ProjectStore, list: Observation[
       draw: async (pg, x, y, w, f, doc) => drawRibbon(pg, it, measureRibbon(it, f, w, room), x, y, w, f, c, cache(doc)),
     }
   })]
+}
+
+/** Two made-up observations, for the template editor's preview of where they print. */
+export function sampleTail(accent: string): TailBlock[] {
+  return tailOf([
+    { name: '1', room: 'Lobby', title: 'Storefront sealant gap at north jamb', detail: 'Seen from inside; daylight visible at the head.', closed: false, status: 'OPEN', trade: 'Glazing', tags: ['Non-conforming'], photos: [], drawing: null },
+    { name: '2', room: 'Roof', title: 'Clean up seams on standing seam roof', detail: null, closed: true, status: 'CLOSED', trade: 'Roofing', tags: [], photos: [], drawing: null },
+  ], accent)
 }
