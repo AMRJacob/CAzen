@@ -4417,3 +4417,9 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
   .pb-colhead .pb-cols { display: flex; flex-wrap: wrap; gap: 6px; }
   .pb-colhead .pb-col { width: auto; }
 }
+
+/* Progress getting a field report's observations ready (12/1). */
+.ir-progress { margin: 6px 0 10px; }
+.ir-progress-text { margin-bottom: 4px; }
+.ir-progress-track { height: 6px; border-radius: 999px; background: var(--line, #e4e0d8); overflow: hidden; }
+.ir-progress-fill { height: 100%; border-radius: 999px; background: var(--brand, var(--moss)); transition: width .25s ease; }

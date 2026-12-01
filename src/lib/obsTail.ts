@@ -12,14 +12,21 @@ import type { PDFDocument } from 'pdf-lib'
  * observation as a ribbon, as on a punch list — number, room, what it is, notes, status, trade and
  * tags, its photographs and the piece of drawing where it is tagged. Numbered 1, 2, 3 in the report.
  */
-export async function observationsTail(project: ProjectStore, list: Observation[], accent: string, custom: Tag[] = []): Promise<TailBlock[]> {
+export async function observationsTail(project: ProjectStore, list: Observation[], accent: string, custom: Tag[] = [], onProgress?: (done: number, total: number) => void): Promise<TailBlock[]> {
   if (!list.length) return []
+  // Each photograph and each piece of drawing is a step, so a progress bar can follow it (12/1).
+  const total = list.reduce((n, o) => n + o.photos.length + (o.sheet_id && o.region ? 1 : 0), 0) || list.length
+  let done = 0
+  const step = () => { done++; onProgress?.(Math.min(done, total), total) }
+  onProgress?.(0, total)
   const crop = sheetPainter(project)
   const items: RibbonItem[] = []
   for (const [k, o] of list.entries()) {
     const got: { key: string; pic: Picture }[] = []
-    for (const path of o.photos) { try { got.push({ key: path, pic: await photoForPrint(project, path) }) } catch { /* not to hand: left off */ } }
+    for (const path of o.photos) { try { got.push({ key: path, pic: await photoForPrint(project, path) }) } catch { /* not to hand: left off */ } step() }
     const cropped = o.sheet_id && o.region ? await crop(o, markOf(o.trade, o.title, custom)).catch(() => null) : null
+    if (o.sheet_id && o.region) step()
+    if (!o.photos.length && !(o.sheet_id && o.region) && total === list.length) step()
     // As arranged for this observation: order, size, crop, left off (12/1).
     const { all: photos } = await arranged(o.id, got, cropped)
     const drawing = null

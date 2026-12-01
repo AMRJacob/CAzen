@@ -90,6 +90,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
   const [tailState, setTailState] = useState<'none' | 'making' | 'ready' | 'failed'>('none')
   // Counted each time the tail is made, so the preview draws again when photos are arranged (12/1).
   const [tailMade, setTailMade] = useState(0)
+  const [tailProgress, setTailProgress] = useState<{ done: number; total: number } | null>(null)
   // Made once for a set of observations as they are: not again each time the form redraws, which
   // in use could start it over before it finished, so the observations never printed (12/1).
   // Arranging an observation's photos (order, size, crop) makes them again.
@@ -104,7 +105,8 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     if (!pr || !list?.length) { setTail(undefined); setTailState('none'); return }
     let gone = false
     setTailState('making')
-    observationsTail(pr, list, brand.accent)
+    setTailProgress(null)
+    observationsTail(pr, list, brand.accent, [], (done, total) => { if (!gone) setTailProgress({ done, total }) })
       .then((t) => { if (!gone) { setTail(t); setTailState('ready'); setTailMade((n) => n + 1) } })
       .catch((e) => { console.error(e); if (!gone) { setTail(undefined); setTailState('failed') } })
     return () => { gone = true }
@@ -307,6 +309,17 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
         <button role="tab" aria-selected={printed} className={printed ? 'on' : ''} onClick={() => showAs(true)}>As printed</button>
         <button role="tab" aria-selected={!printed} className={!printed ? 'on' : ''} onClick={() => showAs(false)}>List of fields</button>
       </div>
+      {tailState === 'making' && (
+        // How far along the observations are (Jacob, 12/1: "it takes a minute … maybe show a progress bar").
+        <div className="ir-progress" role="progressbar" aria-label="Getting the observations ready" aria-valuemin={0}
+          aria-valuemax={tailProgress?.total ?? 1} aria-valuenow={tailProgress?.done ?? 0}>
+          <div className="ir-progress-text muted small">
+            Getting the {observations?.length} observation{observations?.length === 1 ? '' : 's'} ready to print, with {observations?.length === 1 ? 'its' : 'their'} photos
+            {tailProgress && tailProgress.total > 0 ? ` — ${tailProgress.done} of ${tailProgress.total}` : '…'}
+          </div>
+          <div className="ir-progress-track"><div className="ir-progress-fill" style={{ width: `${tailProgress && tailProgress.total ? Math.round((100 * tailProgress.done) / tailProgress.total) : 3}%` }} /></div>
+        </div>
+      )}
       {printed && (
         <PrintedForm layout={layout} fields={shown} value={value}
           stamp={JSON.stringify(fields.map((f) => value(f.key))) + (tail ? `|${tail.length}:${tailMade}` : '')}
@@ -335,7 +348,6 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
           {arranging && <ArrangePhotos project={project} o={arranging} width={tailWidth(layout) ?? undefined} onClose={() => setArranging(null)} />}
         </div>
       )}
-      {tailState === 'making' && <p className="muted small">Getting the {observations?.length} observations ready to print, with their photos…</p>}
       {tailState === 'failed' && <p className="small error-text">The observations could not be prepared for printing; the report would go without them.</p>}
       <div className="actions">
         <button className="primary" onClick={() => build('issue')} disabled={busy || tailState === 'making'}>

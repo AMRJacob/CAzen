@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-01 — Progress bar for a field report's observations
+
+- Getting the observations ready (fetching each photo and drawing piece) shows a bar above the page preview: "… — 2 of 3", one step per photo or drawing piece. Issue & download waits for it as before.
+
+---
+
 ## 2026-12-01 — Sort and filter by a column on a punch list
 
 - Right-click (or click) a column heading: **Sort by** it, or **Filter by** one of its values (each with how many items have it). Room, Trade and Seen use the list's own sorts; Made by, Status and Tags group under a heading per value; Due and Photos order the list.
