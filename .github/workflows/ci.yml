@@ -16,3 +16,24 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+
+  # Every Help topic's steps run over a made-up project; a step pointing at something the app no
+  # longer has fails this job and names the topic, so the manual is updated with the change.
+  help:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: pip install playwright reportlab
+      - name: Help topics still match the app
+        working-directory: checks
+        run: |
+          sh serve.sh
+          python3 help_shots.py --strict

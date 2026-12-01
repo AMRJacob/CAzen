@@ -319,6 +319,46 @@ Checks: `t_projpeople.py`, `t_punchnum.py`, `punch.test.ts` (numbering), `t_punc
 
 ---
 
+# Checkpoint — 2026-12-01, 14:29 CST (Help: a searchable manual with pictures, and "Show me" tours)
+
+Jacob, 14:0x: a user manual and tutorial that stay current as the app changes — visual, with
+screenshots and arrows, and a searchable "how to". His answers: for users only (nothing about
+building the app); in the app only; tours on demand, from a Help item in the lower part of the
+menu; first topics on Drawings & Project Manual, Notebooks & Observations, Pay Applications &
+Schedule.
+
+- **Help** (`src/pages/Help.tsx`, `/help` and `/help/<topic>`): in the sidebar's foot under
+  Settings, and under More on a phone. A search box (every word must match, title and keywords
+  first), area chips, and topic cards. A topic is its numbered steps, each with a picture
+  (click to enlarge), and *Good to know*. 25 topics in four areas (`src/help/topics.ts`).
+- **Show me** (`src/help/Tour.tsx`): runs a topic's steps over the real screen — the page dimmed
+  but for the thing a step is about, outlined, with a card beside it (a sheet at the bottom on a
+  phone); Next / Back / arrow keys / Escape. A step can open a view first (a sheet, the upload
+  window, a notebook page, a corner menu) — nothing is saved. A step whose target this project
+  doesn't have says so in a line ("This appears once a sheet has been uploaded") and carries on.
+  It needs a project chosen.
+- **One set of steps, three uses.** A step has its words, the page (`route`), what to open
+  (`setup`) and what it points at (`target`, mostly `data-help="…"` anchors added to the
+  controls). The Help page prints them, the tour walks them, and the build photographs them.
+- **Pictures from the build itself** (`checks/help_shots.py`, `checks/help_demo.py`,
+  `checks/make_demo_sheets.py`): the stand-in build over a made-up project, "Riverside Library"
+  (seven made-up sheets drawn as plans, elevations and sections, a contract with two
+  applications, a schedule, field-notes, meeting and punch pages, five observations). Each
+  topic's tour runs with the card left out and a numbered arrow in its place; each step is
+  photographed (1440 × 900). Made-up PDFs are fed to file inputs for the pictures only, so the
+  upload's sorted pages and the pay-read window are shown. 72 pictures, about 2½ minutes.
+- **Kept current.** The deploy workflow takes the pictures from the build being published and
+  puts them in `dist/help/` (a failure there leaves Help without pictures; it never stops the
+  deploy). CI's new `help` job runs every tour with `--strict` and fails naming the topic and step
+  whose target is gone — a screen changed and its topic didn't. The words don't update
+  themselves: a change to a screen changes its topic in the same commit.
+
+Not covered yet: Submittals, Change Documents, Contracts, Settings, the sketch pad's tools.
+Tours were driven at desk and phone size in the test browser; the pictures are desk only. Not
+tried on the iPhone.
+
+---
+
 # Checkpoint — 2026-12-01, 10:50 CST (photos, drawing tag and tags in the punch list's quick add; title blocks offline)
 
 - **Quick add takes photos, a drawing tag and tags** (Jacob, 10:27). Under the room and words:

@@ -483,7 +483,7 @@ function Observations() {
             {HEADING.observations.lead}
           </p>
         </div>
-        <button className="primary" disabled={!current} onClick={() => setWriting(true)}>New observation</button>
+        <button className="primary" data-help="obs-new" disabled={!current} onClick={() => setWriting(true)}>New observation</button>
       </div>
 
       {error && <div className="notice error">{error}</div>}

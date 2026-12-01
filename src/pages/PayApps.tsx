@@ -104,7 +104,7 @@ export default function PayApps() {
             {data ? ` · ${data.applications.length} ${data.applications.length === 1 ? 'application' : 'applications'}` : ''}
           </p>
         </div>
-        {data && !starting && <button className="primary desk-only" onClick={() => setStarting(true)} disabled={busy}>New application</button>}
+        {data && !starting && <button className="primary desk-only" data-help="pay-new" onClick={() => setStarting(true)} disabled={busy}>New application</button>}
       </div>
 
       {error && <div className="notice error">{error}</div>}
@@ -958,7 +958,7 @@ function OneApplication({ data, index, figures, onChanged, onRemoved, onTrouble,
         <div className="pay-702-head">
           <h3>Application {app.number}</h3>
           <span className="muted small">Period to {usDate(app.period_to)} · {app.status}</span>
-          {editable && <button className="primary-lite" onClick={() => void certify()}>Certify</button>}
+          {editable && <button className="primary-lite" data-help="pay-certify" onClick={() => void certify()}>Certify</button>}
           {app.status === 'certified' && <button className="link" onClick={() => setUncertifying(true)}>Uncertify</button>}
           <button className="link danger-link pay-delete" disabled={!last} onClick={() => setDeleting(true)}
             title={last ? 'Delete this application' : 'Only the last application can be deleted — delete the later ones first'}>Delete</button>

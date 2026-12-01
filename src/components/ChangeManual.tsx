@@ -226,7 +226,7 @@ export function ChangeManual({ project, pages, revisionLabel, onPlan, onPeek, on
   const edit = (key: string, patch: Edit) => setEdits((es) => ({ ...es, [key]: { ...es[key], ...patch } }))
 
   return (
-    <div className="card change-manual">
+    <div className="card change-manual" data-help="upload-manual">
       <h3>Project manual pages <span className="muted small">{pages.length} {pages.length === 1 ? 'page' : 'pages'} · {rows.length} {rows.length === 1 ? 'section' : 'sections'}</span></h3>
       <p className="muted small">
         Read from each page’s running footer or header. A section the manual doesn’t have yet is added; one it has is replaced whole,

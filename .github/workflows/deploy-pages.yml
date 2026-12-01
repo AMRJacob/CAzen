@@ -33,6 +33,19 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      # The Help pictures, taken from this build running over a made-up project
+      # (checks/help_shots.py). A failure here leaves the manual without pictures; it never stops
+      # the deploy.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Help pictures
+        continue-on-error: true
+        working-directory: checks
+        run: |
+          pip install playwright reportlab
+          sh serve.sh
+          python3 help_shots.py --out ../dist/help
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

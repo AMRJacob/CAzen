@@ -182,7 +182,7 @@ export default function Schedule() {
         </div>
         {!needsSetUp && (
           <div className="inline-form">
-            <button className="primary" onClick={() => { setImporting(true); setSaid(null) }} disabled={!projectId || importing}>Read from a PDF</button>
+            <button className="primary" data-help="sched-read" onClick={() => { setImporting(true); setSaid(null) }} disabled={!projectId || importing}>Read from a PDF</button>
             <button onClick={() => void add(false)} disabled={!projectId}>Add activity</button>
             <button onClick={() => void add(true)} disabled={!projectId}>Add heading</button>
             <Link className="trb-open" to="/trades">Sort into trades</Link>
@@ -214,7 +214,7 @@ export default function Schedule() {
                 <p className="muted small">
                   Right-click a line to change it.
                   {data && untied > 0 && (
-                    <> {untied} {untied === 1 ? 'activity is' : 'activities are'} not yet tied to pay lines and so {untied === 1 ? 'is' : 'are'} not compared below. <button className="link" onClick={suggestTies}>Suggest ties from the names</button></>
+                    <> {untied} {untied === 1 ? 'activity is' : 'activities are'} not yet tied to pay lines and so {untied === 1 ? 'is' : 'are'} not compared below. <button className="link" data-help="sched-ties" onClick={suggestTies}>Suggest ties from the names</button></>
                   )}
                 </p>
                 <Gantt activities={activities} today={today()} foldKey={projectId ? `cazen.schedule.fold.${projectId}` : undefined}

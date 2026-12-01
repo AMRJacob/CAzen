@@ -98,7 +98,7 @@ export default function Manual() {
           <p className="lead">{current.number} {current.name} · {sections.length} {sections.length === 1 ? 'section' : 'sections'}</p>
         </div>
         {!uploading && (
-          <button className="primary desk-only" onClick={() => setUploading(true)}>
+          <button className="primary desk-only" data-help="manual-upload" onClick={() => setUploading(true)}>
             {sections.length ? 'Issue revised sections' : 'Upload the manual'}
           </button>
         )}

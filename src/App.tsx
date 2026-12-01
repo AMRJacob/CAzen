@@ -14,6 +14,7 @@ import Home from './pages/Home'
 import { useFullscreen } from './lib/fullscreen'
 import { UploadHost } from './lib/uploadHost'
 import { NewerBuildBar } from './components/BuildNote'
+import { TourHost } from './help/Tour'
 
 /**
  * Each page is fetched when it is first opened, so the phone reads only the page in front of it
@@ -44,6 +45,7 @@ const Templates = page(() => import('./pages/Templates'))
 const FieldNotes = page(() => import('./pages/FieldNotes'))
 const Schedule = page(() => import('./pages/Schedule'))
 const Trades = page(() => import('./pages/Trades'))
+const Help = page(() => import('./pages/Help'))
 
 /**
  * The sidebar in three parts.
@@ -95,7 +97,9 @@ function Gate() {
     <FirmProvider>
       <ProjectProvider>
         <UploadHost>
-          <Shell />
+          <TourHost>
+            <Shell />
+          </TourHost>
         </UploadHost>
       </ProjectProvider>
     </FirmProvider>
@@ -139,6 +143,7 @@ function Shell({ offline = false }: { offline?: boolean }) {
         {!offline && (
           <div className="sidebar-foot">
             <NavLink to="/settings" className="settings-link">Settings</NavLink>
+            <NavLink to="/help" className="settings-link" data-help="help-link">Help</NavLink>
             <FeedbackButton />
             <button className="link fs-enter" onClick={screen.toggle}>Full screen</button>
             <SignOut />
@@ -168,6 +173,8 @@ function Shell({ offline = false }: { offline?: boolean }) {
           <Route path="/contracts" element={<Contracts />} />
           {!offline && <Route path="/settings" element={<Settings />} />}
           {!offline && <Route path="/templates" element={<Templates />} />}
+          {!offline && <Route path="/help" element={<Help />} />}
+          {!offline && <Route path="/help/:id" element={<Help />} />}
         </Routes>
         </Suspense>
       </main>

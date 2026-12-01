@@ -598,11 +598,11 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
           {sheet.superseded && <span className="tag muted">superseded</span>}
         </div>
         <div className="sv-bar-group sv-inline-tools">
-          <button className={tool !== null ? 'on' : ''} onClick={() => setTool(tool === null ? 'select' : null)}
+          <button data-help="markup" className={tool !== null ? 'on' : ''} onClick={() => setTool(tool === null ? 'select' : null)}
             disabled={!sheet.sheetId} title={sheet.sheetId ? 'Draw, note and measure on this sheet' : 'Open this sheet from the register to mark it up'}>
             {tool !== null ? 'Done' : 'Mark up'}
           </button>
-          <button className={pinning ? 'on' : ''} onClick={() => { setPinning(!pinning); setTool(null) }}
+          <button data-help="observe" className={pinning ? 'on' : ''} onClick={() => { setPinning(!pinning); setTool(null) }}
             disabled={!sheet.sheetId}
             title="Put an observation where it was seen on this sheet">
             {pinning ? 'Tap the spot' : 'Observe'}

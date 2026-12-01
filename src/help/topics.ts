@@ -1,0 +1,375 @@
+import type { HelpTopic } from './types'
+
+/**
+ * The user manual. When a screen changes, the topic that describes it changes in the same commit.
+ * Targets prefer `[data-help="…"]` anchors on the element itself; the build reports any target it
+ * cannot find (checks/help_shots.py), which is how a topic that has fallen behind is caught.
+ *
+ * Written for the people using CAzen on a project — nothing here about how CAzen is built.
+ */
+
+const DEMO = 'help-demo/'   // made-up PDFs served beside the stand-in build, for the pictures only
+const OPEN_SHEET = { click: '[data-help="sheet-row"]' }
+const OPEN_FIELD_PAGE = { click: '.nb-toc-title' }
+const OPEN_PUNCH = { click: '.pb-list' }
+const LAST_APP = { click: '.tabs button:last-child' }
+
+export const TOPICS: HelpTopic[] = [
+  // ---------------------------------------------------------------- Getting around
+  {
+    id: 'getting-around',
+    area: 'start',
+    title: 'Getting around a project',
+    summary: 'Choose a project, move between its parts, and open the notebooks.',
+    keywords: ['menu', 'navigate', 'switch project', 'sidebar', 'overview', 'phone menu', 'start'],
+    steps: [
+      { text: 'Choose the project at the top of the menu. Every page below it belongs to that project; the project’s Overview is where you land.', route: '/project', target: '.project-switch' },
+      { text: 'The Overview shows the contract sum, progress from the latest pay application, schedule benchmarks, the latest observations and the last document of each kind issued. Each line opens the page it came from.', target: '.overview .ov-card' },
+      { text: 'Documents — drawings, project manual, submittals, change documents, pay applications, schedule and contracts — are listed under Documents.', target: '.sidebar nav .nav-group' },
+      { text: 'The three books are the notebooks: Fn for field notes, Mn for meeting notes and Pl for punch lists.', target: '.sidebar .nb-tome-fn' },
+      { text: 'Help is at the foot of the menu, with Settings. On a phone, tap the CA circle in the bottom-left corner, then More, for the same places.', target: '[data-help="help-link"]' },
+    ],
+    notes: [
+      'On a phone the menu is the CA circle in the bottom-left corner; it opens a bar of the places used most, and More holds the rest.',
+      'The CAzen mark at the top of the menu goes back to the list of all projects.',
+    ],
+  },
+
+  // ---------------------------------------------------------------- Drawings and Project Manual
+  {
+    id: 'find-a-sheet',
+    area: 'drawings',
+    title: 'Find and open a sheet',
+    summary: 'Search the current sheets by number, title or the words on the drawings, and open one full screen.',
+    keywords: ['drawings', 'search', 'sheet', 'open', 'viewer', 'find text', 'zoom', 'pan', 'jump to'],
+    steps: [
+      { text: 'Open Drawings. The current sheets are listed by discipline in the project’s sheet order.', route: '/documents', target: '[data-help="sheet-row"]' },
+      { text: 'Type in the search box to narrow the list. It matches sheet numbers, titles and the words printed on the drawings.', target: '[data-help="sheet-search"]' },
+      { text: 'Click a sheet to open it. Pinch or use the mouse wheel to zoom, and drag to move around the sheet.', setup: [OPEN_SHEET], target: '.sheet-viewer', missing: 'This appears once a sheet has been uploaded.' },
+      { text: 'Jump to another sheet from the list on the left, or with the ‹ › buttons at the top left.', target: '.sheet-viewer input[aria-label="Filter sheets"]' },
+      { text: 'Find on sheet highlights a word wherever it appears on the open sheet.', target: '.sheet-viewer .sv-find' },
+    ],
+    notes: [
+      'Close (top right) or Escape returns to the list.',
+      'A project taken to the field can be searched and opened with no signal, from the copy on the device.',
+    ],
+  },
+  {
+    id: 'upload-drawings',
+    area: 'drawings',
+    title: 'Upload a set, revised sheets or a change document',
+    summary: 'Add drawings in rounds — a full set, a few revised sheets, or an ASI or addendum as one PDF with its cover, manual pages and drawings.',
+    keywords: ['upload', 'set', 'revision', 'addendum', 'asi', 'bulletin', 'ccd', 'change document', 'pdf', 'sheets', 'cover', 'spec pages'],
+    steps: [
+      { text: 'On Drawings, click Upload a set or revised sheets (on a phone: the CA circle → More → Upload).', route: '/documents', target: '[data-help="upload"]', missing: 'On a phone this is under the CA circle → More → Upload.' },
+      { text: 'Say what it was issued as — bid set, addendum, ASI and so on — with its name, date and subject. These are read from a change document’s cover when there is one, and can be typed over.', route: '/documents?upload=1', target: '[data-help="upload-kind"]' },
+      { text: 'Drop the PDF (or several) on the box, or click it to choose them.', target: '[data-help="upload-drop"]' },
+      { text: 'Each page is sorted into a part. A change document’s own cover and narrative pages become its Set Introduction.', setup: [{ file: '[data-help="upload-drop"] input', url: DEMO + 'change_doc.pdf' }], target: '[data-help="upload-intro"]', missing: 'This appears after a PDF has been dropped in.' },
+      { text: 'Project manual pages are read by their running footers: a new section is added, and a reissued page replaces the page with the same number.', target: '[data-help="upload-manual"]', missing: 'This appears when the upload has project manual pages.' },
+      { text: 'Drawings are listed with their sheet number, title and revision mark from the title block. Click rows to choose them (Shift for a run, Ctrl for one more), then right-click to move them to another part or out of the upload.', target: '[data-help="upload-drawings"]', missing: 'This appears after a PDF has been dropped in.' },
+      { text: 'Check the list, then Save. The upload shrinks to a card in the top-right corner while it saves, so other work can go on.', target: '[data-help="upload-save"]', missing: 'This appears after a PDF has been dropped in.' },
+    ],
+    notes: [
+      'Sheets replace the current sheets with the same number; earlier versions stay in each sheet’s history.',
+      'A change document saved this way also gets its entry in Change Documents, with its cover filed.',
+      'Closing or reloading the tab while an upload is saving stops it — the browser asks first.',
+      'A saved upload can be opened again from Sets and revisions → Pages to move pages between parts.',
+    ],
+  },
+  {
+    id: 'sheet-history',
+    area: 'drawings',
+    title: 'See earlier revisions and sets',
+    summary: 'Step back through a sheet’s revisions, list every set and revision round, or see the set as it stood on a date.',
+    keywords: ['revision', 'history', 'superseded', 'previous', 'sets', 'as of', 'date', 'issued'],
+    steps: [
+      { text: 'A sheet with more than one revision says how many in the History column. Click it to list them under the sheet.', route: '/documents', target: '[data-help="sheet-history"]' },
+      { text: 'Set as of shows the whole set as it stood on a date. Show current goes back.', target: '[data-help="set-as-of"]' },
+      { text: 'Sets and revisions lists every upload with its date, what it was issued as and its subject.', setup: [{ click: '[data-help="sets-tab"]' }], target: '[data-help="sets-table"]' },
+      { text: 'In an open sheet, ⟨ and ⟩ step through that sheet’s revisions; “current” comes back to the newest.', setup: [{ click: '[data-help="sets-tab"]' }, { click: '.tabs [role="tab"]:first-child' }, { click: '[data-help="sheet-row"]:has([data-help="sheet-history"])' }], target: '.sheet-viewer .sv-revs', missing: 'This appears on a sheet that has been revised.' },
+    ],
+  },
+  {
+    id: 'markup',
+    area: 'drawings',
+    title: 'Mark up a sheet',
+    summary: 'Draw, write notes, cloud changes and measure on a sheet; markups stay with the sheet through later revisions.',
+    keywords: ['markup', 'draw', 'cloud', 'arrow', 'note', 'measure', 'dimension', 'scale', 'area', 'redline', 'erase', 'delete'],
+    steps: [
+      { text: 'Open a sheet and click Mark up.', route: '/documents', setup: [OPEN_SHEET], target: '[data-help="markup"]', missing: 'This appears once a sheet has been uploaded.' },
+      { text: 'Choose a tool: select, pen, line, arrow, box, cloud, note, measure, area or eraser — and a colour. The tools can be dragged anywhere by their grip.', setup: [{ click: '[data-help="markup"]' }], target: '.mk-palette' },
+      { text: 'Before measuring, set the scale: draw a line along something of known length and type its length. Measure and Area then read in feet.', target: '.mk-palette [aria-label="Set scale"]' },
+      { text: 'With Select, click a markup to move it or drag its corners; double-click a note to change its words. Delete removes what is selected, and Ctrl+Z undoes.', target: '.mk-palette .mk-grid' },
+      { text: 'Click Done (or press Escape) when finished. Everything drawn is kept; leaving asks once whether to keep or discard what was drawn this time.', target: '.mk-palette .mk-done' },
+    ],
+    notes: [
+      'Markups belong to the sheet, not the revision: they stay when the sheet is reissued, marked as drawn on an older revision.',
+      'Anyone on the project can draw. Removing someone else’s markup asks first.',
+      'The ⋯ menu on a sheet can hide the Markups or Observations layer to see the drawing bare.',
+    ],
+  },
+  {
+    id: 'observe-on-sheet',
+    area: 'drawings',
+    title: 'Record an observation on a sheet',
+    summary: 'Put an observation exactly where it was seen on a drawing.',
+    keywords: ['observation', 'pin', 'tag', 'sheet', 'location', 'issue', 'punch'],
+    steps: [
+      { text: 'Open the sheet and click Observe.', route: '/documents', setup: [OPEN_SHEET], target: '[data-help="observe"]', missing: 'This appears once a sheet has been uploaded.' },
+      { text: 'Tap the spot on the sheet. The observation form opens with the sheet tagged; fill in what was seen and keep it.', noShot: true },
+    ],
+    notes: [
+      'Observations on a sheet show as small marks in their trade’s shape and colour. Hover over one for its number and title, or tap it to open it.',
+      'An observation can be tagged to several places, on one sheet or several — see “Record an observation”.',
+    ],
+  },
+  {
+    id: 'reread-sheets',
+    area: 'drawings',
+    title: 'Fix a sheet’s title, date or number',
+    summary: 'Rename a sheet by hand, or read the titles and dates of several sheets again from their title blocks.',
+    keywords: ['rename', 'title', 'date', 'revision date', 'title block', 'template', 'reread', 'wrong'],
+    steps: [
+      { text: 'Rename, at the right end of a sheet’s row when the pointer is over it, corrects its number, title or revision date by hand.', route: '/documents', target: '[data-help="sheet-row"]' },
+      { text: 'Re-read titles and dates reads several sheets’ title blocks again. Click it, click the sheets (Shift-click for a run), then read them.', target: '[data-help="reread"]' },
+      { text: 'The window lists what was read beside what is on record. Choose or make a title block template there, correct anything read wrong, and apply.', noShot: true },
+    ],
+    notes: ['Sheet order (beside it) sets the order disciplines are listed in for this project.'],
+  },
+  {
+    id: 'project-manual',
+    area: 'drawings',
+    title: 'Upload and read the project manual',
+    summary: 'Upload the manual once; it is split by section number and each section keeps its revisions.',
+    keywords: ['project manual', 'specifications', 'specs', 'section', 'csi', 'upload', 'addendum', 'search specs'],
+    steps: [
+      { text: 'Open Project Manual and click Upload the manual (Issue revised sections once one is in).', route: '/manual', target: '[data-help="manual-upload"]' },
+      { text: 'Say what it was issued as, then drop the whole manual — or just the sections an addendum reissues.', setup: [{ click: '[data-help="manual-upload"]' }], target: '.dropzone' },
+      { text: 'The upload is split at each SECTION number and END OF SECTION. Check the sections listed — numbers and titles can be corrected, and a section bound in twice can be kept once or combined — then save.', noShot: true },
+      { text: 'Click a section to read it: every page scrolls in one column, and the arrows step a page at a time.', noShot: true },
+    ],
+    notes: [
+      'Reissued sections become the section’s next revision; the earlier one stays in its history.',
+      'Manual pages that come inside a change document are filed into their sections by the drawings upload.',
+    ],
+  },
+
+  // ---------------------------------------------------------------- Notebooks and Observations
+  {
+    id: 'notebooks',
+    area: 'notebooks',
+    title: 'Open a notebook and start a page',
+    summary: 'Field notes, meeting notes and punch lists are books of dated pages.',
+    keywords: ['notebook', 'field notes', 'meeting notes', 'punch list', 'new page', 'site visit', 'book'],
+    steps: [
+      { text: 'Open a book from the menu: Fn for field notes, Mn for meeting notes, Pl for punch lists.', route: '/project', target: '.sidebar .nb-tome-fn' },
+      { text: 'The book opens on its contents — one line per page, newest first. Click a page to open it.', route: '/field-notes/reports', target: '.nb-toc-title', missing: 'Pages are listed here once one has been started.' },
+      { text: 'The CA circle in the bottom-left corner is the book’s menu: New page, Duplicate a page, Delete a page and Close.', setup: [{ click: '.nb-menu-mark' }], target: '.nb-menu-contents' },
+    ],
+    notes: [
+      'A new page is dated today. Duplicate copies a page’s title, attendees, location and notes to a new page dated today.',
+      'Pages, notes, photos and sketches are kept on the device with no signal and sent when it is back.',
+    ],
+  },
+  {
+    id: 'field-notes-page',
+    area: 'notebooks',
+    title: 'Fill in a field-notes page',
+    summary: 'Date and weather, who was there, typed notes sorted into categories, a sketch, photos and observations — one page per visit.',
+    keywords: ['field notes', 'site visit', 'notes', 'attendees', 'weather', 'photos', 'sketch', 'categories', 'drag'],
+    steps: [
+      { text: 'The top of the page holds the date, time and weather (↻ looks the weather up from where the phone is) and the location.', route: '/field-notes/reports', setup: [OPEN_FIELD_PAGE], target: '.nb-weather', missing: 'Open or start a page first.' },
+      { text: 'Add name picks attendees from the project’s people; someone new is added once and offered on every page after.', target: '[data-help="nb-add-name"]' },
+      { text: 'Type a note and press Enter, then drag it into the category it belongs in. + on a category adds a subcategory; + Category adds a category.', target: '.nbd-type' },
+      { text: 'Sketch opens a full-screen pad for drawing or writing by hand.', target: '.nb-pad' },
+      { text: 'Take a photo or choose from the Library; a photo can be labelled after it is taken.', target: '[data-help="nb-photo"]' },
+      { text: 'New observation records something seen on this visit; Add existing puts one already recorded on this page.', target: '[data-help="nb-observation"]' },
+    ],
+    notes: [
+      'On a phone, hold a note still for a moment to pick it up; a quick swipe scrolls.',
+      'The corner menu’s Arrange moves, resizes and hides the page’s blocks, and adds text boxes, checklists and an agenda — see “Arrange a notebook page”.',
+    ],
+  },
+  {
+    id: 'field-report',
+    area: 'notebooks',
+    title: 'Make the field report',
+    summary: 'Turn a field-notes page into the issued field report on the firm’s template.',
+    keywords: ['field report', 'report', 'issue', 'pdf', 'export', 'photographs', 'template'],
+    steps: [
+      { text: 'On the page, click Make the field report.', route: '/field-notes/reports', setup: [OPEN_FIELD_PAGE], target: '[data-help="nb-report"]', missing: 'Open or start a page first.' },
+      { text: 'The report opens as it will print, filled in from the page. Click any part of it to change it; the page itself stays as it was.', setup: [{ click: '[data-help="nb-report"]' }], target: '.pf-pages', missing: 'Open or start a page first.' },
+      { text: 'Observations print after the notes, one ribbon each; their photos can be ordered, sized and cropped to fit.', noShot: true },
+      { text: 'Issue & download numbers the report, files it in Change Documents and downloads the PDF.', noShot: true },
+    ],
+  },
+  {
+    id: 'meeting-notes',
+    area: 'notebooks',
+    title: 'Keep meeting notes and an agenda',
+    summary: 'A meeting-notes page per meeting, with an agenda that carries open items forward.',
+    keywords: ['meeting', 'oac', 'minutes', 'agenda', 'old business', 'new business', 'meeting notes'],
+    steps: [
+      { text: 'Open Mn (Meeting Notes) and start a page for the meeting: attendees, notes and a sketch, as on a field-notes page.', route: '/field-notes/meetings', target: '.nb-toc-title', missing: 'Pages are listed here once one has been started.' },
+      { text: 'For an agenda, open the page’s corner menu → Add → Agenda. Pick up from an earlier page to carry over its notes and anything its agenda left open.', noShot: true },
+      { text: 'Tick items as they are resolved; ticking an observation closes it everywhere. Export PDF prints the agenda on the letterhead.', noShot: true },
+      { text: 'Make the meeting notes issues the minutes from the page.', noShot: true },
+    ],
+  },
+  {
+    id: 'record-observation',
+    area: 'notebooks',
+    title: 'Record an observation',
+    summary: 'One thing seen on site — with its room, trade, photos and place on the drawings — ready for a field report or punch list.',
+    keywords: ['observation', 'issue', 'deficiency', 'trade', 'tag', 'photo', 'drawing tag', 'room', 'location', 'punch item'],
+    steps: [
+      { text: 'Open Observations and click New observation (or New observation on a notebook page).', route: '/field-notes/observations', target: '[data-help="obs-new"]' },
+      { text: 'Type the room or location, then what was seen. Titles typed before are offered as you type.', setup: [{ click: '[data-help="obs-new"]' }], target: '.obs-form .obs-title-box' },
+      { text: '+ Trade sets the trade, which gives the observation its mark and colour; + Tag adds tags of the firm’s own for filtering.', target: '.obs-form .obs-tag-open' },
+      { text: 'Add photos with Camera or Library, and + Drawing tags the place on a sheet — as many places as needed.', target: '.obs-form .photo-add' },
+      { text: 'Under For, choose whether it goes on a field report or a punch list. Keep it saves; Keep and add another keeps the room and trade for the next one.', target: '.obs-form .primary' },
+    ],
+    notes: [
+      'Each observation gets a permanent number for the project, shown with its trade’s letters — e.g. “Gl · 14”.',
+      'Observations are kept on the device with no signal and sent when it is back.',
+    ],
+  },
+  {
+    id: 'observations-list',
+    area: 'notebooks',
+    title: 'Find, close or delete observations',
+    summary: 'The project’s observations in one list, by where they were made.',
+    keywords: ['observations', 'list', 'filter', 'close', 'status', 'delete', 'general', 'punch list'],
+    steps: [
+      { text: 'All lists every observation; General those not made on a notebook page; Field Notes those on one page; Punch list the open punch items.', route: '/field-notes/observations', target: '.tabs[role="tablist"]' },
+      { text: 'Set an observation’s status — Open, Being dealt with or Closed — on its row. Click its title to open it.', target: '.obs-list' },
+      { text: 'Right-click a row (or use Delete at the bottom right of the observation) to delete it; it asks first.', noShot: true },
+    ],
+  },
+  {
+    id: 'punch-list',
+    area: 'notebooks',
+    title: 'Make a punch list',
+    summary: 'Dated punch lists with items added quickly, sorted by room or trade, and exported on the title block.',
+    keywords: ['punch list', 'punch', 'walkthrough', 'closeout', 'items', 'export', 'sort', 'room'],
+    steps: [
+      { text: 'Open Pl (Punch List). Give a new list its date and name and click Start it — or open one below.', route: '/field-notes/punch', target: '.pb-list', missing: 'Punch lists are listed here once one has been started.' },
+      { text: 'Type the room or location and what needs doing, then Add. Photo, Library, Drawing and Tag add to the item as it is made.', setup: [OPEN_PUNCH], target: '.pb-room', missing: 'Start or open a punch list first.' },
+      { text: 'Sort by room, trade, number or date; items are grouped under headings that follow the sort. Open only hides closed items.', target: '.pb-colhead', missing: 'Start or open a punch list first.' },
+      { text: 'Tick an item to close it. Drag items or whole headings to reorder them; right-click the column headings to choose columns.', target: '.pb-tick', missing: 'Start or open a punch list first.' },
+      { text: 'Export PDF prints the list on the title block, one ribbon per item, in the order on screen.', noShot: true },
+    ],
+  },
+  {
+    id: 'arrange-page',
+    area: 'notebooks',
+    title: 'Arrange a notebook page',
+    summary: 'Move, resize, hide and add blocks — your own layout, per book and per kind of screen.',
+    keywords: ['arrange', 'layout', 'widgets', 'blocks', 'text box', 'checklist', 'agenda', 'resize'],
+    steps: [
+      { text: 'On an open page, open the corner menu and choose Arrange.', route: '/field-notes/reports', setup: [OPEN_FIELD_PAGE, { click: '.nb-menu-mark' }], target: '.nb-menu', missing: 'Open or start a page first.' },
+      { text: 'Drag a block to move it and its bottom-right corner to size it; blocks snap to a grid and never overlap.', noShot: true },
+      { text: 'The menu while arranging adds a Text box or Checklist, shows hidden blocks again, resets the page, or discards the changes. Close keeps them.', noShot: true },
+    ],
+    notes: ['The layout is yours alone, kept separately for each book and for desk, tablet and phone.'],
+  },
+
+  // ---------------------------------------------------------------- Pay Applications and Schedule
+  {
+    id: 'pay-from-pdf',
+    area: 'pay',
+    title: 'Start a pay application from the contractor’s PDF',
+    summary: 'Drop the contractor’s application — printed or scanned — and this period is read from it for checking before anything is kept.',
+    keywords: ['pay application', 'pay app', 'g702', 'g703', 'pdf', 'scan', 'new application', 'read', 'contractor'],
+    steps: [
+      { text: 'On Pay Applications, click New application.', route: '/pay', target: '[data-help="pay-new"]', missing: 'This appears once a contract is set up.' },
+      { text: 'Drop the contractor’s PDF on the box, or click to choose it. Start it without a PDF makes a blank application.', setup: [{ click: '[data-help="pay-new"]' }], target: '.pay-new .drop-spot' },
+      { text: 'The PDF opens beside what was read from it. Each line is found by its item number and checked by its own arithmetic and against the printed grand totals; anything to check is in red with the reason. Click a line to see it on the PDF.', setup: [{ click: '.pay-new .pad-head .link' }, LAST_APP, { file: 'input.pay-read-file', url: DEMO + 'g703.pdf' }], target: '.pay-read-side', missing: 'This appears once a PDF has been read.' },
+      { text: 'Correct anything read wrong, then Put these in the application.', target: '.pay-read-side .primary', missing: 'This appears once a PDF has been read.' },
+    ],
+    notes: [
+      'Only this period and stored materials are taken from the PDF. Everything else — totals, retainage, the G702 — is worked out by CAzen and set against what the PDF says.',
+      'The PDF is kept with the application; “Show the PDF side by side” opens it beside the figures later.',
+    ],
+  },
+  {
+    id: 'pay-review',
+    area: 'pay',
+    title: 'Review, round and certify an application',
+    summary: 'Enter or correct this period, match the contractor’s rounding, and certify.',
+    keywords: ['certify', 'retainage', 'rounding', 'g703', 'this period', 'stored', 'uncertify', 'delete application', 'differs'],
+    steps: [
+      { text: 'Choose the application from the tabs. Its G702 figures are worked out from the continuation sheet below.', route: '/pay', setup: [LAST_APP], target: '.tabs', missing: 'This appears once a contract is set up.' },
+      { text: 'Type this period and stored materials straight into the G703. Read this period from the contractor’s PDF fills them from the PDF.', target: '.pay-703', missing: 'This appears once an application is started.' },
+      { text: 'Right-click a column heading (G, %, H or I) to round it as the contractor does; right-click a single cell to round it on its own. Rounded figures are blue, with the exact figure on hover.', target: '.pay-703 .pay-703-sub', missing: 'This appears once an application is started.' },
+      { text: 'When it agrees, click Certify. A certified application can be uncertified to correct it; only the last application can be deleted.', target: '[data-help="pay-certify"]', missing: 'This appears on a draft application.' },
+    ],
+    notes: [
+      'When an application was read from a PDF, “Against the contractor’s PDF” lists every figure that differs, grouped by cause, and the cells are red on the sheet.',
+      'Ctrl- or Shift-click lines on the G703 to choose several, then right-click to mark them as change order lines or headings.',
+    ],
+  },
+  {
+    id: 'pay-change-orders',
+    area: 'pay',
+    title: 'Put change orders on the pay application',
+    summary: 'Bring change orders from the change register onto the schedule of values.',
+    keywords: ['change order', 'co', 'schedule of values', 'sov', 'contract sum', 'proposal request', 'pr'],
+    steps: [
+      { text: 'On a draft application, change orders in Change Documents that are not on the schedule of values are listed above Add a line. Click one to add it as a line with its figure.', route: '/pay', setup: [LAST_APP], target: '.pay-from-chip', missing: 'This appears when the change register has a change order not yet on the schedule of values.' },
+      { text: 'A change order’s lines sit together under a heading row on the G703, with its approval date typed once there.', noShot: true },
+      { text: 'To add lines already on the sheet to a change order, Ctrl-click them, right-click and choose the change order.', noShot: true },
+    ],
+    notes: ['Contracts shows a pill for each change order that opens to its lines and the proposal requests it covers.'],
+  },
+  {
+    id: 'contract-setup',
+    area: 'pay',
+    title: 'Set up a contract and its schedule of values',
+    summary: 'The contractor, contract sum, retainage and schedule of values a project’s pay applications are made against.',
+    keywords: ['contract', 'schedule of values', 'sov', 'retainage', 'contract sum', 'set up', 'second contract'],
+    steps: [
+      { text: 'On a project with no contract, Pay Applications opens on setting one up; on one that has a contract, Add another contract starts another.', route: '/pay', target: '.pay-another', missing: 'Shown on Pay Applications.' },
+      { text: 'Enter the contractor, contract sum and retainage, and paste the schedule of values from a spreadsheet or the G703. Its total is checked against the contract sum before it is kept.', noShot: true },
+      { text: 'Or skip the pasting: the first application read from the contractor’s PDF offers its lines as the schedule of values.', noShot: true },
+    ],
+  },
+  {
+    id: 'schedule-read',
+    area: 'pay',
+    title: 'Read the contractor’s schedule',
+    summary: 'Read a schedule from the contractor’s PDF — printed or scanned — and tie its activities to pay lines.',
+    keywords: ['schedule', 'construction schedule', 'gantt', 'pdf', 'scan', 'activities', 'ms project', 'import'],
+    steps: [
+      { text: 'On Construction Schedule, click Read from a PDF.', route: '/schedule', target: '[data-help="sched-read"]' },
+      { text: 'Drop the PDF or click to choose it. Rows are found by their line numbers; anything unsure is in red. Check and correct, then keep it — activities already in the schedule are updated by name.', setup: [{ click: '[data-help="sched-read"]' }], target: '.drop-spot' },
+      { text: 'Suggest ties from the names links activities to the pay application lines they are paid under, so billing can be compared with the schedule.', target: '[data-help="sched-ties"]', missing: 'This appears once activities are not yet tied to pay lines.' },
+    ],
+    notes: ['Each read-in is kept as an issue of the schedule, with what moved, what was added and what dropped out.'],
+  },
+  {
+    id: 'schedule-gantt',
+    area: 'pay',
+    title: 'Work with the schedule chart',
+    summary: 'Fold levels, move and zoom through time, and change a line.',
+    keywords: ['gantt', 'chart', 'levels', 'fold', 'zoom', 'milestone', 'activity', 'edit', 'benchmarks'],
+    steps: [
+      { text: 'Levels shows the outline to a depth; the arrow beside a heading folds it.', route: '/schedule', target: '.gx-levels' },
+      { text: 'Drag the chart sideways to move through time; Ctrl + scroll or a pinch zooms. −, + and Fit do the same.', target: '.gx-zoom' },
+      { text: 'Right-click a line to change its name, dates, percent and pay lines, or to remove it. Add activity and Add heading add lines.', target: '.gx', },
+    ],
+    notes: ['Milestones, inspections, punch lists and completion dates show as Schedule benchmarks on the project’s Overview.'],
+  },
+  {
+    id: 'billing-vs-schedule',
+    area: 'pay',
+    title: 'Compare billing with the schedule',
+    summary: 'See whether what has been billed agrees with where the schedule says the work should be.',
+    keywords: ['compare', 'billing', 'schedule', 'ahead', 'behind', 'trades', 'csi', 'divisions', 'trade board'],
+    steps: [
+      { text: 'Pay Applications → Summary shows every activity tied to pay lines: what the schedule says, what has been billed, and the difference, furthest apart first.', route: '/pay', setup: [{ click: '.tabs button:first-child' }], target: '.trb-open', missing: 'This appears once a contract is set up.' },
+      { text: 'Sort into trades opens a board of CSI divisions. Pay lines and activities are placed by their words; drag any that are wrong to the right division, then Keep from the corner menu.', noShot: true },
+      { text: 'Each division then reads what the dates say should be done, what the contractor reports, and what has been billed.', noShot: true },
+    ],
+  },
+]

@@ -254,7 +254,7 @@ export default function Documents() {
         </div>
         {/* Uploading a set from a phone is a rare thing done at a desk, so it isn't given the
             loudest control on a phone screen; it lives under More in the corner menu instead. */}
-        {!uploading && <button className="primary desk-only" onClick={() => setWantUpload({})}>Upload a set or revised sheets</button>}
+        {!uploading && <button className="primary desk-only" data-help="upload" onClick={() => setWantUpload({})}>Upload a set or revised sheets</button>}
       </div>
 
       {/* Whether the copy on this device is still the job. Silent unless it isn't. */}
@@ -267,7 +267,7 @@ export default function Documents() {
       <div className="docs-mini">
         <div className="docs-mini-tabs" role="tablist">
           <button role="tab" aria-selected={view === 'sheets'} className={view === 'sheets' ? 'on' : ''} onClick={() => setView('sheets')}>Sheets</button>
-          <button role="tab" aria-selected={view === 'sets'} className={view === 'sets' ? 'on' : ''} onClick={() => setView('sets')}>Sets and revisions</button>
+          <button role="tab" aria-selected={view === 'sets'} className={view === 'sets' ? 'on' : ''} data-help="sets-tab" onClick={() => setView('sets')}>Sets and revisions</button>
         </div>
         <button className={`docs-mini-key${phoneSearch || query ? ' on' : ''}`} aria-label="Search the drawings" aria-expanded={phoneSearch}
           onClick={() => { setView('sheets'); setPhoneSearch(!phoneSearch) }}>
@@ -288,7 +288,7 @@ export default function Documents() {
 
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={view === 'sheets'} className={view === 'sheets' ? 'on' : ''} onClick={() => setView('sheets')}>Current sheets</button>
-        <button role="tab" aria-selected={view === 'sets'} className={view === 'sets' ? 'on' : ''} onClick={() => setView('sets')}>Sets and revisions</button>
+        <button role="tab" aria-selected={view === 'sets'} className={view === 'sets' ? 'on' : ''} data-help="sets-tab" onClick={() => setView('sets')}>Sets and revisions</button>
       </div>
 
       {view === 'sets' ? (
@@ -297,16 +297,16 @@ export default function Documents() {
       ) : (
         <>
           <div className="toolbar">
-            <input className="grow" placeholder="Search sheet numbers, titles and the words on the drawings" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <label className="inline">
+            <input className="grow" data-help="sheet-search" placeholder="Search sheet numbers, titles and the words on the drawings" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <label className="inline" data-help="set-as-of">
               Set as of
               <input type="date" value={asOf} max={today()} onChange={(e) => setAsOf(e.target.value)} />
             </label>
             {asOf && <button onClick={() => setAsOf('')}>Show current</button>}
-            <button onClick={() => setOrdering(!ordering)}>{ordering ? 'Close sheet order' : 'Sheet order'}</button>
+            <button data-help="sheet-order" onClick={() => setOrdering(!ordering)}>{ordering ? 'Close sheet order' : 'Sheet order'}</button>
             {/* The way in to anything done to several sheets at once. Ctrl- and Shift-click do the
                 same without it, but nobody finds a thing that only appears after they have used it. */}
-            <button className={selecting ? 'on' : ''} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); if (selecting) setPicked(new Set()) }}>
+            <button data-help="reread" className={selecting ? 'on' : ''} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); if (selecting) setPicked(new Set()) }}>
               {selecting ? 'Done selecting' : 'Re-read titles and dates'}
             </button>
           </div>
@@ -620,7 +620,7 @@ function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, a
           getting this far, so only the row's own space opens the sheet. */}
       {/* Ctrl- or Shift-click chooses the row instead of opening it; a right-click on a chosen
           row is about the chosen ones, and on any other row it renames that one, as before. */}
-      <tr className={`opens${editing ? ' editing' : ''}${picked ? ' picked' : ''}`} tabIndex={0} role="button" aria-label={`Open ${sheet.number}`} aria-selected={picked}
+      <tr data-help="sheet-row" className={`opens${editing ? ' editing' : ''}${picked ? ' picked' : ''}`} tabIndex={0} role="button" aria-label={`Open ${sheet.number}`} aria-selected={picked}
         onClick={(e) => {
           if (editing || (e.target as HTMLElement).closest('button, a')) return
           if (selecting || e.ctrlKey || e.metaKey || e.shiftKey) { e.preventDefault(); onPick(e.shiftKey); return }
@@ -643,7 +643,7 @@ function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, a
         <td className="col-date">{usDate(sheet.issued_on)}</td>
         <td className="col-history">
           {sheet.revision_count > 1 || isAdmin
-            ? <button className="link" onClick={toggle}>{open ? 'Hide' : sheet.revision_count > 1 ? `${sheet.revision_count} revisions` : 'original'}</button>
+            ? <button className="link" data-help={sheet.revision_count > 1 ? 'sheet-history' : undefined} onClick={toggle}>{open ? 'Hide' : sheet.revision_count > 1 ? `${sheet.revision_count} revisions` : 'original'}</button>
             : <span className="muted">original</span>}
         </td>
         <td className="right nowrap">
@@ -761,7 +761,7 @@ function SetsList({ project, order, isAdmin, onChanged, onResort, reloadKey }: {
   return (
     <>
       {note && <div className="notice">{note}</div>}
-      <table className="sets sizable" ref={cols.table}>
+      <table className="sets sizable" data-help="sets-table" ref={cols.table}>
         {cols.cols}
         <thead><tr><th>Date{cols.grip('set-date', 72)}</th><th>Issued as{cols.grip('set-as', 80)}</th><th>Subject{cols.grip('set-subject', 100)}</th><th>Sheets{cols.grip('set-sheets', 90)}</th><th /><th /></tr></thead>
         <tbody>
@@ -1566,7 +1566,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
       {!reopen && <p className="muted small">Each upload is one set or revision round. Its sheets replace the current ones with the same number, and the earlier versions stay in each sheet’s history.
         A change document can come as one PDF — cover, project manual pages and drawings — and each page is sorted into its part.</p>}
       <div className="form four">
-        <label>Issued as
+        <label data-help="upload-kind">Issued as
           <select value={kind} onChange={(e) => { setByHand((b) => ({ ...b, kind: true })); setKind(e.target.value as IssuanceKind) }}>
             {(Object.entries(ISSUANCE_LABELS) as [IssuanceKind, string][]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
@@ -1604,6 +1604,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
       {step === 'pick' && (
         <>
           <label
+            data-help="upload-drop"
             className={`dropzone ${dragOver ? 'over' : ''}`}
             onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true) }}
             onDragLeave={() => setDragOver(false)}
@@ -1717,7 +1718,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
               <button className="link" onClick={() => setSel(new Set())}>Clear</button>
             </div>
           )}
-          {(covers.length > 0 || !!DOCUMENT_FOR[kind]) && <div className="card change-intro">
+          {(covers.length > 0 || !!DOCUMENT_FOR[kind]) && <div className="card change-intro" data-help="upload-intro">
             <h3>Set Introduction <span className="muted small">{covers.length} {covers.length === 1 ? 'page' : 'pages'}</span></h3>
             <p className="muted small">The change document’s own pages and any cover sheets or narratives from the disciplines, filed together as the document in this order. These pages often have no header or footer, so their order is set here: right-click a page to move it earlier or later.</p>
             {covers.length ? (
@@ -1844,7 +1845,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
           </div>
 
           <div>
-          <p className="muted small drop-hint">Drawings. Click a row to choose it — Shift-click for a run, Ctrl-click for one more — then right-click, or use the bar above, to move or remove them.</p>
+          <p className="muted small drop-hint" data-help="upload-drawings">Drawings. Click a row to choose it — Shift-click for a run, Ctrl-click for one more — then right-click, or use the bar above, to move or remove them.</p>
           <table>
             <thead><tr>
               <th>Page</th><th>View</th><th title="A drawing; the set introduction — the cover or narrative of the change document, filed as the document; or a page of the project manual, filed into its section">Part</th><th>Sheet no.</th><th>Title</th><th>Rev. mark</th>{datesRead && <th>Revision date</th>}<th>Size</th><th>Read by</th><th>Result</th></tr></thead>
@@ -1935,7 +1936,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
           </div>
           <div className="actions">
             {reopened ? (
-              <button className="primary" onClick={save} disabled={step === 'saving' || sheetTrouble || !!manualProblem}>
+              <button className="primary" data-help="upload-save" onClick={save} disabled={step === 'saving' || sheetTrouble || !!manualProblem}>
                 {step === 'saving' ? `Saving ${progress}…` : (() => {
                   const was = (d: Draft) => (d.origin?.t === 'cover' ? 'cover' : d.origin?.t === 'spec' ? 'spec' : 'sheet')
                   const moved = drafts.filter((d) => !d.include || d.role !== was(d)).length
@@ -1943,7 +1944,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
                 })()}
               </button>
             ) : (
-            <button className="primary" onClick={save} disabled={step === 'saving' || sheetTrouble || nothing || !!manualProblem}>
+            <button className="primary" data-help="upload-save" onClick={save} disabled={step === 'saving' || sheetTrouble || nothing || !!manualProblem}>
               {step === 'saving' ? `Saving ${progress}…` : `Save ${[
                 chosen.length ? `${chosen.length} ${chosen.length === 1 ? 'sheet' : 'sheets'}` : '',
                 sections.length ? `${sections.length} manual ${sections.length === 1 ? 'section' : 'sections'}` : '',

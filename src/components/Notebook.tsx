@@ -1109,7 +1109,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             placeholder={visit ? 'What the visit was for' : 'Which meeting'}
             onBlur={(e) => { if (e.target.value !== (page.title ?? '')) change({ title: e.target.value.trim() || null }) }} />
           <div className="nb-head-actions">
-            <button className="primary-lite" onClick={() => { if (notes !== (page.notes ?? '')) change({ notes }); setExporting(true) }}>{BOOK[kind].exportAs}</button>
+            <button className="primary-lite" data-help="nb-report" onClick={() => { if (notes !== (page.notes ?? '')) change({ notes }); setExporting(true) }}>{BOOK[kind].exportAs}</button>
             <button className="link danger-link" onClick={() => {
               onTear(page, own)
             }}>Tear out</button>
@@ -1143,7 +1143,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             <span className="nb-z-do">
               <button className="link" title="Photos stored for this project that nothing shows any more" onClick={() => setRecovering(true)}>Recover…</button>
               <button className="link" disabled={working} onClick={() => library.current?.click()}>Library</button>
-              <button className="primary-lite" disabled={working} onClick={() => camera.current?.click()}>{working ? 'Keeping…' : 'Take a photo'}</button>
+              <button className="primary-lite" data-help="nb-photo" disabled={working} onClick={() => camera.current?.click()}>{working ? 'Keeping…' : 'Take a photo'}</button>
             </span>
           </div>
           {recovering && (
@@ -1169,7 +1169,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             <h2>Observations{own.length ? ` · ${own.length}` : ''}</h2>
             <span className="nb-z-btns">
               {canLinkPages() && <button className="link" onClick={() => setPicking(true)}>Add existing</button>}
-              <button className="primary-lite" onClick={() => setObserving('new')}>New observation</button>
+              <button className="primary-lite" data-help="nb-observation" onClick={() => setObserving('new')}>New observation</button>
             </span>
           </div>
           {!own.length && <p className="nb-none">None on this page yet.</p>}
@@ -1456,7 +1456,7 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
     <section className="nb-z nb-z-names">
       <div className="nb-z-top">
         <h2>Attendees{lines.length ? ` · ${lines.length}` : ''}</h2>
-        <button className="primary-lite" onClick={() => setPicking(true)}>Add name</button>
+        <button className="primary-lite" data-help="nb-add-name" onClick={() => setPicking(true)}>Add name</button>
       </div>
       {/* Its own sheet over the page: the corner of the page the attendees live in is too small
           to choose from, and a button that scrolls out of sight is a button nobody presses. */}
