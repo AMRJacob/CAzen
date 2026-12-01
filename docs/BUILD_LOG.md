@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-01 — Circle menu actions easier to read
+
+- A screen's actions on the circle menu (the photo viewer's Draw on it / Remove / Done; a punch item's Save / Cancel) are one shorter row: labels in ink at 11px, an icon over each, Done a moss pill held inside the bar (it used to spill off the bottom), Go to… set apart and quieter. The photo viewer's background is solid, so the page no longer shows through behind the caption and the menu.
+
+---
+
 ## 2026-12-01 — Photo viewer on a phone: the caption and the circle menu
 
 - On a phone the photo viewer shows only the photo and "What does it show?" (with ‹ ›); Draw on it / Draw again, Remove, Make cover (on a page) and Done are on the circle menu, which shows over the viewer, on notebook pages too. The taken-when/by line is no longer in the viewer. On a computer the buttons stay under the photo.

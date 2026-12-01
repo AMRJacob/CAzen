@@ -77,7 +77,7 @@ with sync_playwright() as p:
     idx=lambda: pg.evaluate("(()=>{const i=document.querySelector('.photo-viewer img[data-photo]');return i?i.dataset.photo.slice(-12):null})()")
     print('two uploaded: viewer opens, asks:', pg.evaluate("document.activeElement.getAttribute('aria-label')"), '| ‹ disabled on the first:', pg.locator('.photo-viewer button[aria-label="Previous photograph"]').is_disabled())
     pg.locator('.photo-viewer button[aria-label="Next photograph"]').tap(); pg.wait_for_timeout(200); print('› → last:', pg.locator('.photo-viewer button[aria-label="Next photograph"]').is_disabled())
-    print('circle menu over the viewer:', circle())
+    print('circle menu over the viewer:', circle()); pg.wait_for_timeout(300); pg.screenshot(path='punchphoto_circle.png'); print('rects:', pg.evaluate("(()=>{const r=e=>{const b=e.getBoundingClientRect();return [Math.round(b.top),Math.round(b.height)]};const n=document.querySelector('.phone-nav');return {nav:r(n),bar:r(n.querySelector('.pn-bar')),btns:[...n.querySelectorAll('.pn-bar button')].map(r),cs:getComputedStyle(n).paddingTop+' '+getComputedStyle(n.querySelector('.pn-bar')).marginTop+' '+getComputedStyle(n).alignItems+' '+getComputedStyle(n).flexDirection}})()"))
     pg.locator('.phone-nav .pn-act:has-text("Done")').tap(); pg.wait_for_timeout(300)
     for _ in range(2): pg.locator('.pb-with-photo button[aria-label="Take this photo off"]').first.tap(); pg.wait_for_timeout(150)
     x=[r for r in state['sent'] if r['title']=='Storefront sealant gap'][0]

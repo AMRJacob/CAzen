@@ -4471,3 +4471,22 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
   body:has(.photo-viewer) .phone-nav { display: flex; z-index: 1160; }
   .photo-viewer.on-phone { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
+
+/* A screen's own actions on the circle menu, made easy to read (Jacob, 12/1): a shorter bar, the
+   labels in ink, each action a clean icon over its word; Done a filled moss pill inside the bar;
+   Go to… set apart and quieter. */
+.phone-nav.acts .pn-bar { flex-wrap: nowrap; align-items: center; align-content: center; gap: 4px; padding: 4px 6px; }
+.phone-nav.acts .pn-spot { margin: 0; align-self: center; transform: none; }
+.phone-nav.acts .pn-spot { height: 44px; padding: 0 4px; gap: 3px; border-radius: 16px; font-size: 11px; font-weight: 500; letter-spacing: 0.01em; }
+.phone-nav.acts .pn-spot span { display: block; white-space: nowrap; -webkit-line-clamp: unset; line-height: 1.1; }
+.phone-nav.acts .pn-spot svg { width: 19px; height: 19px; }
+.phone-nav.acts .pn-act { color: var(--ink); }
+.phone-nav.acts .pn-act:active { background: var(--wash); }
+.phone-nav.acts .pn-act.primary { color: #fff; background: var(--moss); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
+.phone-nav.acts .pn-act.danger { color: #a23a2a; }
+.phone-nav.acts .pn-sep { flex: none; width: 1px; height: 28px; background: var(--line); }
+.phone-nav.acts .pn-go { flex: 0 0 auto; padding: 0 10px; color: var(--muted); font-weight: 400; }
+/* The viewer is the whole screen: nothing of the page shows through behind its words. */
+.photo-viewer.nb-light { background: #151716; }
+.photo-viewer.on-phone .nb-light-in { gap: 10px; }
+.photo-viewer.on-phone { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }

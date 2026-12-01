@@ -89,11 +89,13 @@ export function PhoneNav() {
   // upward from the bottom edge so none of it is under the screen.
   const rows = Math.ceil((MORE.length + 1) / 4)
   // The first row is six across since Overview joined it (12/1); its labels may take two lines.
-  const height = !open ? 52 : more ? 8 + rows * 50 : 64
+  const acting = !!actions && !going && !more
+  // A screen's actions are one compact row (Jacob, 12/1: "shrink the bottom a little").
+  const height = !open ? 52 : more ? 8 + rows * 50 : acting ? 56 : 64
 
   return (
     <nav
-      className={`phone-nav${open ? ' open' : ''}${open && more ? ' more' : ''}`}
+      className={`phone-nav${open ? ' open' : ''}${open && more ? ' more' : ''}${open && acting ? ' acts' : ''}`}
       aria-label="Go to"
       ref={nav}
       style={{ '--pn-h': `${height}px`, ...(lift ? { transform: `translateY(${-lift}px)` } : {}) } as React.CSSProperties}
@@ -118,7 +120,8 @@ export function PhoneNav() {
               {ACTION_ICON[a.icon]}<span>{a.label}</span>
             </button>
           ))}
-          <button className="pn-spot" onClick={() => setGoing(true)}>
+          <span className="pn-sep" aria-hidden="true" />
+          <button className="pn-spot pn-go" onClick={() => setGoing(true)}>
             {I(<><path d="M4 12h14M13 7l5 5-5 5" /></>)}<span>Go to…</span>
           </button>
         </> : (more ? MORE : SPOTS).map((s) => (
