@@ -3,7 +3,7 @@ import { photoUrl } from '../lib/photos'
 import { DRAWING, orderOf, readLook, writeLook, type RibbonLook } from '../lib/ribbonLook'
 import { sheetPainter } from '../lib/punchImages'
 import { markOf, type Tag } from '../lib/tags'
-import { RIBBON } from '../lib/ribbons'
+import { RIBBON, picWidthOf, placePictures } from '../lib/ribbons'
 import type { Observation } from '../lib/observations'
 import type { ProjectStore } from '../lib/files'
 import type { Crop } from '../lib/photoSheet'
@@ -12,15 +12,29 @@ import type { Crop } from '../lib/photoSheet'
  * An observation's pictures as they print on its ribbon, to arrange (Jacob, 12/1: "drag and resize
  * photos … to make them either more efficient or easy to see … even a crop option"). Drag a picture
  * to change the order, drag its corner to make it bigger or smaller, crop it, or leave it off. Drawn
- * at the size the ribbon has, so what fits here fits on the page. Kept for the observation, on this
- * device; a field report and a punch list both print it so.
+ * as the ribbon itself (12/1: "the area I am fitting the images to is the same proportion and size
+ * as the area the image will need to fit in on the sheet"): the words side and the picture side at
+ * the width they print, the pictures placed as the page places them. Kept for the observation, on
+ * this device; a field report and a punch list both print it so.
  */
-const PIC_W = 308 // the picture side of a ribbon, in points
-const K = 1.55 // screen pixels to a point here
+/** A ribbon's width when no form says (a letter page less one-inch margins). */
+export const RIBBON_W = 540
 
 interface Tile { key: string; url: string; w: number; h: number }
 
-export function ArrangePhotos({ project, o, custom = [], onClose }: { project: ProjectStore; o: Observation; custom?: Tag[]; onClose: () => void }) {
+export function ArrangePhotos({ project, o, custom = [], width = RIBBON_W, onClose }: { project: ProjectStore; o: Observation; custom?: Tag[]; width?: number; onClose: () => void }) {
+  const picW = picWidthOf(width)
+  // Screen pixels to a point: the whole ribbon across the window.
+  const [K, setK] = useState(1.2)
+  const stageBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = stageBox.current
+    if (!el) return
+    const fit = () => setK(Math.min(1.6, Math.max(0.5, el.clientWidth / width)))
+    fit()
+    const ro = new ResizeObserver(fit); ro.observe(el)
+    return () => ro.disconnect()
+  })
   const [look, setLook] = useState<RibbonLook>(() => readLook(o.id))
   const [tiles, setTiles] = useState<Tile[] | null>(null)
   const [cropping, setCropping] = useState<string | null>(null)
@@ -93,17 +107,25 @@ export function ArrangePhotos({ project, o, custom = [], onClose }: { project: P
     <div className="take-ask" role="dialog" aria-label="Arrange photos" onClick={onClose}>
       <div className="take-card arr-card" onClick={(e) => e.stopPropagation()}>
         <h3>Arrange photos · {o.title}</h3>
-        <p className="muted small">As they print on the ribbon. Drag a photo to move it, drag its corner to make it bigger or smaller, crop it, or leave it off.</p>
+        <p className="muted small">As they print: the ribbon at its width on the page. Drag a photo to move it, drag its corner to make it bigger or smaller, crop it, or leave it off.</p>
+        <div ref={stageBox} className="arr-fit" />
         {tiles === null ? <p className="muted">Getting the photos…</p> : !tiles.length ? <p className="muted">This observation has no photos or drawing tag.</p> : (
-          <div className="arr-stage" style={{ width: PIC_W * K }}>
-            {keys.map((k) => {
-              const t = tileOf(k), s = scaleOf(k)
-              let h = RIBBON.PIC_H * s * K, w = h * ratioOf(t)
-              if (w > PIC_W * K) { h *= (PIC_W * K) / w; w = PIC_W * K }
-              const c = look.crop?.[k]
+          (() => {
+            const shown = keys.filter((k) => !hidden(k))
+            const at = new Map(placePictures(shown.map((k) => { const t = tileOf(k); return { width: ratioOf(t), height: 1, scale: scaleOf(k) } }), picW).map((p, i) => [shown[i], p]))
+            // Left off: in a row of their own under the ribbon, to put back.
+            const off = keys.filter(hidden)
+            const offAt = new Map(placePictures(off.map((k) => ({ width: ratioOf(tileOf(k)), height: 1, scale: 0.6 })), picW).map((p, i) => [off[i], p]))
+            const P = RIBBON.PAD
+            const picsH = shown.length ? Math.max(...[...at.values()].map((p) => p.y + p.h)) : RIBBON.PIC_H
+            const ribbonH = Math.max(picsH + 2 * P, 34)
+            const offH = off.length ? Math.max(...[...offAt.values()].map((p) => p.y + p.h)) + 22 : 0
+            const tile = (k: string, p: { x: number; y: number; w: number; h: number }, top: number) => {
+              const t = tileOf(k), c = look.crop?.[k]
               return (
                 <div key={k} ref={(el) => { if (el) tileEls.current.set(k, el); else tileEls.current.delete(k) }}
-                  className={`arr-tile${hidden(k) ? ' off' : ''}${k === DRAWING ? ' drawing' : ''}`} style={{ width: w, height: h }}
+                  className={`arr-tile${hidden(k) ? ' off' : ''}${k === DRAWING ? ' drawing' : ''}`}
+                  style={{ left: (RIBBON.TEXT_W + RIBBON.GAP + p.x) * K, top: (top + p.y) * K, width: p.w * K, height: p.h * K }}
                   onPointerDown={(e) => down(e, k, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
                   <span className="arr-pic">
                     <img src={t.url} alt="" draggable={false} style={c ? { width: `${100 / c.w}%`, height: `${100 / c.h}%`, left: `${-c.x / c.w * 100}%`, top: `${-c.y / c.h * 100}%` } : undefined} />
@@ -112,11 +134,24 @@ export function ArrangePhotos({ project, o, custom = [], onClose }: { project: P
                     <button type="button" onClick={() => setCropping(k)}>Crop</button>
                     <button type="button" onClick={() => change({ ...look, hidden: hidden(k) ? (look.hidden ?? []).filter((x) => x !== k) : [...(look.hidden ?? []), k] })}>{hidden(k) ? 'Show' : 'Hide'}</button>
                   </span>
-                  <span className="arr-size" title="Drag to make it bigger or smaller" onPointerDown={(e) => down(e, k, 'size')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+                  {!hidden(k) && <span className="arr-size" title="Drag to make it bigger or smaller" onPointerDown={(e) => down(e, k, 'size')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
                 </div>
               )
-            })}
-          </div>
+            }
+            return (
+              <div className="arr-stage" data-width={width} style={{ height: (ribbonH + offH) * K }}>
+                <div className="arr-ribbon" style={{ width: width * K, height: ribbonH * K }}>
+                  <div className="arr-words" style={{ width: RIBBON.TEXT_W * K, padding: P * K }}>
+                    <b style={{ fontSize: 9.5 * K }}>{o.title}</b>
+                    {o.detail && <span style={{ fontSize: 8 * K }}>{o.detail}</span>}
+                  </div>
+                </div>
+                {shown.map((k) => tile(k, at.get(k)!, P))}
+                {off.length > 0 && <div className="arr-off-h" style={{ top: (ribbonH + 4) * K, left: (RIBBON.TEXT_W + RIBBON.GAP) * K }}>Left off</div>}
+                {off.map((k) => tile(k, offAt.get(k)!, ribbonH + 20))}
+              </div>
+            )
+          })()
         )}
         <div className="actions">
           <button className="primary" onClick={onClose}>Done</button>

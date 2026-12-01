@@ -26,7 +26,10 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_photoinfo.py                          # hover a photo: taken when, by whom; recorded with EXIF time
     python3 t_tplattach.py                          # template editor: attach under another item; observations shown for a field report
     python3 t_sketchpdf.py                          # field report: the page's sketch offered in the photographs, prints when chosen
-    python3 t_arrange.py                            # arrange an observation's photos (move, size, crop, hide); the report prints so
+    python3 t_arrange.py                            # arrange an observation's photos (move, size, crop, hide); the window is the ribbon at its printed width; the preview redraws
+    python3 t_untag.py                              # take a trade off an observation; remove a tag from the project's list
+    python3 t_punchcols.py [phone]                  # punch list columns (trade, made by, status…) chosen by right-clicking the headings
+    node --experimental-strip-types sheetfor.test.ts  # report photographs pick up captions written on the page
     python3 t_frobs.py                              # field report: observations as ribbons under the notes (N=12 to run onto more pages)
     python3 t_punchbreak.py                         # punch PDF: a heading always goes over with its first item
     python3 t_brandtitle.py                         # punch list name and field-notes page title in the firm's colour

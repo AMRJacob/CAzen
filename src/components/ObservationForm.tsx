@@ -29,7 +29,7 @@ import { message } from '../lib/errors'
 import {
   buildObservation, saveObservation, STATUS_LABELS,
   type Observation, type ObservationStatus, type ObservationType, type Region,
-  canLinkPages, canHoldPunch, listObservations, nameOf, saveChanges,
+  canLinkPages, canHoldPunch, listObservations, nameOf, saveChanges, dropTag,
 } from '../lib/observations'
 import { ObsDelete } from './ObsDelete'
 import { FieldPhotoPicker } from './FieldPhotoPicker'
@@ -111,11 +111,14 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   const buildings = useMemo(() => buildingsOf(known ?? read), [known, read])
   const projectTags = useMemo(() => tagsOf(known ?? read), [known, read])
   // The project's tags, then this one's own new ones.
+  // Tags taken off the list here (Jacob, 12/1) stay hidden while the window is open.
+  const [dropped, setDropped] = useState<string[]>([])
+  const [dropping, setDropping] = useState<{ tag: string; n: number } | null>(null)
   const offeredTags = useMemo(() => {
     const out: string[] = []
-    for (const t of [...projectTags, ...tags]) if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
+    for (const t of [...projectTags.filter((x) => !dropped.includes(x.toLowerCase())), ...tags]) if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
     return out
-  }, [projectTags, tags])
+  }, [projectTags, tags, dropped])
   const rooms = useMemo(() => roomsOf(known ?? read), [known, read])
   const offered = useMemo(() => titleSuggestions(title, known ?? read), [title, known, read])
   const [newTag, setNewTag] = useState('')
@@ -295,6 +298,10 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
               {mark && <TagMark mark={mark} size={18} />}
               {trade || '+ Trade'}
             </button>
+            {trade && (
+              <button type="button" className="obs-tag-x obs-trade-x" aria-label={`Take off ${trade}`} title="No trade"
+                onClick={() => { setTrade(''); setTagging(false) }}>×</button>
+            )}
             {area && (
               <button type="button" className="chip obs-tag-open set obs-building-open" onClick={() => { setPlacing(!placing); setTagging(false) }}>
                 <BuildingGlyph />{area}
@@ -350,9 +357,32 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
                   <>
                     <div className="obs-tags-h">Tags</div>
                     <div className="obs-tag-trades">
-                      {shownTags.map((t) => (
-                        <button key={t} type="button" className={`chip${tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? ' on' : ''}`} onClick={() => flipTag(t)}>{t}</button>
-                      ))}
+                      {shownTags.map((t) => {
+                        const n = (known ?? read).filter((o) => o.id !== existing?.id && (o.tags ?? []).some((x) => x.toLowerCase() === t.toLowerCase())).length
+                        return (
+                          <span key={t} className={`chip obs-tag-offer${tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? ' on' : ''}`}>
+                            <button type="button" className="obs-tag-pick" onClick={() => flipTag(t)}>{t}</button>
+                            <button type="button" className="obs-tag-x" aria-label={`Remove the tag ${t}`} title="Remove this tag"
+                              onClick={() => {
+                                if (n) setDropping({ tag: t, n })
+                                else { setTags((ts) => ts.filter((x) => x.toLowerCase() !== t.toLowerCase())); setDropped((d) => [...d, t.toLowerCase()]) }
+                              }}>×</button>
+                          </span>
+                        )
+                      })}
+                      {dropping && (
+                        <div className="obs-tag-drop" role="alertdialog" aria-label="Remove tag">
+                          <span>Remove “{dropping.tag}”? It comes off {dropping.n} other observation{dropping.n === 1 ? '' : 's'} on this project.</span>
+                          <button type="button" className="danger small" onClick={() => {
+                            const { tag } = dropping
+                            setDropping(null)
+                            setTags((ts) => ts.filter((x) => x.toLowerCase() !== tag.toLowerCase()))
+                            setDropped((d) => [...d, tag.toLowerCase()])
+                            dropTag((known ?? read).filter((o) => o.id !== existing?.id), tag).catch((e) => onTrouble(message(e)))
+                          }}>Remove</button>
+                          <button type="button" className="small" onClick={() => setDropping(null)}>Cancel</button>
+                        </div>
+                      )}
                       {q && !exactTag && (
                         <button type="button" className="chip obs-tag-new" onClick={() => addTag(q)}>+ Tag “{q}”</button>
                       )}
@@ -381,7 +411,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
             return (
               <div className="obs-tags">
                 <input className="obs-tag-search" type="search" value={tradeQ} autoFocus enterKeyHint="done"
-                  placeholder="Search trades and issues — sealant, door, paint…" aria-label="Search trades"
+                  placeholder="Search trades — door, paint, roofing…" aria-label="Search trades"
                   onChange={(e) => setTradeQ(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') { setTagging(false); return }
@@ -398,7 +428,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
                     <div className="obs-tag-trades">
                       {d.groups.map((g) => (
                         <button key={g.trade} type="button" className={`chip${(tagTrade ?? trade) === g.trade && !q ? ' on' : ''}`}
-                          onClick={() => { if (q || (tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
+                          onClick={() => { if (q || !g.tags.length || (tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
                           <TagMark mark={g.mark} size={18} />{g.trade}
                         </button>
                       ))}

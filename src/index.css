@@ -4340,9 +4340,15 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .pb-dropline { position: fixed; z-index: 1001; height: 3px; margin-top: -1px; border-radius: 3px; background: var(--moss); box-shadow: 0 0 0 3px color-mix(in srgb, var(--moss) 25%, transparent); pointer-events: none; animation: pb-line .25s ease-out; }
 @keyframes pb-line { from { opacity: 0; transform: scaleX(.6); } to { opacity: 1; transform: none; } }
 /* Arrange photos on a ribbon (12/1). */
-.arr-card { width: min(640px, 100%); max-height: 92vh; overflow-y: auto; }
-.arr-stage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 9px; max-width: 100%; padding: 10px; margin: 8px 0 12px; background: #f6f4ef; border: 1px solid #d9d6cc; border-radius: 6px; box-sizing: content-box; }
-.arr-tile { position: relative; flex: none; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 0 0 1px #c9c6bd; background: #fff; }
+.arr-card { width: min(860px, 100%); max-height: 92vh; overflow-y: auto; }
+.arr-fit { height: 0; width: 100%; }
+.arr-stage { position: relative; margin: 8px 0 12px; }
+.arr-ribbon { position: absolute; left: 0; top: 0; background: #f8f7f4; border: 1px solid #c7c4bd; box-sizing: border-box; }
+.arr-ribbon::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--brand, var(--moss)); }
+.arr-words { position: absolute; left: 0; top: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; overflow: hidden; color: #222; line-height: 1.25; }
+.arr-words span { color: #444; }
+.arr-off-h { position: absolute; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.arr-tile { position: absolute; flex: none; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 0 0 1px #c9c6bd; background: #fff; }
 .arr-tile.drawing { box-shadow: 0 0 0 1px #2b2d2c; }
 .arr-tile.off { opacity: .3; }
 .arr-pic { position: absolute; inset: 0; overflow: hidden; }
@@ -4365,3 +4371,33 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .obs-div { margin: 2px 0 8px; }
 .obs-div-h { display: flex; align-items: baseline; gap: 6px; margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .obs-div-no { font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* Removing a tag (Jacob, 12/1): an × on the trade chip clears it; an × on an offered tag takes it off the list. */
+.obs-trade-x { margin-left: -6px; }
+.obs-tag-offer { display: inline-flex; align-items: center; gap: 2px; padding-right: 6px; }
+.obs-tag-offer .obs-tag-pick { border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.obs-tag-drop { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 8px; font-size: 13px; }
+
+/* Punch list columns (Jacob, 12/1): turned on by right-clicking the headings; cells line up with the heading row. */
+.pb-colhead { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px 5px; margin: 4px 0 2px; border-bottom: 1px solid var(--line, #dedad2);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); user-select: none; }
+.pb-colhead-item { flex: 1; padding-left: 4px; }
+.pb-colhead .pb-cols { color: var(--muted); font-weight: 600; }
+.pb-colhead-pick { flex: none; width: 36px; border: none; background: none; color: var(--muted); font-size: 16px; padding: 0; cursor: pointer; }
+@media (pointer: coarse) { .pb-colhead-pick { width: 40px; } }
+.pb-cols { flex: none; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink, #222); }
+.pb-col { width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-col-trade, .pb-col-by, .pb-col-tags { width: 120px; }
+.pb-col-status { width: 78px; }
+.pb-col-seen, .pb-col-due { width: 46px; }
+.pb-col-photos { width: 46px; text-align: right; }
+.pb-col-none { color: var(--muted); opacity: .6; }
+.pb-colmenu button { display: flex; align-items: center; gap: 8px; }
+.pb-colmenu-tick { width: 14px; color: var(--moss); font-weight: 700; }
+/* On a phone the columns sit under the item rather than beside it. */
+@media (max-width: 700px) {
+  .pb-colhead .pb-cols { display: none; }
+  .pb-item.pb-pill:has(.pb-cols) { flex-wrap: wrap; border-radius: 22px; }
+  .pb-item .pb-cols { order: 5; flex-basis: 100%; flex-wrap: wrap; gap: 4px 12px; padding: 0 0 2px 46px; font-size: 12px; }
+  .pb-item .pb-col { width: auto; max-width: 100%; }
+}

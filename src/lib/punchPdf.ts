@@ -148,6 +148,9 @@ const HEAD_H = RIBBON.HEAD_H
 
 interface Placed { page: number; y: number; kind: 'heading' | 'item'; text?: string; item?: RibbonItem; h: number; m?: Measured }
 
+/** How wide a punch list's ribbons print with this header (the margin is the header's). */
+export const punchRibbonWidth = (fr: Layout) => PAGE_W - 2 * punchHeader(fr).margin
+
 export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead?: Layout; brand: Brand; values: Record<string, string> }): Promise<Uint8Array> {
   const out = await PDFDocument.create()
   const font = await out.embedFont(StandardFonts.Helvetica)

@@ -34,7 +34,13 @@ with sync_playwright() as p:
     pg.mouse.move(t0['x']+t0['width']/2,t0['y']+t0['height']/2); pg.mouse.down(); pg.mouse.move(t1['x']+5,t1['y']+t1['height']/2,steps=8); pg.mouse.up(); pg.wait_for_timeout(200)
     print('after moving the cropped one first — tile widths:',[round(t.bounding_box()['width']) for t in pg.locator('.arr-tile').all()])
     pg.locator('.arr-card').screenshot(path='arrange.png')
+    RW=float(pg.locator('.arr-stage').get_attribute('data-width'))
+    rib=pg.locator('.arr-ribbon').bounding_box(); onscreen=[(round(t.bounding_box()['width']/ (rib['width']/RW)),round(t.bounding_box()['height']/(rib['width']/RW))) for t in pg.locator('.arr-tile:not(.off)').all()]
+    print('ribbon width on screen = the printed width', RW, 'pt | shown pictures in points:', onscreen)
+    before=pg.locator('.pf-pages img').first.get_attribute('src') if pg.locator('.pf-pages img').count() else None
     pg.click('.arr-card button:has-text("Done")'); pg.wait_for_timeout(2500)
+    after=pg.locator('.pf-pages img').first.get_attribute('src') if pg.locator('.pf-pages img').count() else None
+    print('page preview drawn again after arranging:', before is not None and before!=after)
     with pg.expect_download(timeout=40000) as d: pg.click('button:has-text("Issue & download")')
     import fitz
     doc=fitz.open(d.value.path()); pg1=doc[0]

@@ -1,5 +1,5 @@
 import { db } from './supabase'
-import { CSI } from './tradeDivisions'
+import { CSI, ELEMENTS } from './tradeDivisions'
 
 /**
  * Issue tags: the things that are seen over and over, by the trade that owns them.
@@ -26,52 +26,21 @@ export interface Tag { trade: string; label: string; colour: string; own?: strin
 /** The label of the row that carries a trade's own mark rather than a tag. */
 export const WHOLE_TRADE = '*'
 
-/* Shape by family of work: structure and site square, envelope and openings diamond, finishes
-   round, the engineered systems hexagonal, everything general a triangle. */
-const BUILT_IN: { trade: string; shape: Shape; text: string; colour: string; tags: string[] }[] = [
-  { trade: 'Sitework', shape: 'square', text: 'Si', colour: '#8a6d3b', tags: ['Erosion control', 'Grading / drainage', 'Paving defect', 'Landscape incomplete'] },
-  { trade: 'Concrete', shape: 'square', text: 'Co', colour: '#6f757b', tags: ['Cracking', 'Honeycombing', 'Finish defect', 'Joint / sealant'] },
-  { trade: 'Masonry', shape: 'square', text: 'Ma', colour: '#a0522d', tags: ['Mortar joints', 'Flashing / weeps', 'Cleaning needed'] },
-  { trade: 'Steel', shape: 'square', text: 'St', colour: '#4a5a6a', tags: ['Connection incomplete', 'Fireproofing missing', 'Touch-up paint'] },
-  { trade: 'Carpentry', shape: 'diamond', text: 'Ca', colour: '#9a6b2f', tags: ['Blocking missing', 'Framing layout', 'Casework install'] },
-  { trade: 'Roofing', shape: 'diamond', text: 'Ro', colour: '#2f6f6f', tags: ['Flashing incomplete', 'Membrane damage', 'Ponding'] },
-  { trade: 'Glazing', shape: 'diamond', text: 'Gl', colour: '#1f6fa8', tags: ['Sealant missing', 'Glass damaged', 'Hardware adjust'] },
-  { trade: 'Doors / Hardware', shape: 'diamond', text: 'Dr', colour: '#5b6b2f', tags: ['Adjust / latch', 'Hardware missing', 'Door damaged'] },
-  { trade: 'Drywall', shape: 'circle', text: 'Dw', colour: '#b07a00', tags: ['Finish level', 'Damage', 'Joint cracking'] },
-  { trade: 'Paint', shape: 'circle', text: 'Pa', colour: '#7b4fa3', tags: ['Touch-up', 'Coverage', 'Wrong colour / sheen'] },
-  { trade: 'Flooring', shape: 'circle', text: 'Fl', colour: '#a83a5b', tags: ['Damage', 'Transition', 'Base missing'] },
-  { trade: 'Ceilings', shape: 'circle', text: 'Ce', colour: '#3f7f9f', tags: ['Tile damaged / stained', 'Grid out of level'] },
-  { trade: 'Mechanical', shape: 'hexagon', text: 'Me', colour: '#c0392b', tags: ['Insulation missing', 'Access blocked', 'Not per drawings'] },
-  { trade: 'Plumbing', shape: 'hexagon', text: 'Pl', colour: '#1f4e79', tags: ['Leak', 'Fixture missing', 'Not secured'] },
-  { trade: 'Electrical', shape: 'hexagon', text: 'El', colour: '#d98200', tags: ['Device missing', 'Cover plate missing', 'Not labelled'] },
-  { trade: 'Fire protection', shape: 'hexagon', text: 'Fp', colour: '#b3261e', tags: ['Head obstructed', 'Escutcheon missing'] },
-  { trade: 'General', shape: 'triangle', text: 'Ge', colour: '#555b57', tags: ['Cleaning', 'Protection of work', 'Safety'] },
-  // Added 11/23 (Jacob: make sure most potential trades are covered).
-  { trade: 'Demolition / Abatement', shape: 'triangle', text: 'De', colour: '#6b4f3a', tags: ['Not removed', 'Damage to existing', 'Debris left'] },
-  { trade: 'Earthwork', shape: 'square', text: 'Ew', colour: '#7a5c2e', tags: ['Compaction', 'Subgrade soft', 'Backfill'] },
-  { trade: 'Site utilities', shape: 'square', text: 'Ut', colour: '#2d6e5e', tags: ['Depth / slope', 'Structure / cleanout', 'Testing'] },
-  { trade: 'Paving / Striping', shape: 'square', text: 'Pv', colour: '#5c5f66', tags: ['Cracking', 'Ponding', 'Striping / signage'] },
-  { trade: 'Fencing', shape: 'square', text: 'Fe', colour: '#6d6a4b', tags: ['Post / footing', 'Gate adjust', 'Damage'] },
-  { trade: 'Landscaping / Irrigation', shape: 'square', text: 'La', colour: '#3c7a32', tags: ['Plant dead / missing', 'Irrigation coverage', 'Sod / seed'] },
-  { trade: 'Misc. metals', shape: 'square', text: 'Mm', colour: '#56636f', tags: ['Railing loose', 'Weld / finish', 'Anchorage'] },
-  { trade: 'Casework / Millwork', shape: 'circle', text: 'Mw', colour: '#8c5a2b', tags: ['Not level / plumb', 'Hardware adjust', 'Countertop seam', 'Damage'] },
-  { trade: 'Waterproofing / Air barrier', shape: 'diamond', text: 'Wp', colour: '#2c5d8a', tags: ['Laps / terminations', 'Penetration not sealed', 'Damage'] },
-  { trade: 'Insulation', shape: 'diamond', text: 'In', colour: '#c27c2c', tags: ['Gaps / voids', 'Missing', 'Wrong type / R-value'] },
-  { trade: 'Siding / Metal panels', shape: 'diamond', text: 'Pn', colour: '#4f6d7a', tags: ['Joint / trim', 'Dent / damage', 'Fastening'] },
-  { trade: 'Sealants', shape: 'diamond', text: 'Jt', colour: '#3a7d8c', tags: ['Missing', 'Failed adhesion', 'Wrong colour'] },
-  { trade: 'Firestopping', shape: 'hexagon', text: 'Fs', colour: '#a8322d', tags: ['Penetration not sealed', 'Wrong system', 'Label missing'] },
-  { trade: 'Overhead / Coiling doors', shape: 'diamond', text: 'Oh', colour: '#66733a', tags: ['Operation', 'Weatherstrip', 'Damage'] },
-  { trade: 'Storefront / Curtain wall', shape: 'diamond', text: 'Cw', colour: '#1d5d8f', tags: ['Sealant / gaskets', 'Water test', 'Anchorage'] },
-  { trade: 'Tile', shape: 'circle', text: 'Ti', colour: '#a2496b', tags: ['Lippage', 'Grout', 'Cracked tile', 'Slope to drain'] },
-  { trade: 'Wall coverings / Acoustic', shape: 'circle', text: 'Wc', colour: '#8a4f9e', tags: ['Seams', 'Damage', 'Panel missing'] },
-  { trade: 'Specialties', shape: 'circle', text: 'Sp', colour: '#6a5a8c', tags: ['Accessory missing', 'Partition adjust', 'Signage', 'Mounting height'] },
-  { trade: 'Equipment', shape: 'triangle', text: 'Eq', colour: '#5a6b60', tags: ['Not installed', 'Not operating', 'Clearance'] },
-  { trade: 'Furnishings', shape: 'circle', text: 'Fu', colour: '#94653f', tags: ['Shades', 'Damage', 'Missing'] },
-  { trade: 'Elevators', shape: 'hexagon', text: 'Ev', colour: '#4c4f8a', tags: ['Inspection', 'Cab finish', 'Leveling'] },
-  { trade: 'Controls / BAS', shape: 'hexagon', text: 'Bs', colour: '#d0642a', tags: ['Sensor location', 'Not commissioned', 'Labeling'] },
-  { trade: 'Low voltage / Data / AV', shape: 'hexagon', text: 'Lv', colour: '#2f7fa0', tags: ['Cabling', 'Device missing', 'Not labelled'] },
-  { trade: 'Fire alarm / Security', shape: 'hexagon', text: 'Fa', colour: '#c2185b', tags: ['Device missing', 'Coverage', 'Access control'] },
-]
+/*
+ * What a trade tag is (Jacob, 12/1): the part of the work, not what is wrong with it — "identify
+ * the category of the scope". Main categories are the CSI divisions (`tradeDivisions.ts`), and
+ * under each the common elements of the work: Doors, Frames, Windows, Storefront… An element is
+ * what an observation's trade is set to. Elements that were trades before keep their names, marks
+ * and colours, so earlier observations and pins read as they did; the ones added on 12/1 take
+ * their division's colour and shape. No deficiency labels are built in any more ("Sealant
+ * missing", "Touch-up"); a firm can still add tags of its own under an element in Settings.
+ *
+ * Shape by family of work: structure and site square, envelope and openings diamond, finishes
+ * round, the engineered systems hexagonal, everything general a triangle.
+ */
+const BUILT_IN: { trade: string; shape: Shape; text: string; colour: string; tags: string[] }[] = ELEMENTS.map((e) => ({
+  trade: e.name, shape: e.shape, text: e.text, colour: e.colour, tags: [],
+}))
 
 /** The two letters an observation's number carries for its trade ("Gl · 14"); a firm's own trade is its first two letters. */
 export function codeOf(trade: string | null | undefined, custom: Tag[] = []): string | null {

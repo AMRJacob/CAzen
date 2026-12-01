@@ -19,7 +19,7 @@ import { byTrade, glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
 import {
   removeObservation,
   buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, REMOVED_EVENT,
-  saveObservation, watchObservations, type Observation, type ObservationType,
+  saveObservation, watchObservations, STATUS_LABELS, type Observation, type ObservationType,
 } from '../lib/observations'
 import { buildVisit, canHoldWidgets, listVisits, removeVisit, saveVisit, setVisit, shortDay, type SiteVisit } from '../lib/visits'
 import { buildingsOf, buildingKey } from '../lib/buildings'
@@ -41,6 +41,14 @@ import type { Project } from '../lib/types'
 
 /** How a punch list is sorted and narrowed — kept on this device, per punch list. */
 const VIEW = (pageId: string) => `cazen.pref.punchView.${pageId}`
+type PunchCol = 'room' | 'trade' | 'by' | 'tags' | 'status' | 'seen' | 'due' | 'photos'
+const PUNCH_COLS: { key: PunchCol; label: string }[] = [
+  { key: 'room', label: 'Room' }, { key: 'trade', label: 'Trade' }, { key: 'by', label: 'Made by' }, { key: 'tags', label: 'Tags' },
+  { key: 'status', label: 'Status' }, { key: 'seen', label: 'Seen' }, { key: 'due', label: 'Due' }, { key: 'photos', label: 'Photos' },
+]
+const COLS = 'cazen.punch.columns'
+const colDay = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return y && m && dd ? `${m}/${dd}` : d }
+
 /** The room typed last on a punch list, so the next item starts in it. */
 const ROOM = (pageId: string) => `cazen.pref.punchRoom.${pageId}`
 /** The building the observation form last used on a project today (see ObservationForm). */
@@ -448,6 +456,27 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     return [...n.entries()].map(([id, k]) => ({ id, n: k, name: people[id] ?? 'Someone' })).sort((a, b) => b.n - a.n)
   }, [items, people])
   const buildings = useMemo(() => buildingsOf(items), [items])
+  // Columns beside the items (Jacob, 12/1: "allow columns … to show things like creator or trade",
+  // turned on by right-clicking the headings). Kept on this device, the same on every punch list.
+  const [cols, setCols] = useState<PunchCol[]>(() => readPref<PunchCol[]>(COLS, []))
+  const flipCol = (c: PunchCol) => setCols((was) => { const next = was.includes(c) ? was.filter((x) => x !== c) : PUNCH_COLS.map((x) => x.key).filter((k) => k === c || was.includes(k)); writePref(COLS, next); return next })
+  const [colMenu, setColMenu] = useState<{ x: number; y: number; at: number } | null>(null)
+  const openCols = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('input, select, button:not(.pb-colhead-cell)')) return
+    e.preventDefault(); e.stopPropagation(); setColMenu({ x: e.clientX, y: e.clientY, at: Date.now() })
+  }
+  const cellOf = (o: Observation, c: PunchCol): string => {
+    switch (c) {
+      case 'trade': return o.trade ?? ''
+      case 'by': return o.created_by ? (o.created_by === me ? (people[o.created_by] ?? 'Me') : people[o.created_by] ?? 'Someone') : ''
+      case 'tags': return (o.tags ?? []).join(', ')
+      case 'status': return STATUS_LABELS[o.status] ?? o.status
+      case 'seen': return o.observed_on ? colDay(o.observed_on) : ''
+      case 'due': return o.due_on ? colDay(o.due_on) : ''
+      case 'photos': return o.photos.length ? String(o.photos.length) : ''
+      case 'room': return o.room ?? ''
+    }
+  }
   const rooms = useMemo(() => roomsOf(all), [all])
   const offered = useMemo(() => titleSuggestions(title, all), [title, all])
   const open = items.filter((o) => o.status !== 'closed').length
@@ -812,6 +841,15 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         </span>
       </div>
 
+      {shown.length > 0 && (
+        // The table's headings: right-click (or hold) to choose the columns.
+        <div className={`pb-colhead${cols.length ? '' : ' bare'}`} onContextMenu={openCols} title="Right-click to choose columns">
+          <span className="pb-colhead-item">Item</span>
+          {cols.length > 0 && <span className="pb-cols">{cols.map((c) => <span key={c} className={`pb-col pb-col-${c}`}>{PUNCH_COLS.find((x) => x.key === c)!.label}</span>)}</span>}
+          <button type="button" className="pb-colhead-cell pb-colhead-pick" aria-label="Choose columns" title="Choose columns"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setColMenu({ x: r.right - 200, y: r.bottom + 4, at: Date.now() }) }}>⋮</button>
+        </div>
+      )}
       {!items.length ? <div className="card muted">Nothing on this punch list yet. Type a room and what needs doing above.</div>
         : !shown.length ? <div className="card muted">Nothing here as it is filtered.</div>
           : drawn.map((g, i) => {
@@ -820,7 +858,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             return (
             <div key={gk} ref={(el) => { if (el) boxes.current.set(gk, el); else boxes.current.delete(gk) }} className={`pb-group${drag?.kind === 'group' && drag.key === gk ? ' ghost' : ''}`}>
               {g.name && (
-                <h3 className="pb-group-h" ref={(el) => { if (el) heads.current.set(gk, el); else heads.current.delete(gk) }}>
+                <h3 className="pb-group-h" onContextMenu={openCols} ref={(el) => { if (el) heads.current.set(gk, el); else heads.current.delete(gk) }}>
                   {canDrag && drawn.length > 1 && (
                     <span className="pb-grip pb-grip-h" role="button" aria-label={`Drag ${g.name} and everything under it`} title="Drag this location, with its items"
                       onPointerDown={(e) => startDrag(e, { kind: 'group', key: gk, order: drawn.map((x, k) => ('key' in x ? (x.key as string) : String(k))) })}
@@ -835,7 +873,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                 {(lifting ? drag.order.map((id) => g.items.find((o) => o.id === id)!).filter(Boolean) : g.items).map((o) => {
                   const mark = markOf(o.trade, o.title, custom)
                   const done = o.status === 'closed'
-                  const sub = [by !== 'room' ? o.room : null, withBuildings && by !== 'building' ? o.area : null, by !== 'trade' ? o.trade : null, ...(o.tags ?? [])].filter(Boolean)
+                  const sub = [by !== 'room' && !cols.includes('room') ? o.room : null, withBuildings && by !== 'building' ? o.area : null, by !== 'trade' && !cols.includes('trade') ? o.trade : null, ...(cols.includes('tags') ? [] : o.tags ?? [])].filter(Boolean)
                   return (
                     // A pill, as observations are on a field-notes page (Jacob, 12/1): the first
                     // photograph in a circle, or the trade's mark in one when there is none.
@@ -869,12 +907,17 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                           {(sub.length > 0 || o.photos.length > 1 || o.sheet_id) && (
                             <span className="pb-item-sub">
                               {sub.join(' · ')}
-                              {o.photos.length > 1 && <span title="Photos">{sub.length ? ' · ' : ''}{o.photos.length} photos</span>}
+                              {o.photos.length > 1 && !cols.includes('photos') && <span title="Photos">{sub.length ? ' · ' : ''}{o.photos.length} photos</span>}
                               {o.sheet_id && <span title="Tagged on a drawing">{sub.length || o.photos.length > 1 ? ' · ' : ''}on a drawing</span>}
                             </span>
                           )}
                         </span>
                       </button>
+                      {cols.length > 0 && (
+                        <span className="pb-cols">
+                          {cols.map((c) => <span key={c} className={`pb-col pb-col-${c}`} title={`${PUNCH_COLS.find((x) => x.key === c)!.label}: ${cellOf(o, c) || '—'}`}>{cellOf(o, c) || <span className="pb-col-none">—</span>}</span>)}
+                        </span>
+                      )}
                       <button type="button" className="pb-tick" aria-pressed={done} onClick={() => void tick(o)}
                         aria-label={done ? `Reopen ${o.title}` : `Close ${o.title}`} title={done ? 'Closed — touch to reopen' : 'Close it'}>
                         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -914,6 +957,19 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             <button role="menuitem" disabled={!items.length} onClick={() => doAction('export')}>Export PDF…</button>
             {canHoldWidgets() && <button role="menuitem" onClick={() => doAction('settings')}>Settings…</button>}
             <button role="menuitem" className="obs-menu-delete" onClick={() => doAction('delete')}>Delete this punch list…</button>
+          </div>
+        </div>
+      )}
+      {colMenu && (
+        <div className="pick-menu-shade" onClick={() => { if (Date.now() - colMenu.at > 300) setColMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setColMenu(null) }}>
+          <div className="pick-menu obs-menu pb-colmenu" role="menu" onClick={(e) => e.stopPropagation()}
+            style={{ left: Math.max(8, Math.min(colMenu.x, window.innerWidth - 220)), top: Math.max(8, Math.min(colMenu.y, window.innerHeight - 330)) }}>
+            <div className="obs-menu-name">Columns</div>
+            {PUNCH_COLS.map((c) => (
+              <button key={c.key} role="menuitemcheckbox" aria-checked={cols.includes(c.key)} onClick={() => flipCol(c.key)}>
+                <span className="pb-colmenu-tick">{cols.includes(c.key) ? '✓' : ''}</span>{c.label}
+              </button>
+            ))}
           </div>
         </div>
       )}

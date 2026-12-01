@@ -1,11 +1,10 @@
 import { readFile, type ProjectStore } from './files'
 import { fileFromCache } from './offline/store'
-import { whole, type Crop } from './photoSheet'
+import { whole } from './photoSheet'
 import type { PagePhoto } from './templates/photoPages'
 
-/** One photograph as the dialog holds it: whether it prints, what it is called, what part of it. */
-export interface SheetItem { path: string; label: string; use: boolean; crop?: Crop | null }
-export interface SheetState { on: boolean; perRow: number; items: SheetItem[] }
+export { sheetFor, type SheetItem, type SheetState } from './sheetState.ts'
+import type { SheetState } from './sheetState.ts'
 
 /** Long side of a photograph in the table. A row is a few inches high; this is 250 dpi of it. */
 const LONGEST = 1500
@@ -38,12 +37,3 @@ export async function photosForPdf(project: ProjectStore, state: SheetState): Pr
   return out
 }
 
-/** The dialog's state for a set of photographs, keeping what was decided about each before. */
-export function sheetFor(photos: { path: string; label: string; use?: boolean }[], kept: SheetState | null): SheetState {
-  const was = new Map((kept?.items ?? []).map((i) => [i.path, i]))
-  const fresh = photos.map((p) => was.get(p.path) ?? { path: p.path, label: p.label, use: p.use ?? true })
-  // What was put in an order stays in it; photographs taken since go on the end.
-  const order = new Map((kept?.items ?? []).map((i, n) => [i.path, n]))
-  fresh.sort((a, b) => (order.get(a.path) ?? 1e6) - (order.get(b.path) ?? 1e6))
-  return { on: kept?.on ?? false, perRow: kept?.perRow ?? 2, items: fresh }
-}

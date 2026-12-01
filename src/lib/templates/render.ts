@@ -212,6 +212,12 @@ function drawText(c: Ctx, el: TextEl) {
   drawBlock(c, text, el.x, el.y, el.w, el.h, size, font, c.colors[el.color], el.align)
 }
 
+/** How wide blocks after a form's body print (the flowing field's text width), or null with none. */
+export function tailWidth(layout: Layout): number | null {
+  const flow = layout.elements.find((e): e is FieldEl => e.type === 'field' && !!e.flow)
+  return flow ? fieldParts(flow).vw : null
+}
+
 function fieldParts(el: FieldEl) {
   const gap = 6
   if (el.labelMode === 'left' && el.label) return { vx: el.x + el.labelWidth + gap, vy: el.y, vw: el.w - el.labelWidth - gap, vh: el.h }

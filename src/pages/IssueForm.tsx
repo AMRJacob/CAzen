@@ -19,7 +19,7 @@ import { db } from '../lib/supabase'
 import { defaultLayout } from '../lib/templates/defaults'
 import { FORM_LABELS, firmValues, headingsIn, inputFieldsFor, outlineOf, tradeSuggestions, usDate, withHeading, type FieldDef } from '../lib/templates/fields'
 import { momentOf, weatherAt } from '../lib/weather'
-import { prependTo, renderForm, type TailBlock } from '../lib/templates/render'
+import { prependTo, renderForm, tailWidth, type TailBlock } from '../lib/templates/render'
 import { observationsTail } from '../lib/obsTail'
 import { LOOK_EVENT } from '../lib/ribbonLook'
 import { ArrangePhotos } from '../components/ArrangePhotos'
@@ -88,6 +88,8 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
   // The report's observations as ribbons after its body, once their pictures are ready.
   const [tail, setTail] = useState<TailBlock[] | undefined>(undefined)
   const [tailState, setTailState] = useState<'none' | 'making' | 'ready' | 'failed'>('none')
+  // Counted each time the tail is made, so the preview draws again when photos are arranged (12/1).
+  const [tailMade, setTailMade] = useState(0)
   // Made once for a set of observations as they are: not again each time the form redraws, which
   // in use could start it over before it finished, so the observations never printed (12/1).
   // Arranging an observation's photos (order, size, crop) makes them again.
@@ -103,13 +105,16 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     let gone = false
     setTailState('making')
     observationsTail(pr, list, brand.accent)
-      .then((t) => { if (!gone) { setTail(t); setTailState('ready') } })
+      .then((t) => { if (!gone) { setTail(t); setTailState('ready'); setTailMade((n) => n + 1) } })
       .catch((e) => { console.error(e); if (!gone) { setTail(undefined); setTailState('failed') } })
     return () => { gone = true }
   }, [project?.id, obsKey, brand.accent]) // eslint-disable-line react-hooks/exhaustive-deps
   const sheetAt = sheetKey ? `cazen.photoSheet.${sheetKey}` : null
   const [sheet, setSheet] = useState<SheetState>(() => sheetFor(photos ?? [], sheetAt ? remembered<SheetState>(sheetAt) : null))
   const changeSheet = (next: SheetState) => { setSheet(next); if (sheetAt) remember(sheetAt, next) }
+  // Captions written on the page while this is open print too (12/1).
+  const photoKey = (photos ?? []).map((p) => `${p.path}=${p.label}`).join('|')
+  useEffect(() => { setSheet((was) => sheetFor(photos ?? [], was)) }, [photoKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const layout = layouts[kind]
   const fields = useMemo(() => inputFieldsFor(kind, layout), [kind, layout])
   // Only ask for fields this firm's template actually prints.
@@ -304,7 +309,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       </div>
       {printed && (
         <PrintedForm layout={layout} fields={shown} value={value}
-          stamp={JSON.stringify(fields.map((f) => value(f.key))) + (tail ? `|${tail.length}` : '')}
+          stamp={JSON.stringify(fields.map((f) => value(f.key))) + (tail ? `|${tail.length}:${tailMade}` : '')}
           render={() => { const v = values(); return renderForm({ layout, letterhead: layouts.general, brand, values: { ...v, ...firmValues(brand), ...closing() }, tail }) }}
           input={one} />
       )}
@@ -327,7 +332,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
                 {(o.photos.length > 0 || o.sheet_id) && <button type="button" className="link" onClick={() => setArranging(o)}>Arrange photos…</button>}</li>
             ))}
           </ul>
-          {arranging && <ArrangePhotos project={project} o={arranging} onClose={() => setArranging(null)} />}
+          {arranging && <ArrangePhotos project={project} o={arranging} width={tailWidth(layout) ?? undefined} onClose={() => setArranging(null)} />}
         </div>
       )}
       {tailState === 'making' && <p className="muted small">Getting the {observations?.length} observations ready to print, with their photos…</p>}

@@ -13,7 +13,7 @@ import { ArrangePhotos } from './ArrangePhotos'
 import { headerFieldsOf } from '../lib/punch'
 import { markOf, type Tag } from '../lib/tags'
 import { photoForPrint, sheetPainter, type Picture } from '../lib/punchImages'
-import { punchPdf, type RibbonItem } from '../lib/punchPdf'
+import { punchPdf, type RibbonItem, punchRibbonWidth } from '../lib/punchPdf'
 import { readPref, writePref } from '../lib/prefs'
 import type { ProjectStore } from '../lib/files'
 import type { Layout } from '../lib/templates/types'
@@ -115,7 +115,9 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
       for (const o of g.items) {
         if (out.includes(o.id)) continue
         list.push({
-          name: String(numberOf(o) ?? ''), room: o.room ?? null, title: o.title,
+          name: String(numberOf(o) ?? ''), title: o.title,
+          // Under its room's heading, the room is not printed again on the item (Jacob, 12/1).
+          room: o.room && !(g.name && g.name.trim().toLowerCase() === o.room.trim().toLowerCase()) ? o.room : null,
           detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,
           closed: o.status === 'closed', trade: o.trade, tags: o.tags ?? [],
           // As arranged for the observation (order, size, crop), less what is hidden on this list.
@@ -214,7 +216,7 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
             <button className="link" onClick={onClose}>Close</button>
           </div>
         </div>
-        {arranging && <ArrangePhotos project={project} o={arranging} custom={custom} onClose={() => setArranging(null)} />}
+        {arranging && <ArrangePhotos project={project} o={arranging} custom={custom} width={kit ? punchRibbonWidth(kit.layouts.field_report) : undefined} onClose={() => setArranging(null)} />}
         <div className="pe-body">
           {/* What goes in: untick an item to leave it off; touch a photograph to leave it out. */}
           <div className="pe-items" aria-label="Items">

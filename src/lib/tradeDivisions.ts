@@ -8,17 +8,47 @@ import { CSI_DIVISIONS } from './csi.ts'
 /** Division titles, from the project's CSI list (`csi.ts`). */
 export const DIVISIONS: Record<string, string> = Object.fromEntries(CSI_DIVISIONS)
 
-export const CSI: Record<string, string> = {
-  General: '01 00', Concrete: '03 00', Masonry: '04 00', Steel: '05 00', Carpentry: '06 00', Roofing: '07 50',
-  'Doors / Hardware': '08 10', Glazing: '08 80', Drywall: '09 20', Ceilings: '09 50', Flooring: '09 60', Paint: '09 90',
-  'Fire protection': '21 00', Plumbing: '22 00', Mechanical: '23 00', Electrical: '26 00', Sitework: '31 00',
-  'Demolition / Abatement': '02 41', 'Misc. metals': '05 50', 'Casework / Millwork': '06 40',
-  'Waterproofing / Air barrier': '07 10', Insulation: '07 21', 'Siding / Metal panels': '07 42', Firestopping: '07 84', Sealants: '07 92',
-  'Overhead / Coiling doors': '08 33', 'Storefront / Curtain wall': '08 41', Tile: '09 30', 'Wall coverings / Acoustic': '09 72',
-  Specialties: '10 00', Equipment: '11 00', Furnishings: '12 00', Elevators: '14 20', 'Controls / BAS': '25 00',
-  'Low voltage / Data / AV': '27 00', 'Fire alarm / Security': '28 00', Earthwork: '31 20', 'Paving / Striping': '32 10',
-  Fencing: '32 31', 'Landscaping / Irrigation': '32 80', 'Site utilities': '33 00',
-}
+type Shape = 'circle' | 'square' | 'diamond' | 'triangle' | 'hexagon' | 'flag'
+/** One element of the work under its division: what an observation's trade names (Jacob, 12/1). */
+export interface Element { name: string; div: string; shape: Shape; text: string; colour: string }
+
+/*
+ * The elements, division by division, in the order they come on a job. Those that were trades
+ * before 12/1 keep their name, letters, shape and colour (marked *), so earlier observations and
+ * their pins look as they did. New ones take the colour and shape of their division's first.
+ */
+const D = (div: string, shape: Shape, colour: string, items: [string, string, string?, Shape?][]): Element[] =>
+  items.map(([name, text, own, ownShape]) => ({ name, div, shape: ownShape ?? shape, text, colour: own ?? colour }))
+export const ELEMENTS: Element[] = [
+  ...D('01', 'triangle', '#555b57', [['General', 'Ge'], ['Temporary facilities', 'Tf'], ['Cleaning', 'Cl']]),
+  ...D('02', 'triangle', '#6b4f3a', [['Demolition / Abatement', 'De'], ['Existing construction', 'Ex']]),
+  ...D('03', 'square', '#6f757b', [['Concrete', 'Co'], ['Foundations', 'Fd'], ['Slabs', 'Sb'], ['Concrete walls', 'Cn'], ['Precast', 'Pc']]),
+  ...D('04', 'square', '#a0522d', [['Masonry', 'Ma'], ['Brick', 'Br'], ['CMU', 'Cm'], ['Stone', 'Sn']]),
+  ...D('05', 'square', '#4a5a6a', [['Steel', 'St'], ['Metal deck', 'Dk'], ['Misc. metals', 'Mm', '#56636f'], ['Railings', 'Rl']]),
+  ...D('06', 'diamond', '#9a6b2f', [['Carpentry', 'Ca'], ['Casework / Millwork', 'Mw', '#8c5a2b', 'circle'], ['Countertops', 'Ct'], ['Wood trim', 'Wt']]),
+  ...D('07', 'diamond', '#2c5d8a', [['Roofing', 'Ro', '#2f6f6f'], ['Waterproofing / Air barrier', 'Wp'], ['Insulation', 'In', '#c27c2c'], ['Siding / Metal panels', 'Pn', '#4f6d7a'],
+    ['Flashing / Sheet metal', 'Sm'], ['Gutters / Downspouts', 'Gd'], ['Firestopping', 'Fs', '#a8322d'], ['Sealants', 'Jt', '#3a7d8c']]),
+  ...D('08', 'diamond', '#5b6b2f', [['Doors / Hardware', 'Dr'], ['Door frames', 'Df'], ['Windows', 'Wn', '#1f6fa8'], ['Glazing', 'Gl', '#1f6fa8'], ['Storefront / Curtain wall', 'Cw', '#1d5d8f'],
+    ['Overhead / Coiling doors', 'Oh', '#66733a'], ['Skylights', 'Sk', '#1f6fa8'], ['Louvers', 'Lo']]),
+  ...D('09', 'circle', '#b07a00', [['Drywall', 'Dw'], ['Ceilings', 'Ce', '#3f7f9f'], ['Flooring', 'Fl', '#a83a5b'], ['Tile', 'Ti', '#a2496b'], ['Base', 'Ba', '#a83a5b'],
+    ['Paint', 'Pa', '#7b4fa3'], ['Wall coverings / Acoustic', 'Wc', '#8a4f9e']]),
+  ...D('10', 'circle', '#6a5a8c', [['Specialties', 'Sp'], ['Signage', 'Sg'], ['Toilet accessories', 'Ta'], ['Toilet partitions', 'Tp'], ['Fire extinguishers / Cabinets', 'Fx']]),
+  ...D('11', 'triangle', '#5a6b60', [['Equipment', 'Eq'], ['Kitchen equipment', 'Ke']]),
+  ...D('12', 'circle', '#94653f', [['Furnishings', 'Fu'], ['Window shades', 'Ws']]),
+  ...D('14', 'hexagon', '#4c4f8a', [['Elevators', 'Ev']]),
+  ...D('21', 'hexagon', '#b3261e', [['Fire protection', 'Fp']]),
+  ...D('22', 'hexagon', '#1f4e79', [['Plumbing', 'Pl'], ['Plumbing fixtures', 'Px'], ['Piping', 'Pi']]),
+  ...D('23', 'hexagon', '#c0392b', [['Mechanical', 'Me'], ['Ductwork', 'Du'], ['Grilles / Diffusers', 'Gr'], ['HVAC equipment', 'Hv']]),
+  ...D('25', 'hexagon', '#d0642a', [['Controls / BAS', 'Bs']]),
+  ...D('26', 'hexagon', '#d98200', [['Electrical', 'El'], ['Lighting', 'Lt'], ['Devices / Receptacles', 'Dv'], ['Panels / Switchgear', 'Pg']]),
+  ...D('27', 'hexagon', '#2f7fa0', [['Low voltage / Data / AV', 'Lv']]),
+  ...D('28', 'hexagon', '#c2185b', [['Fire alarm / Security', 'Fa']]),
+  ...D('31', 'square', '#8a6d3b', [['Sitework', 'Si'], ['Earthwork', 'Ew', '#7a5c2e'], ['Erosion control', 'Ec']]),
+  ...D('32', 'square', '#5c5f66', [['Paving / Striping', 'Pv'], ['Sidewalks / Curbs', 'Sw'], ['Fencing', 'Fe', '#6d6a4b'], ['Landscaping / Irrigation', 'La', '#3c7a32'], ['Site furnishings', 'Sh']]),
+  ...D('33', 'square', '#2d6e5e', [['Site utilities', 'Ut'], ['Storm drainage', 'Sd']]),
+]
+/** An element's division, kept as "dd 00" for the order within a division (the catalogue's order). */
+export const CSI: Record<string, string> = Object.fromEntries(ELEMENTS.map((e, i) => [e.name, `${e.div} ${String(i).padStart(3, '0')}`]))
 
 const byLower = new Map(Object.entries(CSI).map(([k, v]) => [k.toLowerCase(), v]))
 /** A trade's CSI division, as two digits, where it is one of the built-in trades. */

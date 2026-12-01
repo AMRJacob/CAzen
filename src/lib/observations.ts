@@ -292,6 +292,20 @@ export async function saveChanges(opened: Observation, edited: Editable): Promis
   return editObservation(now, patch as Editable)
 }
 
+/**
+ * Take a tag off every observation on a project that carries it, so it leaves the list of tags
+ * offered (Jacob, 12/1: "I need to be able to remove a tag"). Each goes through the outbox like any
+ * edit, so it works offline too. Returns how many observations it came off.
+ */
+export async function dropTag(all: readonly Observation[], tag: string): Promise<number> {
+  const k = tag.toLowerCase().replace(/\s+/g, ' ').trim()
+  const carrying = all.filter((o) => (o.tags ?? []).some((t) => t.toLowerCase().replace(/\s+/g, ' ').trim() === k))
+  for (const o of carrying) {
+    await saveChanges(o, { tags: (o.tags ?? []).filter((t) => t.toLowerCase().replace(/\s+/g, ' ').trim() !== k) })
+  }
+  return carrying.length
+}
+
 /** Said when an observation is deleted, so every list showing it can drop it. */
 export const REMOVED_EVENT = 'cazen:observation-removed'
 

@@ -31,25 +31,41 @@ interface Lines { name: string; room: string; title: string[]; detail: string[];
 interface Row { pics: { pic: Picture; w: number; h: number; drawing: boolean }[]; h: number }
 export interface Measured { h: number; lines: Lines; rows: Row[]; textW: number; picW: number }
 
-/** Pictures in rows across the picture side; each its own size (arranged), a row as tall as its tallest. */
+/** How wide the picture side of a ribbon is, at a ribbon width. */
+export const picWidthOf = (width: number) => width - TEXT_W - GAP
+
+/**
+ * Pictures placed across the picture side (12/1): each its own size (arranged), in rows, a row as
+ * tall as its tallest. The arrange window places them with this too, so what it shows is the page.
+ */
+export function placePictures(pics: { width: number; height: number; scale?: number }[], picW: number): { row: number; x: number; y: number; w: number; h: number }[] {
+  const out: { row: number; x: number; y: number; w: number; h: number }[] = []
+  let row = 0, used = 0, rowH = 0, y = 0, inRow = 0
+  for (const p of pics) {
+    let h = PIC_H * Math.min(2.2, Math.max(0.4, p.scale ?? 1))
+    let w = h * (p.width / Math.max(1, p.height))
+    if (w > picW) { h *= picW / w; w = picW }
+    if (inRow && used + PIC_GAP + w > picW) { y += rowH + PIC_GAP; row++; used = 0; rowH = 0; inRow = 0 }
+    const x = used + (inRow ? PIC_GAP : 0)
+    out.push({ row, x, y, w, h }); used = x + w; rowH = Math.max(rowH, h); inRow++
+  }
+  return out
+}
+
 function rowsOf(item: RibbonItem, picW: number): Row[] {
   const all = [...item.photos.map((pic) => ({ pic, drawing: !!pic.drawing })), ...(item.drawing ? [{ pic: item.drawing, drawing: true }] : [])]
+  const at = placePictures(all.map((p) => p.pic), picW)
   const rows: Row[] = []
-  let row: Row = { pics: [], h: 0 }, used = 0
-  for (const p of all) {
-    let h = PIC_H * Math.min(2.2, Math.max(0.4, p.pic.scale ?? 1))
-    let w = h * (p.pic.width / Math.max(1, p.pic.height))
-    if (w > picW) { h *= picW / w; w = picW }
-    if (row.pics.length && used + PIC_GAP + w > picW) { rows.push(row); row = { pics: [], h: 0 }; used = 0 }
-    row.pics.push({ ...p, w, h }); row.h = Math.max(row.h, h); used += (row.pics.length > 1 ? PIC_GAP : 0) + w
-  }
-  if (row.pics.length) rows.push(row)
+  all.forEach((p, i) => {
+    const r = (rows[at[i].row] ??= { pics: [], h: 0 })
+    r.pics.push({ ...p, w: at[i].w, h: at[i].h }); r.h = Math.max(r.h, at[i].h)
+  })
   return rows
 }
 
 /** How tall an item's ribbon is at this width; `room` is the most height a page has for one. */
 export function measureRibbon(item: RibbonItem, f: RibbonFonts, width: number, room: number): Measured {
-  const picW = width - TEXT_W - GAP
+  const picW = picWidthOf(width)
   // With nothing to show beside it, an item's words take the whole width of its ribbon.
   const pictured = item.photos.length > 0 || !!item.drawing
   const textW = (pictured ? TEXT_W : width) - 2 * PAD

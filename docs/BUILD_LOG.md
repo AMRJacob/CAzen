@@ -11,6 +11,18 @@ from it.
 
 ---
 
+## 2026-12-01 — Trades as scope, removing tags, true-size photo arranging, captions, punch columns
+
+- **Trades are scope, not deficiencies.** The trade picker lists CSI divisions with common elements under each (08: Doors / Hardware, Door frames, Windows, Glazing, Storefront / Curtain wall…). No built-in "issue" tags; picking a trade takes one tap.
+- **Removing tags.** An × on an observation's trade chip clears it. In the tag panel each offered tag has an ×; when other observations carry it, it asks first ("comes off N other observations"), then takes it off them through the outbox.
+- **Arrange photos at the size they print.** The window draws the whole ribbon — words side and picture side — at the width the field report's template (or the punch list's header margins) gives it, and places pictures with the same code the PDF uses. Checked: on-screen sizes in points equal the printed ones.
+- **Field report preview redraws after arranging.** The preview's stamp now changes each time the observations are made again.
+- **Captions.** A report's photographs kept the caption from when the report was first opened, so captions written later never printed. Now the page's caption prints unless one was changed in the report itself, and stays in step while the report is open.
+- **Punch list export** no longer repeats the room on items under that room's heading.
+- **Punch list columns.** A heading row over the items; right-click it or a location heading (or ⋮ on a phone) to show Room, Trade, Made by, Tags, Status, Seen, Due, Photos. Kept per device. On a phone the cells sit under the item.
+
+---
+
 ## 2026-12-01 — Trades under their CSI divisions
 
 Jacob: "keep the main categories related to the CSI sections. This is how architects tend to think about the
