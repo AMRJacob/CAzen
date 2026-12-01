@@ -32,7 +32,8 @@ import { appendPhotoPages } from '../lib/templates/photoPages'
 import { remember, remembered } from '../lib/remembered'
 
 /** A photograph that could go in the report's photo table, and what it was labelled. */
-export interface ReportPhoto { path: string; label: string }
+/** A photograph offered for the table behind a report; `use: false` offers it unticked (a sketch). */
+export interface ReportPhoto { path: string; label: string; use?: boolean }
 
 /** Fill in a form and download it on the firm's template. Most fields fill themselves in. */
 export default function IssueForm({ kind, prefill, photos, sheetKey, onIssued, observations }: {
@@ -84,12 +85,22 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
 }) {
   // The report's observations as ribbons after its body, once their pictures are ready.
   const [tail, setTail] = useState<TailBlock[] | undefined>(undefined)
+  const [tailState, setTailState] = useState<'none' | 'making' | 'ready' | 'failed'>('none')
+  // Made once for a set of observations as they are: not again each time the form redraws, which
+  // in use could start it over before it finished, so the observations never printed (12/1).
+  const obsKey = (observations ?? []).map((o) => `${o.id}:${o.updated_at}`).join(',')
+  const latest = useRef({ project, observations })
+  latest.current = { project, observations }
   useEffect(() => {
-    if (!project || !observations?.length) { setTail(undefined); return }
+    const { project: pr, observations: list } = latest.current
+    if (!pr || !list?.length) { setTail(undefined); setTailState('none'); return }
     let gone = false
-    observationsTail(project, observations, brand.accent).then((t) => { if (!gone) setTail(t) }).catch(() => { if (!gone) setTail(undefined) })
+    setTailState('making')
+    observationsTail(pr, list, brand.accent)
+      .then((t) => { if (!gone) { setTail(t); setTailState('ready') } })
+      .catch((e) => { console.error(e); if (!gone) { setTail(undefined); setTailState('failed') } })
     return () => { gone = true }
-  }, [project, observations, brand.accent])
+  }, [project?.id, obsKey, brand.accent]) // eslint-disable-line react-hooks/exhaustive-deps
   const sheetAt = sheetKey ? `cazen.photoSheet.${sheetKey}` : null
   const [sheet, setSheet] = useState<SheetState>(() => sheetFor(photos ?? [], sheetAt ? remembered<SheetState>(sheetAt) : null))
   const changeSheet = (next: SheetState) => { setSheet(next); if (sheetAt) remember(sheetAt, next) }
@@ -300,8 +311,10 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
         )}
       </div>
       {project && sheet.items.length > 0 && <PhotoSheet project={project} state={sheet} onChange={changeSheet} />}
+      {tailState === 'making' && <p className="muted small">Getting the {observations?.length} observations ready to print, with their photos…</p>}
+      {tailState === 'failed' && <p className="small error-text">The observations could not be prepared for printing; the report would go without them.</p>}
       <div className="actions">
-        <button className="primary" onClick={() => build('issue')} disabled={busy}>
+        <button className="primary" onClick={() => build('issue')} disabled={busy || tailState === 'making'}>
           {busy ? 'Building…' : project ? 'Issue & download' : 'Download PDF'}
         </button>
         <button onClick={() => build('preview')} disabled={busy}>Preview</button>

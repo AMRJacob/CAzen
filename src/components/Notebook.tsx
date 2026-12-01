@@ -1,3 +1,4 @@
+import { sketchPicture } from '../lib/sketchPicture'
 import { RecoverPhotos } from './RecoverPhotos'
 import { PhotoWhen } from './PhotoHover'
 import { useVisibleLift } from '../lib/phoneActions'
@@ -504,6 +505,22 @@ function GroupExport({ kind, group, all, observations, onBack }: {
     try { localStorage.setItem(orderKey, JSON.stringify(ids)) } catch { /* fine */ }
   }
   const [dragging, setDragging] = useState<number | null>(null)
+  // Each page's sketch as a picture, offered unticked in the report's photographs (12/1).
+  const [sketches, setSketches] = useState<{ path: string; label: string; use: boolean }[] | null>(null)
+  useEffect(() => {
+    if (kind !== 'visit') { setSketches([]); return }
+    let gone = false
+    ;(async () => {
+      const out: { path: string; label: string; use: boolean }[] = []
+      for (const p of group.pages) {
+        if (!p.pad_id) continue
+        const path = await sketchPicture(p.project_id, p.pad_id).catch(() => null)
+        if (path) out.push({ path, label: `Sketch — ${sectionTitle(p)}`, use: false })
+      }
+      if (!gone) setSketches(out)
+    })()
+    return () => { gone = true }
+  }, [kind, group.pages.map((p) => `${p.id}:${p.pad_id}`).join()]) // eslint-disable-line react-hooks/exhaustive-deps
   const byDate = [...pages].sort((a, b) => `${a.visited_on}${a.visited_at}`.localeCompare(`${b.visited_on}${b.visited_at}`))
   const first = byDate[0], last = byDate[byDate.length - 1]
   // Each page's empty categories left out, and named above the form.
@@ -550,9 +567,9 @@ function GroupExport({ kind, group, all, observations, onBack }: {
         <span className="muted small">Changing the order fills the form again from the pages; changes typed into the form are lost.</span>
       </div>
       {emptyNamed.length > 0 && <p className="notice nb-empty-warn">Left out — nothing under: {emptyNamed.join('; ')}.</p>}
-      {kind === 'visit' ? (
+      {kind === 'visit' && sketches === null ? <p className="muted">Getting the sketches ready…</p> : kind === 'visit' ? (
         <IssueForm key={`${group.id}:${pages.map((p) => p.id).join(',')}`} kind="field_report" sheetKey={`group:${group.id}`}
-          photos={pages.flatMap((p) => p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '' })))}
+          photos={[...pages.flatMap((p) => p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '' }))), ...(sketches ?? [])]}
           observations={own}
           prefill={{
             'fr.date': day,
@@ -772,6 +789,16 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
     } catch (e) { onTrouble(message(e)) }
   }
   const [exporting, setExporting] = useState(false)
+  // The page's sketch as a picture, offered (unticked) in the report's photographs (Jacob, 12/1).
+  // undefined while it is drawn; null when there is none.
+  const [sketch, setSketch] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (!exporting) { setSketch(undefined); return }
+    if (!page.pad_id) { setSketch(null); return }
+    let gone = false
+    sketchPicture(project.id, page.pad_id).then((p) => { if (!gone) setSketch(p) }).catch(() => { if (!gone) setSketch(null) })
+    return () => { gone = true }
+  }, [exporting, page.pad_id, project.id])
   const [working, setWorking] = useState(false)
   /** The photograph open in the gallery, and whether its label is waiting to be typed. */
   const [viewing, setViewing] = useState<{ path: string; fresh: boolean } | null>(null)
@@ -1024,9 +1051,9 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
         </div>
         <p className="muted small">On your firm’s template, filled in from the page. Change anything here; the page stays as it is.</p>
         {empty.length > 0 && <p className="notice nb-empty-warn">Left out — nothing under {empty.length === 1 ? 'this category' : 'these categories'}: {empty.join(', ')}.</p>}
-        {visit ? (
+        {visit && sketch === undefined ? <p className="muted">Getting the sketch ready…</p> : visit ? (
           <IssueForm key={page.id} kind="field_report" sheetKey={page.id}
-            photos={page.photos.map((path) => ({ path, label: label(path) }))}
+            photos={[...page.photos.map((path) => ({ path, label: label(path) })), ...(sketch ? [{ path: sketch, label: 'Sketch', use: false }] : [])]}
             observations={own}
             prefill={{
             'fr.date': day,

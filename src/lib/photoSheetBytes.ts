@@ -39,9 +39,9 @@ export async function photosForPdf(project: ProjectStore, state: SheetState): Pr
 }
 
 /** The dialog's state for a set of photographs, keeping what was decided about each before. */
-export function sheetFor(photos: { path: string; label: string }[], kept: SheetState | null): SheetState {
+export function sheetFor(photos: { path: string; label: string; use?: boolean }[], kept: SheetState | null): SheetState {
   const was = new Map((kept?.items ?? []).map((i) => [i.path, i]))
-  const fresh = photos.map((p) => was.get(p.path) ?? { path: p.path, label: p.label, use: true })
+  const fresh = photos.map((p) => was.get(p.path) ?? { path: p.path, label: p.label, use: p.use ?? true })
   // What was put in an order stays in it; photographs taken since go on the end.
   const order = new Map((kept?.items ?? []).map((i, n) => [i.path, n]))
   fresh.sort((a, b) => (order.get(a.path) ?? 1e6) - (order.get(b.path) ?? 1e6))

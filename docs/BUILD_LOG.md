@@ -11,6 +11,20 @@ from it.
 
 ---
 
+## 2026-12-01 — Field report: observations reliably printed; sketches offered in the photographs
+
+- **Observations missing from the export** (Jacob: "it's gone now?"). The ribbons were prepared again every time
+  the form redrew, and preparing them (photos, and a drawing sheet for any tagged observation) takes long enough
+  that in use it was started over before it finished — so the report went without them. Now they are prepared
+  once per set of observations, the form says "Getting the N observations ready to print…", Issue waits for
+  them, and a failure is said rather than silent.
+- **Sketches** (Jacob: "sketches can be added to the pdf if chosen"). A page's sketch is drawn to a picture (on
+  white, kept on this device only as `sketch:<pad>`) and offered in the photographs behind the report, unticked —
+  choose it from "Left out" to print it, cropped and captioned like a photo. For a group of pages, each page's
+  sketch. `t_sketchpdf.py`.
+
+---
+
 ## 2026-12-01 — Form templates: attach an item under another; Observations shown in the field report template
 
 - **Attach under** (Jacob: "attach one item to the bottom of another so they shift as they expand"). Any item can be
