@@ -81,6 +81,13 @@ export function FirmProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t)
   }, [firm])
   const role = firm ? roles[firm.id] ?? null : null
+  // The firm's own colour, for the titles that are the firm's work (Jacob, 12/1: a punch list's
+  // name, a field report's title): --brand, with the app's green when a firm has none.
+  useEffect(() => {
+    const c = firm?.accent_color
+    if (c && /^#[0-9a-f]{3,8}$/i.test(c)) document.documentElement.style.setProperty('--brand', c)
+    else document.documentElement.style.removeProperty('--brand')
+  }, [firm?.accent_color])
 
   if (loading) return <div className="signin"><p className="muted">Loading…</p></div>
   if (error) return <div className="signin"><div className="notice error">{error}</div></div>

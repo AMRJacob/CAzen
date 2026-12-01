@@ -4307,3 +4307,7 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .pn-spot.pn-act.danger { color: #a23a2a; }
 .pn-spot.pn-act:disabled { opacity: .35; }
 .phone-nav { transition-property: width, height, transform; }
+
+/* Titles of the work itself in the firm's colour (12/1): a punch list's name, a field-notes page's title. */
+.pb-page-head .pb-name, .nb-paper .nb-title { color: var(--brand, var(--ink)); }
+.pb-page-head .pb-name::placeholder, .nb-paper .nb-title::placeholder { color: color-mix(in srgb, var(--brand, #b3b8b1) 45%, transparent); }

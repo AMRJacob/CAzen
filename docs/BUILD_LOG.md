@@ -11,6 +11,17 @@ from it.
 
 ---
 
+## 2026-12-01 — Punch PDF: no heading alone at a page foot; titles in the firm's colour
+
+- **Page breaks.** A location heading is placed only where its first item fits under it; otherwise both go to the
+  next page (Jacob's screenshot: "CABIN 2 - LIVING ROOM" alone at the foot of page 1). Ribbons are measured before
+  they are placed. `t_punchbreak.py` exports ten lists with the break falling at different points; no heading is
+  left alone on any page.
+- **Titles in the firm's colour.** A punch list's name and a field-notes page's title use the firm's accent colour
+  (`--brand`, set from the firm's colour in Settings; the app's ink when there is none).
+
+---
+
 ## 2026-12-01 — Punch lists: the by-building option taken out
 
 Jacob: "I don't think we are using the different building option any more." Checked first: of 10 punch lists

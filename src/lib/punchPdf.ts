@@ -219,29 +219,34 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
   const top0 = added.length ? Math.max(head.top, ry0 + 4) : head.top, topN = head.cont.top, bottom = head.cont.bottom
   let y = top0
   const room = (h: number) => { if (y + h > bottom && y > (page === 0 ? top0 : topN)) { page++; y = topN } }
+  // Each ribbon measured first, so a heading can be kept with the item under it.
+  const measure = (item: RibbonItem) => {
+    // With nothing to show beside it, an item's words take the whole width of its ribbon.
+    const pictured = item.photos.length > 0 || !!item.drawing
+    const textW = (pictured ? TEXT_W : W) - 2 * PAD
+    const lines: Lines = {
+      name: safe(item.name), room: safe((item.room ?? '').toUpperCase()),
+      title: wrap(safe(item.title), bold, 9.5, textW),
+      detail: item.detail ? wrap(safe(item.detail), font, 8, textW).slice(0, 14) : [],
+      tags: safe([item.trade, ...item.tags].filter(Boolean).join('  ·  ')),
+      status: item.closed ? 'CLOSED' : '',
+    }
+    const textH = PAD + lineH(9) + (lines.room ? lineH(7.5) : 0) + lines.title.length * lineH(9.5) + (lines.detail.length ? 3 + lines.detail.length * lineH(8) : 0) + (lines.tags ? 3 + lineH(7) : 0) + PAD
+    let rows = rowsOf(item, PIC_W)
+    // A ribbon never runs past a page: pictures beyond what one page holds are left off, and said.
+    const most = Math.max(1, Math.floor((bottom - topN - 2 * PAD) / (PIC_H + PIC_GAP)))
+    if (rows.length > most) rows = rows.slice(0, most)
+    const picH = rows.length ? PAD + rows.length * PIC_H + (rows.length - 1) * PIC_GAP + PAD : 0
+    return { h: Math.max(textH, picH, 34), lines, rows, textW }
+  }
   for (const g of doc.groups) {
-    if (g.name) { room(HEAD_H + 40); placed.push({ page, y, kind: 'heading', text: g.name, h: HEAD_H }); y += HEAD_H }
-    for (const item of g.items) {
-      // With nothing to show beside it, an item's words take the whole width of its ribbon.
-      const pictured = item.photos.length > 0 || !!item.drawing
-      const textW = (pictured ? TEXT_W : W) - 2 * PAD
-      const lines: Lines = {
-        name: safe(item.name), room: safe((item.room ?? '').toUpperCase()),
-        title: wrap(safe(item.title), bold, 9.5, textW),
-        detail: item.detail ? wrap(safe(item.detail), font, 8, textW).slice(0, 14) : [],
-        tags: safe([item.trade, ...item.tags].filter(Boolean).join('  ·  ')),
-        status: item.closed ? 'CLOSED' : '',
-      }
-      const textH = PAD + lineH(9) + (lines.room ? lineH(7.5) : 0) + lines.title.length * lineH(9.5) + (lines.detail.length ? 3 + lines.detail.length * lineH(8) : 0) + (lines.tags ? 3 + lineH(7) : 0) + PAD
-      let rows = rowsOf(item, PIC_W)
-      // A ribbon never runs past a page: pictures beyond what one page holds are left off, and said.
-      const most = Math.max(1, Math.floor((bottom - topN - 2 * PAD) / (PIC_H + PIC_GAP)))
-      if (rows.length > most) rows = rows.slice(0, most)
-      const picH = rows.length ? PAD + rows.length * PIC_H + (rows.length - 1) * PIC_GAP + PAD : 0
-      const h = Math.max(textH, picH, 34)
-      room(h + 6)
-      placed.push({ page, y, kind: 'item', item, h, lines, rows, textW })
-      y += h + 6
+    const sized = g.items.map((item) => ({ item, ...measure(item) }))
+    // A heading never sits alone at the foot of a page (Jacob, 12/1): it goes over with its first item.
+    if (g.name) { room(HEAD_H + (sized[0] ? sized[0].h + 6 : 0)); placed.push({ page, y, kind: 'heading', text: g.name, h: HEAD_H }); y += HEAD_H }
+    for (const s of sized) {
+      room(s.h + 6)
+      placed.push({ page, y, kind: 'item', item: s.item, h: s.h, lines: s.lines, rows: s.rows, textW: s.textW })
+      y += s.h + 6
     }
   }
   const pages = page + 1
