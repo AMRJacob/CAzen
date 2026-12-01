@@ -11,6 +11,38 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 07:40 CST (the sheet laid out at its zoomed size when it stops)
+
+Jacob, 07:04 / 07:06: on the iPhone, with the new build loaded (Settings showed 3d89a90), A104
+— the RCP — is still pixelated, and zoomed in it **never sharpens**.
+
+**Cause, as read from the code, not seen on an iPhone.** The viewer zooms the sheet by scaling one
+layer marked `will-change: transform` (`.sv-page`). A phone keeps such a layer at the size it was
+laid out at and magnifies it, so the sharp redraw of the part in view (`useDetailRender`) was
+painted into a layer the size of the fitted sheet and stretched with it. The tagging screen had
+the same fault on 11/20; laying its page out at the zoomed size fixed it, and Jacob confirmed that
+on his phone at 16:47 that day.
+
+- **`usePageZoom`**: while the sheet moves it is still scaled as a picture (smooth); 160 ms after
+  it stops, it is laid out at its zoomed size — width and height × zoom, translate only, no
+  `will-change` — with class `laid` and `--sv-k` = zoom. The first touch turns it back.
+- The detail canvas is placed in percentages of the page, so it sits right in both modes.
+  Observation dots keep growing with the sheet in the laid-out mode (`scale(var(--sv-k))` about
+  their pin point).
+- **A refused canvas no longer stops sharpening for good.** When a phone short of canvas memory
+  gave no drawing surface, the redraw threw with the piece still marked as being made, so it was
+  never asked for again. Now it asks for half the pixels next time (down to an eighth); the whole
+  page falls back to a quarter, then less, and the detail knows what the page was really drawn at.
+- Same code serves the PDF previews (`PdfPreview`).
+- `checks/t_laid.py` (desk and `phone`): page, drawing and an observation dot are in the same place
+  (within 0.5 px) moving and at rest; the detail is drawn over the view; a drag turns it back and
+  the detail moves with the page; it settles again. `t_zoom` (nothing blank, sharp after ~0.6 s),
+  `t_move`, `t_steady` rerun. **`t_frames` at CPU ÷4 drops most pan frames — identical on the build
+  before this change** (272 of 274), so not from it; it was 5 of 334 on 11/19, before the 12 MP page.
+  **Whether the iPhone now sharpens is not known until it is seen on the phone.**
+
+---
+
 # Checkpoint — 2026-11-30, 18:30 CST (punch lists as a book; the observation window in four parts; version number)
 
 Jacob, 17:03: titles autofilled from earlier ones; the observation types (Non-conforming…) are

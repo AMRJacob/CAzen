@@ -51,13 +51,54 @@ export function usePageZoom(
   const width = fitWidth
   const height = fitWidth / aspect
 
+  /**
+   * The sheet at rest is laid out at its zoomed size; while it moves it is a picture, scaled.
+   *
+   * Scaling the whole page as one layer is what keeps a pinch smooth: the compositor stretches
+   * pixels it already has. But a phone keeps that layer at the size it was laid out at, however
+   * far it is stretched — so on an iPhone the sharp redraw of the part in view was painted into
+   * a layer the size of the fitted sheet and magnified with it, and nothing ever sharpened
+   * (Jacob, 12/1: A104 at full zoom, "it doesn't sharpen"; the tagging screen had the same fault
+   * on 11/20 and this is its fix). So a moment after the sheet stops moving it is laid out at
+   * the size it is shown — width and height times the zoom, no scale, no will-change — and the
+   * phone paints it, and the detail over it, at the screen's own resolution. The first touch
+   * turns it back into a picture.
+   *
+   * Everything on the page is placed in percentages, so it lands in the same place either way;
+   * `--sv-k` carries the zoom for what should keep growing with the sheet (the observation dots).
+   */
+  const settleTimer = useRef(0)
+  const laid = useRef(false)
+  const layOut = useCallback(() => {
+    const el = page.current
+    if (!el) return
+    const v = view.current
+    el.style.willChange = 'auto'
+    el.style.transform = `translate3d(${v.x}px, ${v.y}px, 0)`
+    el.style.width = `${width * v.zoom}px`
+    el.style.height = `${height * v.zoom}px`
+    el.style.setProperty('--sv-k', String(v.zoom))
+    el.classList.add('laid')
+    laid.current = true
+  }, [page, width, height])
+
   /** Put the transform on the element now, without waiting for React. */
   const paint = useCallback(() => {
     const el = page.current
     if (!el) return
     const v = view.current
+    if (laid.current) {
+      el.classList.remove('laid')
+      el.style.width = `${width}px`
+      el.style.height = `${height}px`
+      el.style.willChange = 'transform'
+      laid.current = false
+    }
     el.style.transform = `translate3d(${v.x}px, ${v.y}px, 0) scale(${v.zoom})`
-  }, [page])
+    window.clearTimeout(settleTimer.current)
+    settleTimer.current = window.setTimeout(layOut, 160)
+  }, [page, width, height, layOut])
+  useEffect(() => () => window.clearTimeout(settleTimer.current), [])
 
   const schedule = useCallback(() => {
     view.current.onMove?.()
@@ -353,6 +394,9 @@ const MAX_CANVAS_PIXELS = 16_000_000
 const BASE_PIXELS = 12_000_000
 const BASE_OVERSAMPLE = 1.5
 
+/** What each page's whole-page canvas was actually drawn at, when a phone made it draw smaller. */
+const drawnAt = new WeakMap<PDFPageProxy, number>()
+
 /** Device pixels per PDF point the whole-page canvas is drawn at. */
 function baseScaleOf(page: PDFPageProxy, cssWidth: number): number {
   const base = page.getViewport({ scale: 1 })
@@ -396,8 +440,18 @@ export function usePageRender(
       if (first) {
         c.width = w
         c.height = h
+        let ctx = c.getContext('2d')
+        let fvp = vp
+        // A phone short of canvas memory may refuse this size: try a quarter of the pixels, then less.
+        for (let k = 0.5; !ctx && k >= 0.125; k /= 2) {
+          fvp = page.getViewport({ scale: baseScaleOf(page, cssWidth) * k })
+          c.width = Math.floor(fvp.width); c.height = Math.floor(fvp.height)
+          ctx = c.getContext('2d')
+        }
+        if (!ctx) return
+        if (fvp !== vp) drawnAt.set(page, fvp.scale); else drawnAt.delete(page)
         shown.current = page
-        const t = page.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp })
+        const t = page.render({ canvas: c, canvasContext: ctx, viewport: fvp })
         task = t
         t.promise.catch(() => { if (shown.current === page) shown.current = null })
         return
@@ -454,6 +508,8 @@ export function useDetailRender(
     let making: Piece | null = null
     let settleAt = 0
     let last = ''
+    /** Cut each time the phone refuses a canvas: the share of the usual budget asked for. */
+    let shrink = 1
 
     const hide = () => {
       const c = detail.current
@@ -479,16 +535,16 @@ export function useDetailRender(
       if (!c || !area || !v) return
 
       const base = page.getViewport({ scale: 1 })
+      const height = cssWidth / (base.width / base.height)
       // The detail is only what is on screen, so it can afford a phone's full 3x density.
       const ratio = Math.min(window.devicePixelRatio || 1, 3)
       const pageScale = cssWidth / base.width            // CSS px per PDF point at 100%
       const wanted = pageScale * v.zoom * ratio          // device px per PDF point now
-      const baseScale = baseScaleOf(page, cssWidth)
+      const baseScale = drawnAt.get(page) ?? baseScaleOf(page, cssWidth)
       // At or below what the whole page was drawn at, it is already as sharp as the screen shows.
       if (wanted <= baseScale * 1.02) { if (drawn || making) hide(); return }
 
       const rect = (size ??= { width: area.clientWidth, height: area.clientHeight })
-      const height = cssWidth / (base.width / base.height)
       // What of the page is on screen, in the page's own CSS pixels.
       const x0 = Math.max(0, (0 - v.x) / v.zoom)
       const y0 = Math.max(0, (0 - v.y) / v.zoom)
@@ -516,7 +572,7 @@ export function useDetailRender(
       let padX = (x1 - x0) * 0.5, padY = (y1 - y0) * 0.5
       const pixels = (px: number, py: number, sc: number) => (((x1 - x0 + 2 * px) / pageScale) * sc) * (((y1 - y0 + 2 * py) / pageScale) * sc)
       // Within the canvas budget: give up margin first, then fineness.
-      const budget = MAX_CANVAS_PIXELS - BASE_PIXELS > 6_000_000 ? MAX_CANVAS_PIXELS - BASE_PIXELS : 8_000_000
+      const budget = (MAX_CANVAS_PIXELS - BASE_PIXELS > 6_000_000 ? MAX_CANVAS_PIXELS - BASE_PIXELS : 8_000_000) * shrink
       while (pixels(padX, padY, scale) > budget && (padX > (x1 - x0) * 0.05 || padY > (y1 - y0) * 0.05)) { padX *= 0.7; padY *= 0.7 }
       if (pixels(padX, padY, scale) > budget) scale = Math.sqrt(budget / pixels(padX, padY, 1))
       const left = Math.max(0, x0 - padX)
@@ -536,28 +592,40 @@ export function useDetailRender(
       // picture is soft for a moment and then it is sharp.
       task?.cancel()
       const piece: Piece = { left, top, right, bottom, scale }
-      making = piece
       const off = document.createElement('canvas')
       off.width = w
       off.height = h
-      const t = page.render({
+      // A phone short of canvas memory hands back no drawing surface. That used to throw here
+      // with the piece still marked as being made, so it was never asked for again and the
+      // sheet stayed soft for good. Now the next try asks for half as many pixels.
+      const ctx = off.getContext('2d')
+      if (!ctx) { off.width = off.height = 0; shrink = Math.max(0.125, shrink / 2); last = ''; return }
+      making = piece
+      let t: ReturnType<PDFPageProxy['render']>
+      try {
+        t = page.render({
         canvas: off,
-        canvasContext: off.getContext('2d')!,
+        canvasContext: ctx,
         viewport: vp,
         // Slide the page under the canvas so only this rectangle lands on it.
         transform: [1, 0, 0, 1, -sx, -sy],
       })
+      } catch { making = null; off.width = off.height = 0; shrink = Math.max(0.125, shrink / 2); last = ''; return }
       task = t
       t.promise.then(() => {
         if (making !== piece || !detail.current) { off.width = off.height = 0; return }
         const d = detail.current
         d.width = w
         d.height = h
-        d.getContext('2d')!.drawImage(off, 0, 0)
-        d.style.left = `${left}px`
-        d.style.top = `${top}px`
-        d.style.width = `${right - left}px`
-        d.style.height = `${bottom - top}px`
+        const dc = d.getContext('2d')
+        if (!dc) { making = null; task = null; off.width = off.height = 0; shrink = Math.max(0.125, shrink / 2); last = ''; return }
+        dc.drawImage(off, 0, 0)
+        // In percentages of the page, so it sits right whether the page is laid out at its
+        // zoomed size or scaled as a picture.
+        d.style.left = `${(left / cssWidth) * 100}%`
+        d.style.top = `${(top / height) * 100}%`
+        d.style.width = `${((right - left) / cssWidth) * 100}%`
+        d.style.height = `${((bottom - top) / height) * 100}%`
         d.style.display = 'block'
         drawn = piece
         making = null
