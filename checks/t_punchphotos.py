@@ -70,6 +70,12 @@ with sync_playwright() as p:
     pg.keyboard.type('North jamb, daylight at head'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
     print('closed; caption on the photo:', pg.locator('.pb-with-photo').first.get_attribute('title'))
     pg.locator('.pb-title').press('Enter'); pg.wait_for_timeout(1500)
+    # Several brought in from the library: the tools open on the first, › to the next.
+    pg.locator('.pb-add input[type=file][multiple]').set_input_files(['/tmp/ph1.jpg','/tmp/ph2.jpg']); pg.wait_for_selector('.photo-viewer', timeout=10000); pg.wait_for_timeout(300)
+    print('two uploaded: viewer opens on', pg.locator('.photo-viewer .nb-light-foot span').first.inner_text(), '| asks:', pg.evaluate("document.activeElement.getAttribute('aria-label')"))
+    pg.locator('.photo-viewer button[aria-label="Next photograph"]').tap(); pg.wait_for_timeout(200); print('› →', pg.locator('.photo-viewer .nb-light-foot span').first.inner_text())
+    pg.locator('.photo-viewer .nb-light-foot button:has-text("Done")').tap(); pg.wait_for_timeout(200)
+    for _ in range(2): pg.locator('.pb-with-photo button[aria-label="Take this photo off"]').first.tap(); pg.wait_for_timeout(150)
     x=[r for r in state['sent'] if r['title']=='Storefront sealant gap'][0]
     print('sent with captions:', list((x.get('photo_labels') or {}).values()))
     # An existing item with photos: its form's photos open in the same viewer; Draw on it.

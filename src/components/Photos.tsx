@@ -53,8 +53,9 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
       setBusy((n) => n - 1)
     }
     if (kept.length) onChange([...paths, ...kept])
-    // One photograph just taken is asked what it shows, there and then, as on a field-notes page.
-    if (kept.length === 1 && onLabels) setViewing({ path: kept[0], fresh: true })
+    // The photo tools open as soon as a photograph is taken or brought in (Jacob, 12/1), on the
+    // first of them, asking what it shows; ‹ › go through the rest.
+    if (kept.length && onLabels) setViewing({ path: kept[0], fresh: true })
     if (input.current) input.current.value = ''
     if (library.current) library.current.value = ''
   }

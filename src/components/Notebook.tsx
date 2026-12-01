@@ -942,9 +942,9 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
     setWorking(false)
     if (!kept.length) return
     change({ photos: [...page.photos, ...kept] })
-    // One photograph just taken is asked what it shows, there and then. A handful brought in
-    // from the library are not each interrupted for.
-    if (kept.length === 1) setViewing({ path: kept[0], fresh: true })
+    // The photo tools open as soon as a photograph is taken or brought in (Jacob, 12/1), on the
+    // first of them, asking what it shows; ‹ › go through the rest.
+    setViewing({ path: kept[0], fresh: true })
   }
 
   const label = (path: string) => page.photo_labels?.[path] ?? ''

@@ -330,8 +330,9 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       catch (e) { onTrouble(message(e)) }
       finally { setKeeping((n) => n - 1) }
     }
-    // One photograph just taken is asked what it shows, there and then, as on a field-notes page.
-    if (kept.length === 1) setQViewing({ path: kept[0], fresh: true })
+    // The photo tools open as soon as a photograph is taken or brought in (Jacob, 12/1), on the
+    // first of them, asking what it shows; ‹ › go through the rest.
+    if (kept.length) setQViewing({ path: kept[0], fresh: true })
   }
 
   const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
