@@ -4438,3 +4438,10 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .pick-menu-confirm .row-actions button { flex: 1; text-align: center; }
 
 .register .edit-error { white-space: normal; max-width: 260px; margin-top: 6px; text-align: left; font-size: 12px; color: var(--danger, #b03a2e); }
+
+/* Change register: the number opens the PDF; subject and cost are typed into their cells. */
+.register td.reg-opens { cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.register td.reg-opens:hover { text-decoration-color: currentColor; color: var(--moss); }
+.register td.reg-typable, .register td.pr-cost { cursor: text; }
+.register td.reg-typable:hover, .register td.pr-cost:hover { background: var(--wash); }
+.register .reg-cell-input { width: 100%; min-width: 160px; }

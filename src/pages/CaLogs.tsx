@@ -3,13 +3,14 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { usePref } from '../lib/prefs'
 import IssueForm from './IssueForm'
 import { FORM_LABELS, usDate } from '../lib/templates/fields'
-import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prPrice, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, deleteIssued, ISSUANCE_FOR, uncover, withChange, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
+import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, deleteIssued, ISSUANCE_FOR, uncover, withChange, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
 import { UPLOADED, useUploads } from '../lib/uploadHost'
 import { listCurrentSheets } from '../lib/sheets'
 import { money as asMoney, NOTHING } from '../lib/money'
 import { money as readMoney } from '../lib/sovPaste'
 import { MoneyInput } from '../components/MoneyInput'
-import { openFile, type ProjectStore } from '../lib/files'
+import { openFile, readFile, type ProjectStore } from '../lib/files'
+import { PdfPreview } from '../components/PdfPreview'
 import { listIssuanceSections, listIssuanceSheets } from '../lib/sheets'
 import { assembleChangeDocument, bundleName, saveBundle } from '../lib/pdf/bundle'
 import { effectiveOrder } from '../lib/disciplines'
@@ -180,6 +181,15 @@ export default function CaLogs() {
 
   // Proposal requests no change order has taken up yet, for the attach picker.
   const loose = useMemo(() => (rows ?? []).filter((r) => r.kind === 'pr' && !r.rolledInto), [rows])
+  /** A document's PDF shown in the app, over the register. */
+  const [viewing, setViewing] = useState<{ title: string; bytes: Uint8Array; path: string } | null>(null)
+  async function view(r: RegisterRow) {
+    if (!current || !r.file_path) return
+    try {
+      const bytes = await readFile(current, r.file_path)
+      setViewing({ title: [r.number, r.title].filter(Boolean).join(' · ') || FORM_LABELS[r.kind], bytes, path: r.file_path })
+    } catch (e) { setError(message(e)) }
+  }
   const uploads = useUploads()
   /**
    * Sheets for a change document, from here: the upload screen opens set to this document, and the
@@ -237,6 +247,10 @@ export default function CaLogs() {
 
   return (
     <section>
+      {viewing && current && (
+        <PdfPreview flow bytes={viewing.bytes} title={viewing.title} onClose={() => setViewing(null)}
+          onDownload={() => { void openFile(current, viewing.path).catch((e) => setError(message(e))) }} />
+      )}
       <div className="page-head">
         <div>
           <PageTitle>Change documents</PageTitle>
@@ -311,6 +325,7 @@ export default function CaLogs() {
               <Row key={r.id} cols={cols} row={r} project={current} loose={loose} orders={orders} onValues={patchRow}
                 inOrder={!!r.rolledInto && r.kind === 'pr'}
                 onUpload={() => void uploadFor(r)}
+                onView={() => void view(r)}
                 onNewOrder={async () => {
                   if (!current) return
                   try { await startChangeOrder(current.id, [r.id], orders[orders.length - 1]?.number ?? null); load() } catch (e) { setError(message(e)) }
@@ -358,7 +373,7 @@ function DownloadChange({ row, project, onError }: { row: RegisterRow; project: 
   )
 }
 
-function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload, onValues, attaching, onAttach, onChanged, onError }: {
+function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload, onView, onValues, attaching, onAttach, onChanged, onError }: {
   /** The project's change orders, for an approved proposal request to go in. */
   orders: RegisterRow[]
   /** The columns, in the order this person has put them. */
@@ -367,6 +382,8 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload,
   onNewOrder: () => void
   /** Upload this document's sheets as a set filed under it, or open its set to add or move pages. */
   onUpload: () => void
+  /** Show this document's PDF in the app. */
+  onView: () => void
   /** A proposal request listed under the change order it is in. */
   inOrder: boolean
   onValues: (id: string, values: Record<string, string>) => void
@@ -390,9 +407,25 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload,
     const n = costTyped.trim() ? readMoney(costTyped) : null
     setCostTyped(null)
     if (costTyped.trim() && n == null) { onError('That cost is not a figure.'); return }
-    if (n === prPrice(row)) return
-    try { onValues(row.id, await setPrResponse(row, { price: n })); onChanged() } catch (e) { onError(message(e)) }
+    if (n === (costIsOwn(row) ? cost : null)) return
+    try {
+      if (row.kind === 'pr') onValues(row.id, await setPrResponse(row, { price: n }))
+      else await setIssuedDetails(row.id, { number: row.number, title: row.title, issued_at: row.issued_at, values: withChange(row, n, daysAreOwn(row) ? days : null) })
+      onChanged()
+    } catch (e) { onError(message(e)) }
   }
+  const [subjectTyped, setSubjectTyped] = useState<string | null>(null)
+  async function saveSubject() {
+    if (subjectTyped === null) return
+    const v = subjectTyped.trim()
+    setSubjectTyped(null)
+    if (v === subject.trim()) return
+    const key = `${row.kind.split('_')[0]}.title`
+    const values = { ...(row.values ?? {}) }
+    if (key in values || v) { if (v) values[key] = v; else delete values[key] }
+    try { await setIssuedDetails(row.id, { number: row.number, title: v || null, issued_at: row.issued_at, values }); onChanged() } catch (e) { onError(message(e)) }
+  }
+
   const [uploading, setUploading] = useState(false)
   async function uploadOrder(f: File) {
     if (!project) return
@@ -486,23 +519,33 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload,
           </td>
         </tr>
       ) : (
-      <tr className={[row.file_path ? 'opens' : '', row.kind === 'change_order' ? 'reg-co-head' : '', inOrder ? 'reg-in-co' : ''].filter(Boolean).join(' ') || undefined}
+      <tr className={[row.kind === 'change_order' ? 'reg-co-head' : '', inOrder ? 'reg-in-co' : ''].filter(Boolean).join(' ') || undefined}
         // A right-click edits the row, as it does on the drawings and the sets.
         // A proposal request's right-click (or long press) sets its status; Edit is in that menu too.
         onContextMenu={(e) => { e.preventDefault(); setAskDelete(false); setStatusMenu({ x: e.clientX, y: e.clientY }) }}
         {...touchHandlers}
-        onClick={(e) => {
-          if (statusMenu) return
-          if (!row.file_path || !project) return
-          if ((e.target as HTMLElement).closest('button, a, select, input')) return
-          openFile(project, row.file_path).catch((err) => onError(message(err)))
-        }}>
+>
         {cols.map((c) => <Fragment key={c}>{({
-          number: <td className="mono reg-num">{row.number ?? "—"}</td>,
+          // The number opens the document's PDF (its cover, for a set) in the app.
+          number: <td className={`mono reg-num${row.file_path ? ' reg-opens' : ''}`} title={row.file_path ? 'Open the cover' : 'No PDF on this entry yet'}
+            onClick={(e) => {
+              // Not the end of a text selection dragged from another cell (Jacob, 16:07).
+              if (!row.file_path || statusMenu || (window.getSelection()?.toString() ?? '') !== '') return
+              e.stopPropagation(); onView()
+            }}>{row.number ?? "—"}</td>,
           type: <td className="nowrap">{FORM_LABELS[row.kind]}</td>,
-          subject: <td className="col-title">
-          {subject}
-          {row.kind === 'change_order' && !row.file_path && <span className="covers"> · no document yet</span>}
+          // The subject is typed straight into its cell; clicking away (or Enter) saves it.
+          subject: <td className="col-title reg-typable" onClick={(e) => { e.stopPropagation(); if (subjectTyped === null && !statusMenu) setSubjectTyped(subject) }}>
+          {subjectTyped === null ? (
+            <>
+              {subject || <span className="muted">add a subject</span>}
+              {row.kind === 'change_order' && !row.file_path && <span className="covers"> · no document yet</span>}
+            </>
+          ) : (
+            <input className="reg-cell-input" autoFocus value={subjectTyped} aria-label={`Subject of ${row.number ?? 'this document'}`}
+              onChange={(e) => setSubjectTyped(e.target.value)} onBlur={() => void saveSubject()}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); else if (e.key === 'Escape') setSubjectTyped(null) }} />
+          )}
         </td>,
           status: <td className="col-status nowrap">
           {decision && (
@@ -513,17 +556,18 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload,
         </td>,
           issued: <td className="col-date">{usDate(new Date(row.issued_at))}</td>,
           // A proposal request's cost is typed straight into its cell; the change order it is in adds them up.
-          cost: row.kind === 'pr' ? (
-            <td className="right nowrap col-chg pr-cost" onClick={(e) => { e.stopPropagation(); if (costTyped === null) setCostTyped(cost == null ? '' : asMoney(cost)) }}
-              title={costTyped === null ? 'Click to enter the cost' : undefined}>
+          // The cost is typed straight into its cell for every document; clicking away saves it. A
+          // proposal request's is its price; a change order with none of its own shows its PRs' sum.
+          cost: (
+            <td className={`right nowrap col-chg pr-cost${costIsOwn(row) || costTyped !== null ? '' : ' summed'}`}
+              onClick={(e) => { e.stopPropagation(); if (costTyped === null && !statusMenu) setCostTyped(costIsOwn(row) && cost != null ? asMoney(cost) : '') }}
+              title={costTyped === null ? (costIsOwn(row) || cost == null ? 'Click to enter the cost' : 'Added up from the proposal requests it covers — click to enter its own') : undefined}>
               {costTyped === null ? (cost == null ? <span className="muted">add cost</span> : asMoney(cost)) : (
-                <MoneyInput className="right" autoFocus value={costTyped} placeholder="$0.00" aria-label={`Cost of ${row.number ?? 'this proposal request'}`}
+                <MoneyInput className="right" autoFocus value={costTyped} placeholder="$0.00" aria-label={`Cost of ${row.number ?? 'this document'}`}
                   onChange={setCostTyped} onBlur={() => void saveCost()}
                   onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); else if (e.key === 'Escape') setCostTyped(null) }} />
               )}
             </td>
-          ) : (
-            <td className={`right nowrap col-chg${costIsOwn(row) ? '' : ' summed'}`} title={costIsOwn(row) ? undefined : 'Added up from the proposal requests it covers'}>{cost == null ? NOTHING : asMoney(cost)}</td>
           ),
           time: <td className={`right nowrap col-chg${daysAreOwn(row) ? '' : ' summed'}`}>{days == null ? NOTHING : daysText(days)}</td>,
         } as Record<RegCol, React.ReactNode>)[c]}</Fragment>)}
