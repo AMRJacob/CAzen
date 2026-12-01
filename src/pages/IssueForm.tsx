@@ -17,6 +17,7 @@ import { listIssued, nextNumber, openIssued, saveIssued, type IssuedForm } from 
 import { DIVISION_OPTIONS, divisionFor, nextInSection, normaliseSection, sectionOf } from '../lib/csi'
 import { db } from '../lib/supabase'
 import { defaultLayout } from '../lib/templates/defaults'
+import { exportName } from '../lib/exportName'
 import { FORM_LABELS, firmValues, headingsIn, inputFieldsFor, outlineOf, tradeSuggestions, usDate, withHeading, type FieldDef } from '../lib/templates/fields'
 import { momentOf, weatherAt } from '../lib/weather'
 import { prependTo, renderForm, tailWidth, type TailBlock } from '../lib/templates/render'
@@ -259,11 +260,13 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
         })
       }
       const num = Object.entries(v).find(([k]) => k.endsWith('.number') && !k.startsWith('project.'))?.[1]
-      const name = `${[v['project.number'], FORM_LABELS[kind], num].filter(Boolean).join(' - ')}.pdf`
+      // Project name - report type - date (Jacob, 12/1); a numbered form keeps its number with its type.
+      const day = Object.entries(v).find(([k, x]) => k.endsWith('.date') && !k.startsWith('project.') && x)?.[1]
+      const name = exportName(v['project.name'] || project?.name, [FORM_LABELS[kind], num].filter(Boolean).join(' '), day)
       if (mode === 'preview') { setPreview({ bytes, name }); return }
       download(bytes, name)
       if (project && isConfigured) {
-        await saveIssued(project, kind, v, bytes)
+        await saveIssued(project, kind, v, bytes, name)
         setOverrides({})
         setAttachment(null)
         await loadLog()

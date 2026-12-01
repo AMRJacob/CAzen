@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-01 — Export file names: project name - report type - date
+
+- Forms (field reports, meeting notes, RFIs, ASIs…), punch lists and agendas download as "Stand-in Office - Field report FR-001 - 2026-12-01.pdf": the project's name, the kind of report (with its number when it has one; a punch list with its name), and the report's own date as year-month-day. An issued form is kept in the project's folders under the same name. Drawing-set bundles keep their own name (number, name, date, set).
+
+---
+
 ## 2026-12-01 — Field report closing line after the observations
 
 - With photographs attached, the report now ends "END OF MEETING NOTES - SEE ATTACHMENT FOR DOCUMENTATION PHOTOGRAPHS", printed after the Observations (in the notes' type) rather than at the end of the notes. With no observations it stays at the end of the notes. Checked in the issued PDF: observations, then the line, then the photo pages with their captions.

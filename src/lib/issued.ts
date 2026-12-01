@@ -34,7 +34,7 @@ const SECTION_FOR: Record<FormKind, string> = {
   addendum: SECTIONS.addenda,
 }
 
-export async function saveIssued(project: ProjectStore, kind: FormKind, values: Record<string, string>, pdf: Uint8Array) {
+export async function saveIssued(project: ProjectStore, kind: FormKind, values: Record<string, string>, pdf: Uint8Array, fileName?: string) {
   const client = db()
   const projectId = project.id
   const { data: u } = await client.auth.getUser()
@@ -43,7 +43,8 @@ export async function saveIssued(project: ProjectStore, kind: FormKind, values: 
   const title = ['sub.title', 'addendum.title', 'asi.title', 'rfi.subject', 'pr.title', 'ccd.title', 'fr.date'].map((k) => values[k]).find(Boolean) ?? null
   // In a project folder: "06 ASIs\ASI-003 Revised Storefront.pdf". Dates use dashes, which Windows allows.
   const label = [number, title].filter(Boolean).join(' ').replace(/\//g, '-') || id
-  const path = await putFile(project, pdf, `${projectId}/forms/${kind}/${id}.pdf`, { dirs: [SECTION_FOR[kind]], name: `${label}.pdf` })
+  // Saved in the project's folders under the same name it was downloaded with (12/1).
+  const path = await putFile(project, pdf, `${projectId}/forms/${kind}/${id}.pdf`, { dirs: [SECTION_FOR[kind]], name: fileName ?? `${label}.pdf` })
   const { error } = await client.from('issued_forms').insert({
     id, project_id: projectId, kind, number, title, values, file_path: path, issued_by: u.user?.id,
   })

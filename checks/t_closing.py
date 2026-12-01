@@ -25,6 +25,6 @@ with sync_playwright() as p:
     doc=fitz.open(d.value.path()); pg1=doc[0]
     txt=''.join(p_.get_text() for p_ in doc)
     i_obs=txt.find('OBSERVATIONS'); i_end=txt.find('END OF MEETING NOTES - SEE ATTACHMENT FOR DOCUMENTATION PHOTOGRAPHS'); i_cap=txt.upper().find('EAST WALL')
-    print('order: observations at',i_obs,'| closing at',i_end,'| photo page caption at',i_cap,'| closing after observations and before photos:', 0<=i_obs<i_end<i_cap, '| old wording gone:', 'SEE ATTACHMENT FOR PHOTOGRAPHS' not in txt)
+    print('file:', d.value.suggested_filename); print('order: observations at',i_obs,'| closing at',i_end,'| photo page caption at',i_cap,'| closing after observations and before photos:', 0<=i_obs<i_end<i_cap, '| old wording gone:', 'SEE ATTACHMENT FOR PHOTOGRAPHS' not in txt)
     doc[0].get_pixmap(dpi=80).save('closing_pdf.png')
     print('errors:',errs); b.close()

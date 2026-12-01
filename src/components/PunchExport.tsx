@@ -10,6 +10,7 @@ import { photoUrl } from '../lib/photos'
 import type { Observation } from '../lib/observations'
 import { arranged, LOOK_EVENT } from '../lib/ribbonLook'
 import { ArrangePhotos } from './ArrangePhotos'
+import { exportName } from '../lib/exportName'
 import { headerFieldsOf } from '../lib/punch'
 import { markOf, type Tag } from '../lib/tags'
 import { photoForPrint, sheetPainter, type Picture } from '../lib/punchImages'
@@ -190,7 +191,7 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
     const url = URL.createObjectURL(new Blob([bytes.current as BlobPart], { type: 'application/pdf' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `${[project.number, 'Punch List', page.visited_on, page.title].filter(Boolean).join(' ')}.pdf`
+    a.download = exportName(project.name, page.title?.trim() ? `Punch List (${page.title.trim()})` : 'Punch List', page.visited_on)
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }

@@ -14,6 +14,7 @@ import { loadLayouts } from '../lib/templates/store'
 import { AGENDA } from '../lib/templates/defaults'
 import { firmValues, usDate } from '../lib/templates/fields'
 import { renderForm } from '../lib/templates/render'
+import { exportName } from '../lib/exportName'
 
 /**
  * A meeting agenda on a notebook page (Jacob, 11/23: a block in either book, picked up from an
@@ -136,7 +137,7 @@ export function AgendaBlock({ title, widget, onSave, page, observations, types, 
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
       const a = document.createElement('a')
       a.href = url
-      a.download = `${[current?.number, 'Agenda', page.visited_on].filter(Boolean).join(' ')}.pdf`
+      a.download = exportName(current?.name, 'Agenda', page.visited_on)
       document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 30_000)
     } catch (e) { onTrouble(message(e)) } finally { setMaking(false) }
