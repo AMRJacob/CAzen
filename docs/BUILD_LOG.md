@@ -11,6 +11,15 @@ from it.
 
 ---
 
+## 2026-12-01 — Punch lists: the by-building option taken out
+
+Jacob: "I don't think we are using the different building option any more." Checked first: of 10 punch lists
+none was kept by building, and no observation had a building. The option is gone from the punch list's Settings
+window and from the new punch list form. The code behind it stays (a list that had it would keep it), and the
+Observations list's buildings are untouched. `t_punch.py` checks neither place offers it.
+
+---
+
 ## 2026-12-01 — Attendees per project; Save/Cancel on the circle menu; circle kept on screen; photos off a page
 
 - **Attendees are project specific.** The attendee picker lists this project's people and names from this

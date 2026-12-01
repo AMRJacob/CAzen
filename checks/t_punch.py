@@ -84,13 +84,8 @@ with sync_playwright() as p:
     print('added existing:', [(i[:8],p.get('also_on')==[lid]) for i,p in state['patches']])
     pg.select_option('.pb-bar select', 'trade'); pg.wait_for_timeout(200); print('by trade:', heads())
     print('pill sub-line without buildings:', pg.locator('.pb-item:has-text("Paint touch-up at door frame") .pb-item-sub').first.inner_text())
-    def buildings(on):
-        tap('.pb-gear'); tap('.obs-menu button:has-text("Settings")'); pg.wait_for_selector('.pb-settings')
-        box=pg.locator('.pb-set-opt input'); (box.check() if on else box.uncheck()); tap('.pb-set-end button'); pg.wait_for_timeout(600)
-    buildings(True)
-    print('turned on: sort options', pg.locator('.pb-bar select').first.locator('option').all_inner_texts(), '| building filter:', pg.locator('.pb-bar select[aria-label=Building]').count(), '| saved:', [v.get('widgets') for v in state['visits']][-1:])
-    print('pill sub-line with buildings:', pg.locator('.pb-item:has-text("Paint touch-up at door frame") .pb-item-sub').first.inner_text())
-    buildings(False)
+    tap('.pb-gear'); tap('.obs-menu button:has-text("Settings")'); pg.wait_for_selector('.pb-settings')
+    print('building option in settings (removed 12/1):', pg.locator('.pb-settings input[type=checkbox]').count(), '| on the new-list form:', pg.evaluate("document.querySelectorAll('.pb-new-opt').length")); tap('.pb-set-end button'); pg.wait_for_timeout(300)
     pg.select_option('.pb-bar select', 'room'); pg.wait_for_timeout(200)
     # Close one with its tick.
     pg.locator('.pb-item:has-text("Outlet cover missing") .pb-tick').click(); pg.wait_for_timeout(600)

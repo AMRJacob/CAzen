@@ -144,14 +144,12 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
   const navigate = useNavigate()
   const [day, setDay] = useState(today())
   const [name, setName] = useState('')
-  const [byBuilding, setByBuilding] = useState(false)
   const nameBox = useRef<HTMLInputElement>(null)
   const [menu, setMenu] = useState<{ l: SiteVisit; x: number; y: number; at: number } | null>(null)
   const [asking, setAsking] = useState<SiteVisit | null>(null)
   async function start() {
     try {
-      const p: SiteVisit = { ...buildVisit(project.id, 'punch'), visited_on: day, title: name.trim() || 'Punch list',
-        ...(byBuilding && canHoldWidgets() ? { widgets: { [PUNCH]: { buildings: true } } } : {}) }
+      const p: SiteVisit = { ...buildVisit(project.id, 'punch'), visited_on: day, title: name.trim() || 'Punch list' }
       await saveVisit(p)
       setName('')
       onMade(p)
@@ -171,9 +169,6 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
             aria-label="Name" onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void start() }} />
           <button className="primary" onClick={() => void start()}>Start it</button>
         </div>
-        {canHoldWidgets() && (
-          <label className="small pb-new-opt"><input type="checkbox" checked={byBuilding} onChange={(e) => setByBuilding(e.target.checked)} /> This punch list covers more than one building</label>
-        )}
       </div>
       {lists === null ? <p className="muted">Looking…</p> : !lists.length ? <p className="muted">No punch lists yet.</p> : (
         <ul className="pb-lists">
@@ -691,7 +686,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       )}
       {importing && <PunchImport room={room} onAdd={(l) => void importItems(l)} onClose={() => setImporting(false)} />}
       {setting && (
-        <PunchSettings fields={headerFieldsOf(page)} buildings={withBuildings} canBuildings={canHoldWidgets()}
+        <PunchSettings fields={headerFieldsOf(page)} buildings={withBuildings}
           onSave={saveSettings} onClose={() => setSetting(false)} />
       )}
       {asking && (

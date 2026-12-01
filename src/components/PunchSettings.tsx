@@ -2,22 +2,21 @@ import { useState } from 'react'
 import type { HeaderField } from '../lib/punchPdf'
 
 /**
- * A punch list's settings (Jacob, 12/1): kept out of the list itself so it stays simple. Whether
- * it is kept by building, and rows of its own for the PDF's header — a client's project number,
+ * A punch list's settings (Jacob, 12/1): kept out of the list itself so it stays simple. Rows of
+ * its own for the PDF's header — a client's project number,
  * the contractor, who walked it — added whenever, and printed under DATE and LOCATION.
  */
 const OFFERED = ['Client project no.', 'Contractor', 'Attendees']
 
-export function PunchSettings({ fields, buildings, canBuildings, onSave, onClose }: {
+export function PunchSettings({ fields, buildings, onSave, onClose }: {
   fields: HeaderField[]
   buildings: boolean
-  /** Whether this database keeps list settings (needs the page's settings column). */
-  canBuildings: boolean
   onSave: (next: { fields: HeaderField[]; buildings: boolean }) => void
   onClose: () => void
 }) {
   const [rows, setRows] = useState<HeaderField[]>(fields)
-  const [byBuilding, setByBuilding] = useState(buildings)
+  // The by-building option is no longer offered (Jacob, 12/1: not used); a list that has it keeps it.
+  const byBuilding = buildings
   const set = (i: number, patch: Partial<HeaderField>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)))
   const add = (label: string) => setRows((r) => [...r, { label, value: '' }])
   const unused = OFFERED.filter((o) => !rows.some((r) => r.label.trim().toLowerCase() === o.toLowerCase()))
@@ -29,9 +28,6 @@ export function PunchSettings({ fields, buildings, canBuildings, onSave, onClose
     <div className="take-ask" role="dialog" aria-label="Punch list settings" onClick={done}>
       <div className="take-card pb-settings" onClick={(e) => e.stopPropagation()}>
         <h3>Punch list settings</h3>
-        {canBuildings && (
-          <label className="pb-set-opt"><input type="checkbox" checked={byBuilding} onChange={(e) => setByBuilding(e.target.checked)} /> Covers more than one building <span className="muted small">— sort, filter and head the list by building</span></label>
-        )}
         <div className="pb-set-h">In the PDF header</div>
         <p className="muted small">Printed under DATE and LOCATION, in this order. Leave a value blank to keep the row off the PDF.</p>
         {rows.map((r, i) => (
