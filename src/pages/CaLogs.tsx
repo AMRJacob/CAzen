@@ -3,7 +3,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { usePref } from '../lib/prefs'
 import IssueForm from './IssueForm'
 import { FORM_LABELS, usDate } from '../lib/templates/fields'
-import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prPrice, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, deleteIssued, uncover, withChange, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
+import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prPrice, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, deleteIssued, ISSUANCE_FOR, uncover, withChange, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
+import { UPLOADED, useUploads } from '../lib/uploadHost'
+import { listCurrentSheets } from '../lib/sheets'
 import { money as asMoney, NOTHING } from '../lib/money'
 import { money as readMoney } from '../lib/sovPaste'
 import { MoneyInput } from '../components/MoneyInput'
@@ -114,6 +116,7 @@ function TotalRow({ cols, className, label, cost, days }: { cols: RegCol[]; clas
 
 export default function CaLogs() {
   const { current } = useProject()
+  const { firm } = useFirm()
   const [writing, setWriting] = useState<FormKind | null>(null)
   const [rows, setRows] = useState<RegisterRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -177,6 +180,33 @@ export default function CaLogs() {
 
   // Proposal requests no change order has taken up yet, for the attach picker.
   const loose = useMemo(() => (rows ?? []).filter((r) => r.kind === 'pr' && !r.rolledInto), [rows])
+  const uploads = useUploads()
+  /**
+   * Sheets for a change document, from here: the upload screen opens set to this document, and the
+   * set is filed under it (no second register entry). A document with sheets already opens its set.
+   */
+  async function uploadFor(r: RegisterRow) {
+    if (!current || !firm) return
+    const kind = ISSUANCE_FOR[r.kind]
+    if (!kind) return
+    try {
+      const sheets = await listCurrentSheets(current.id)
+      uploads.open({
+        project: current, firmId: firm.id, order: effectiveOrder(firm.discipline_order, current.discipline_order),
+        existingNumbers: new Set(sheets.map((s) => s.number)),
+        existingTitles: new Map(sheets.filter((s) => s.title).map((s) => [s.number.toUpperCase(), s.title!])),
+        ...(r.issuance_id ? { reopen: r.issuance_id } : {
+          forEntry: { id: r.id, kind, number: r.number, issuedOn: r.issued_at.slice(0, 10), subject: r.title, hasFile: !!r.file_path },
+        }),
+      })
+    } catch (e) { setError(message(e)) }
+  }
+  // An upload saved from here (it carries on in the corner) brings the register up to date.
+  useEffect(() => {
+    const on = () => { void load() }
+    window.addEventListener(UPLOADED, on)
+    return () => window.removeEventListener(UPLOADED, on)
+  }, [load])
   const orders = useMemo(() => (rows ?? []).filter((r) => r.kind === 'change_order')
     .sort((a, b) => (a.number ?? '').localeCompare(b.number ?? '', undefined, { numeric: true })), [rows])
   const [storedCols, setStoredCols] = usePref<unknown>(REG_ORDER_KEY, REG_COLS)
@@ -280,6 +310,7 @@ export default function CaLogs() {
             {listed.map((r) => (
               <Row key={r.id} cols={cols} row={r} project={current} loose={loose} orders={orders} onValues={patchRow}
                 inOrder={!!r.rolledInto && r.kind === 'pr'}
+                onUpload={() => void uploadFor(r)}
                 onNewOrder={async () => {
                   if (!current) return
                   try { await startChangeOrder(current.id, [r.id], orders[orders.length - 1]?.number ?? null); load() } catch (e) { setError(message(e)) }
@@ -327,13 +358,15 @@ function DownloadChange({ row, project, onError }: { row: RegisterRow; project: 
   )
 }
 
-function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues, attaching, onAttach, onChanged, onError }: {
+function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload, onValues, attaching, onAttach, onChanged, onError }: {
   /** The project's change orders, for an approved proposal request to go in. */
   orders: RegisterRow[]
   /** The columns, in the order this person has put them. */
   cols: RegCol[]
   /** Start a new change order with this proposal request in it. */
   onNewOrder: () => void
+  /** Upload this document's sheets as a set filed under it, or open its set to add or move pages. */
+  onUpload: () => void
   /** A proposal request listed under the change order it is in. */
   inOrder: boolean
   onValues: (id: string, values: Record<string, string>) => void
@@ -406,9 +439,12 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
   /** The row being corrected: number, subject and day, as typed so far. */
   const [edit, setEdit] = useState<{ number: string; title: string; day: string; cost: string; days: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Why the edit didn't save, said in the row being edited rather than at the top of the page. */
+  const [editError, setEditError] = useState<string | null>(null)
   async function saveEdit() {
     if (!edit || saving) return
     setSaving(true)
+    setEditError(null)
     try {
       // The time of day it was issued is kept; only the day moves.
       const was = new Date(row.issued_at)
@@ -416,17 +452,17 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
       const when = y && m && d ? new Date(y, m - 1, d, was.getHours(), was.getMinutes(), was.getSeconds()) : was
       const cost = edit.cost.trim() ? readMoney(edit.cost) : null
       const days = edit.days.trim() ? Number(edit.days.replace(/[^0-9.+-]/g, '')) : null
-      if (edit.cost.trim() && cost == null) { onError('That cost is not a figure.'); return }
-      if (days != null && !Number.isFinite(days)) { onError('Time is a number of days.'); return }
+      if (edit.cost.trim() && cost == null) { setEditError('That cost is not a figure.'); return }
+      if (days != null && !Number.isFinite(days)) { setEditError('Time is a number of days.'); return }
       await setIssuedDetails(row.id, {
         number: edit.number.trim() || null, title: edit.title.trim() || null, issued_at: when.toISOString(),
         values: withChange(row, cost, days),
       })
       setEdit(null)
       onChanged()
-    } catch (e) { onError(message(e)) } finally { setSaving(false) }
+    } catch (e) { setEditError(message(e)) } finally { setSaving(false) }
   }
-  const beginEdit = () => setEdit({ number: row.number ?? '', title: subject, day: dayOf(row.issued_at), cost: costIsOwn(row) && cost != null ? asMoney(cost) : '', days: daysAreOwn(row) && days != null ? String(days) : '' })
+  const beginEdit = () => setEditError(null) ?? setEdit({ number: row.number ?? '', title: subject, day: dayOf(row.issued_at), cost: costIsOwn(row) && cost != null ? asMoney(cost) : '', days: daysAreOwn(row) && days != null ? String(days) : '' })
   const keys = (e: React.KeyboardEvent) => { if (e.key === 'Enter') void saveEdit(); else if (e.key === 'Escape') setEdit(null) }
   const dayOf = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
@@ -446,6 +482,7 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
           <td className="right nowrap">
             <button className="primary" disabled={saving} onClick={() => void saveEdit()}>{saving ? 'Saving…' : 'Save'}</button>{' '}
             <button className="link" onClick={() => setEdit(null)}>Cancel</button>
+            {editError && <div className="edit-error" role="alert">{editError}</div>}
           </td>
         </tr>
       ) : (
@@ -496,6 +533,9 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
               {showing ? 'Hide sheets' : 'Sheets'}
             </button>
           )}
+          {!row.issuance_id && ISSUANCE_FOR[row.kind] && (
+            <button className="link" onClick={(e) => { e.stopPropagation(); onUpload() }}>Upload sheets</button>
+          )}
           {row.kind === 'change_order' && !row.file_path && project && (
             <label className="link co-upload" onClick={(e) => e.stopPropagation()}>
               {uploading ? 'Uploading…' : 'Upload change order'}
@@ -537,6 +577,9 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
                   ))}
                   <button role="menuitem" onClick={() => { setStatusMenu(null); onNewOrder() }}>New change order{orders.length ? '' : ' (the first)'}</button>
                 </div>
+              )}
+              {ISSUANCE_FOR[row.kind] && (
+                <button role="menuitem" onClick={() => { setStatusMenu(null); onUpload() }}>{row.issuance_id ? 'Add or move sheets…' : 'Upload sheets…'}</button>
               )}
               <button role="menuitem" onClick={() => { setStatusMenu(null); beginEdit() }}>Edit…</button>
               {isAdmin && (!askDelete ? (

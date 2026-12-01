@@ -4436,3 +4436,5 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .pick-menu-confirm { padding: 8px 12px 10px; border-top: 1px solid var(--line); margin-top: 4px; max-width: 270px; }
 .pick-menu-confirm .row-actions { display: flex; gap: 6px; margin-top: 8px; }
 .pick-menu-confirm .row-actions button { flex: 1; text-align: center; }
+
+.register .edit-error { white-space: normal; max-width: 260px; margin-top: 6px; text-align: left; font-size: 12px; color: var(--danger, #b03a2e); }

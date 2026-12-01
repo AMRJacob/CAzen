@@ -36,11 +36,11 @@ import { useSearchParams } from 'react-router-dom'
 import { useClickAway } from '../lib/clickAway'
 import { joinPages } from '../lib/pdf/bundle'
 import { putFile, SECTIONS } from '../lib/files'
-import { documentForIssuance, DOCUMENT_FOR } from '../lib/issued'
+import { documentForIssuance, DOCUMENT_FOR, fileUnderEntry } from '../lib/issued'
 import { classifyPages, countOf, linesOf, readCover, type CoverReading, type PageRole } from '../lib/pdf/changeDoc'
 import { ChangeManual, type ManualEdit, type ManualPlan, type SectionMenu, type SpecPageIn } from '../components/ChangeManual'
 import { saveManual } from '../lib/manual'
-import { UPLOADED, useUploads } from '../lib/uploadHost'
+import { UPLOADED, useUploads, type ForEntry } from '../lib/uploadHost'
 import { reopenIssuance, takeAwayMoved, type Origin, type Reopened } from '../lib/resort'
 import { setFolderName, setSheetDate, sheetDates } from '../lib/sheets'
 import { useColumnWidths } from '../components/ResizableColumns'
@@ -976,7 +976,9 @@ function RolePick({ value, onChange, label }: { value: PageRole; onChange: (r: P
   )
 }
 
-export function UploadIssuance({ project, firmId, order, existingNumbers, existingTitles, initialFiles, onDone, onCancel, reopen }: {
+export function UploadIssuance({ project, firmId, order, existingNumbers, existingTitles, initialFiles, onDone, onCancel, reopen, forEntry }: {
+  /** Sheets for a change document already in the register (Change Documents → Upload sheets). */
+  forEntry?: ForEntry
   /** The project's current sheets' titles by number, to fill a title when its number is typed. */
   existingTitles?: Map<string, string>
   project: Project
@@ -990,16 +992,17 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
   onDone: (what?: string) => void
   onCancel: () => void
 }) {
-  const [kind, setKind] = useState<IssuanceKind>(existingNumbers.size ? 'addendum' : 'bid_set')
-  const [number, setNumber] = useState('')
+  // Started from a change document: what it is, its number, date and subject are the entry's.
+  const [kind, setKind] = useState<IssuanceKind>(forEntry?.kind ?? (existingNumbers.size ? 'addendum' : 'bid_set'))
+  const [number, setNumber] = useState(forEntry?.number ?? '')
   // The sets already on this project, so the next one can be named without being asked for.
   const [sets, setSets] = useState<{ kind: IssuanceKind; number: string | null }[]>([])
-  const [namedByHand, setNamedByHand] = useState(false)
+  const [namedByHand, setNamedByHand] = useState(!!forEntry)
   // What the change document's cover says it is, and which of the fields it filled have since
   // been typed over (those are left alone when the cover is read again).
   const [coverRead, setCoverRead] = useState<CoverReading | null>(null)
-  const [byHand, setByHand] = useState<{ kind?: boolean; date?: boolean; subject?: boolean }>({})
-  const [subject, setSubject] = useState('')
+  const [byHand, setByHand] = useState<{ kind?: boolean; date?: boolean; subject?: boolean }>(forEntry ? { kind: true, date: true, subject: !!forEntry.subject } : {})
+  const [subject, setSubject] = useState(forEntry?.subject ?? '')
   useEffect(() => { existingSets(project.id).then(setSets).catch(() => setSets([])) }, [project.id])
   useEffect(() => {
     if (namedByHand) return
@@ -1007,7 +1010,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
     const n = countOf(coverRead?.number ?? null)
     setNumber(n != null && coverRead?.kind === kind ? setNameFor(kind, n, sets) : suggestSetName(kind, sets))
   }, [kind, sets, namedByHand, coverRead])
-  const [issuedOn, setIssuedOn] = useState(today())
+  const [issuedOn, setIssuedOn] = useState(forEntry?.issuedOn ?? today())
   const [setRev, setSetRev] = useState('')
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [templates, setTemplates] = useState<TitleblockTemplate[]>([])
@@ -1524,7 +1527,13 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
             setError(`The sheets went in, but the set introduction didn’t: ${message(e)}`)
           }
         }
-        if (DOCUMENT_FOR[kind]) {
+        if (forEntry) {
+          // Started from a change document already in the register: the set is filed under it,
+          // and its cover goes on the entry if the entry had no PDF. No second entry is made.
+          await fileUnderEntry(forEntry.id, saved.id, forEntry.hasFile ? null : coverPath).catch((e: unknown) => {
+            setError(`The sheets went in, but they couldn’t be tied to ${forEntry.number ?? 'the change document'}: ${message(e)}`)
+          })
+        } else if (DOCUMENT_FOR[kind]) {
           // The document is numbered by the set's name, because they are one thing: a package
           // called "ASI 003" is ASI-003.
           await documentForIssuance({

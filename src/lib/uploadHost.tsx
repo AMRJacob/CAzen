@@ -1,3 +1,4 @@
+import type { IssuanceKind } from './types'
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Project } from './types'
 import type { Discipline } from './disciplines'
@@ -20,6 +21,19 @@ export interface UploadRequest {
   initialFiles?: File[]
   /** A saved set opened again to re-sort its pages. */
   reopen?: string
+  /** Sheets uploaded for a change document already in the register: the set is filed under it. */
+  forEntry?: ForEntry
+}
+
+/** A change register entry an upload is for (started from Change Documents). */
+export interface ForEntry {
+  id: string
+  kind: IssuanceKind
+  number: string | null
+  issuedOn: string
+  subject: string | null
+  /** The entry has its own PDF already; a cover in the upload is then not put on it. */
+  hasFile: boolean
 }
 
 /** Fired on window when an upload (or a re-sort) has been saved; detail is the project id. */
@@ -63,6 +77,7 @@ export function UploadHost({ children }: { children: ReactNode }) {
             existingTitles={req.existingTitles}
             initialFiles={req.initialFiles}
             reopen={req.reopen}
+            forEntry={req.forEntry}
             onDone={(what) => {
               setReq(null)
               setDone(what ?? 'Upload saved')

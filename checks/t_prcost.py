@@ -18,6 +18,12 @@ def run(allowed):
         typed=pg.input_value('td.pr-cost input')
         pg.click('h1'); pg.wait_for_timeout(1200)
         err=pg.locator('.error, .notice.err, [role=alert]').all_inner_texts()
+        out=f"[{'update allowed' if allowed else 'update refused (as live today)'}]"
+        # Edit → change the subject → Save
+        pg.locator('tr:has(td.reg-num:text-is("PR #01"))').click(button='right'); pg.click('.pick-menu button:has-text("Edit")')
+        pg.fill('tr.reg-edit input[aria-label="Subject"]','Canopy lighting revised'); pg.click('tr.reg-edit button:has-text("Save")'); pg.wait_for_timeout(1000)
+        print(out,'Edit → Save: edit row still open:',pg.locator('tr.reg-edit').count()==1,'| message in the row:',pg.locator('tr.reg-edit .edit-error').all_inner_texts(),'| subject now:',[t for t in pg.locator('td.col-title').all_inner_texts()][:1])
+        if pg.locator('tr.reg-edit').count(): pg.click('tr.reg-edit button:has-text("Cancel")')
         print(f"[{'update allowed' if allowed else 'update refused (as live today)'}] in the box after paste: {typed!r} | sent: {st['patches'][-1]['values'] if st['patches'] else None} | cell now: {pg.inner_text('td.pr-cost')!r} | message: {[e for e in err if e.strip()][:1]} | errors {errs}")
         b.close()
 run(False); run(True)

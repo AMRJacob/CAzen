@@ -111,6 +111,11 @@ export async function deleteIssued(project: ProjectStore, row: IssuedForm): Prom
   }
 }
 
+/** Tie a set of sheets uploaded from the register to the entry it was uploaded for (and its cover, when the entry had no PDF). */
+export async function fileUnderEntry(entryId: string, issuanceId: string, coverPath: string | null): Promise<void> {
+  await updateEntry(entryId, coverPath ? { issuance_id: issuanceId, file_path: coverPath } : { issuance_id: issuanceId })
+}
+
 /** Put a document's PDF on an entry that was logged without one (a change order started early). */
 export async function attachIssuedFile(project: ProjectStore, row: IssuedForm, pdf: Uint8Array): Promise<string> {
   const label = [row.number, row.title].filter(Boolean).join(' ').replace(/\//g, '-') || row.id
@@ -220,6 +225,11 @@ export const DOCUMENT_FOR: Partial<Record<IssuanceKind, FormKind>> = {
   ccd: 'ccd',
   change_order: 'change_order',
 }
+
+/** The kind of set a register entry's sheets are uploaded as. */
+export const ISSUANCE_FOR: Partial<Record<FormKind, IssuanceKind>> = Object.fromEntries(
+  Object.entries(DOCUMENT_FOR).map(([k, v]) => [v, k as IssuanceKind])) as Partial<Record<FormKind, IssuanceKind>>
+
 
 /**
  * Uploads that should be in the register and aren't.
