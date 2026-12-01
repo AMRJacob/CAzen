@@ -4426,3 +4426,7 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 
 /* Issue as new or in place of an earlier one (12/1). */
 .ir-replace { max-width: 340px; }
+
+/* Sheets and sections from a proposal request not yet approved (lib/prHold.ts). */
+.pending-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 17px; color: #7a4a10; background: #fbf1e3; border: 1px dashed #d9a35a; vertical-align: 1px; }
+button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7a4a10; }

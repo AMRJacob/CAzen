@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { applyHolds, prHolds, type Held, type Holds } from '../lib/prHold'
 import { PanX } from '../components/PanX'
 import { Link } from 'react-router-dom'
 import { PageTitle } from '../components/PageTitle'
@@ -41,7 +42,12 @@ const issuanceText = (kind: IssuanceKind, number: string | null) =>
 
 export default function Manual() {
   const { current } = useProject()
-  const [sections, setSections] = useState<CurrentSpec[]>([])
+  const [rawSections, setSections] = useState<CurrentSpec[]>([])
+  /** Unapproved PRs that came with sections: held back like their drawings (lib/prHold.ts). */
+  const [holds, setHolds] = useState<Holds>(new Map())
+  const [showPending, setShowPending] = usePref<boolean>('cazen.pref.showPendingPRs', false)
+  const [held, setHeld] = useState<{ shown: Held<CurrentSpec>[]; pending: number } | null>(null)
+  const sections: Held<CurrentSpec>[] = held?.shown ?? rawSections
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -54,12 +60,26 @@ export default function Manual() {
   const load = useCallback(() => {
     if (!current) { setSections([]); setLoading(false); return }
     setLoading(true)
+    prHolds(current.id).then(setHolds).catch(() => setHolds(new Map()))
     listManual(current.id)
       .then(setSections)
       .catch((e) => setError(message(e)))
       .finally(() => setLoading(false))
   }, [current])
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    if (!current || !holds.size) { setHeld(null); return }
+    let live = true
+    Promise.all([
+      applyHolds('spec', current.id, rawSections, holds, true, (s) => s.section_id),
+      showPending ? null : applyHolds('spec', current.id, rawSections, holds, false, (s) => s.section_id),
+    ]).then(([withPending, without]) => {
+      if (!live) return
+      setHeld({ shown: showPending ? withPending : without!, pending: withPending.filter((s) => s.held?.status === 'pending').length })
+    }).catch(() => { if (live) setHeld(null) })
+    return () => { live = false }
+  }, [current, rawSections, holds, showPending])
 
   // Searching the manual's words, a moment after typing stops.
   useEffect(() => {
@@ -124,6 +144,12 @@ export default function Manual() {
               <input type="checkbox" checked={allRevs} onChange={(e) => setAllRevs(e.target.checked)} />
               Superseded issues too
             </label>
+          )}
+          {(held?.pending ?? 0) > 0 && (
+            <button className={showPending ? 'on pending-switch' : 'pending-switch'} aria-pressed={showPending} onClick={() => setShowPending(!showPending)}
+              title={showPending ? 'Showing the sections of proposal requests not yet approved, marked pending' : 'Sections of proposal requests not yet approved are left out until approved'}>
+              Pending PRs{showPending ? ': shown' : ''} ({held!.pending})
+            </button>
           )}
         </div>
       )}
@@ -226,7 +252,10 @@ function SectionRow({ section, project, onOpen, onOpenPath, onChanged }: {
         <td className="mono manual-number">{section.number === FRONT ? '' : section.number}</td>
         <td className="manual-title">{niceTitle(section.title) || (section.number === FRONT ? 'Front matter' : '')}</td>
         <td className="manual-pages muted small">{section.pages ? `${section.pages} ${section.pages === 1 ? 'page' : 'pages'}` : ''}</td>
-        <td className="manual-from">{issuanceText(section.issuance_kind, section.issuance_number)}</td>
+        <td className="manual-from">
+          {issuanceText(section.issuance_kind, section.issuance_number)}
+          {(section as Held<CurrentSpec>).held && <span className="pending-tag" title="From a proposal request not yet approved">pending</span>}
+        </td>
         <td className="col-date">{usDate(section.issued_on)}</td>
         <td className="col-history">
           {section.revision_count > 1

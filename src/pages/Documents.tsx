@@ -18,6 +18,8 @@ import { PdfPreview } from '../components/PdfPreview'
 import { FieldSync } from '../components/FieldSync'
 import { ShrinkPool } from '../lib/pdf/shrinkPool'
 import { sheetSharpness } from '../lib/pdf/sheetSharpness'
+import { applyHolds, prHolds, type Held, type Holds } from '../lib/prHold'
+import { usePref } from '../lib/prefs'
 import { dpiForMaxZoom, fitPixelsHere, MAX_ZOOM, percent, sharpZoom, type Sharpness } from '../lib/pdf/sharpness'
 import {
   deleteIssuance, deleteRevision, existingSets, listCurrentSheets, localCurrentSheets, listIssuances, listRevisions, listSheetsAsOf, renameIssuance, renameSheet, saveIssuance, searchSheets, setIssuanceCover, suggestSetName,
@@ -70,7 +72,13 @@ const toView = (s: CurrentSheet): ViewSheet => ({
 export default function Documents() {
   const { current, reload: reloadProjects } = useProject()
   const { firm, isAdmin } = useFirm()
-  const [sheets, setSheets] = useState<CurrentSheet[]>([])
+  /** The current set as the server (or the device) gives it, before PR holds. */
+  const [rawSheets, setSheets] = useState<CurrentSheet[]>([])
+  /** Unapproved PRs that came with drawings: their revisions are held back (lib/prHold.ts). */
+  const [holds, setHolds] = useState<Holds>(new Map())
+  const [showPending, setShowPending] = usePref<boolean>('cazen.pref.showPendingPRs', false)
+  const [held, setHeld] = useState<{ shown: Held<CurrentSheet>[]; pending: number } | null>(null)
+  const sheets: Held<CurrentSheet>[] = held?.shown ?? rawSheets
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   // Uploads run in the app's frame (src/lib/uploadHost.tsx), so they carry on when this page is left.
@@ -149,6 +157,7 @@ export default function Documents() {
     // replaces it when it answers. One bar that never delivers is then no worse than none.
     const here = await localCurrentSheets(current.id).catch(() => [])
     if (here.length) { setSheets(here); setLoading(false) }
+    prHolds(current.id).then(setHolds).catch(() => setHolds(new Map()))
     try {
       setSheets(await listCurrentSheets(current.id))
       setError(null)
@@ -160,6 +169,21 @@ export default function Documents() {
   }, [current])
 
   useEffect(() => { load() }, [load])
+
+  // PR revisions held back, or shown marked pending when the switch is on. Worked out both ways
+  // so the switch can say how many sheets it would bring in.
+  useEffect(() => {
+    if (!current || !holds.size) { setHeld(null); return }
+    let live = true
+    Promise.all([
+      applyHolds('sheet', current.id, rawSheets, holds, true, (s) => s.sheet_id),
+      showPending ? null : applyHolds('sheet', current.id, rawSheets, holds, false, (s) => s.sheet_id),
+    ]).then(([withPending, without]) => {
+      if (!live) return
+      setHeld({ shown: showPending ? withPending : without!, pending: withPending.filter((s) => s.held?.status === 'pending').length })
+    }).catch(() => { if (live) setHeld(null) })
+    return () => { live = false }
+  }, [current, rawSheets, holds, showPending])
 
   // An upload asked for here is handed to the app's frame with what it needs from this page.
   useEffect(() => {
@@ -306,6 +330,12 @@ export default function Documents() {
             <button data-help="sheet-order" onClick={() => setOrdering(!ordering)}>{ordering ? 'Close sheet order' : 'Sheet order'}</button>
             {/* The way in to anything done to several sheets at once. Ctrl- and Shift-click do the
                 same without it, but nobody finds a thing that only appears after they have used it. */}
+            {(held?.pending ?? 0) > 0 && (
+              <button className={showPending ? 'on pending-switch' : 'pending-switch'} aria-pressed={showPending} onClick={() => setShowPending(!showPending)}
+                title={showPending ? 'Showing the sheets of proposal requests not yet approved, marked pending' : 'Sheets of proposal requests not yet approved are left out until approved'}>
+                Pending PRs{showPending ? ': shown' : ''} ({held!.pending})
+              </button>
+            )}
             <button data-help="reread" className={selecting ? 'on' : ''} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); if (selecting) setPicked(new Set()) }}>
               {selecting ? 'Done selecting' : 'Re-read titles and dates'}
             </button>
@@ -639,7 +669,10 @@ function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, a
         </td>
         <td className="col-title">{niceTitle(sheet.title)}</td>
         <td>{sheet.revision_label || sheet.revision_index}</td>
-        <td className="col-from">{issuanceText(sheet.issuance_kind, sheet.issuance_number)}</td>
+        <td className="col-from">
+          {issuanceText(sheet.issuance_kind, sheet.issuance_number)}
+          {(sheet as Held<CurrentSheet>).held && <span className="pending-tag" title="From a proposal request not yet approved">pending</span>}
+        </td>
         <td className="col-date">{usDate(sheet.issued_on)}</td>
         <td className="col-history">
           {sheet.revision_count > 1 || isAdmin

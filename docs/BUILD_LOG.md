@@ -4441,3 +4441,15 @@ Jacob, 15:41: on the CAW job site, A104 (Reflected Ceiling Plan) was very pixela
 - **Double-click** zooms 2× at the pointer; Alt or Shift + double-click zooms out. Not on markups (a note's double-click still edits it).
 - The upload warning's 800% is now named as the standard it measures against, not the deepest zoom.
 - `checks/t_fieldzoom.py` (phone, CPU ÷4, pinch to 7×, nudged every 0.4 s: before — sharp redraw never landed while handled; after — landed at 1.4 s, fine hatch crisp), `checks/t_dblzoom.py` (double-click 1→2→4, Alt back to 2; pinch at the left edge: point under the fingers unmoved), `t_zoom.py 4` (no blanking; sharp in 1.2–1.5 s), `t_markup`, `t_move`, `t_steady`. Test browser only — **not on the iPhone**, where memory is tighter: about 20 MP of canvas in all is within what iOS allows as far as known here, not measured.
+
+## 2026-12-01 — PR drawings and sections held back until the PR is approved
+Jacob, 12/01 15:26 (and his first ask of 11/24): PR drawings are preliminary until approved; turn unapproved PR sheets off until they are approved as a change.
+- `lib/prHold.ts`. A PR uploaded with sheets or sections is one issuance tied to its register entry (`issued_forms.issuance_id`); its status (`pr.decision`) decides its revisions:
+  - **Approved** — ordinary revisions, current like any other.
+  - **Pending** (no status set counts as pending) — held back: each sheet shows its revision from before the PR; a sheet that exists only in the PR is not listed.
+  - **Rejected** — never current, whatever the switch says.
+- **Pending PRs (n)** switch on Drawings and on the Project Manual, shown when a pending PR is holding anything back; on, the PR's revisions are shown with a dashed *pending* tag. Remembered per device (`cazen.pref.showPendingPRs`), shared by both pages.
+- Nothing stored changes and the server's `current_sheets` / `current_specs` views are untouched: the holds are applied in the app over them. The PR's revisions stay in its set and in each sheet's history. With no signal, the last known PR statuses (kept on the device) are used.
+- **UCA today**: PR 1–4 are all linked and all pending — 53 sheet revisions and 3 manual sections drop back to their earlier revisions until each PR is marked Approved.
+- The PR's value is the Cost cell in the change register (built 11/24).
+- `checks/t_prhold.py` (Drawings): pending held back, switch on shows both marked, remembered after reload, rejected hidden with no switch, approved ordinary. The Project Manual uses the same code and was **not driven** in the test browser.
