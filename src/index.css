@@ -4199,3 +4199,35 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
   .phone-nav:not(.more) .pn-spot span { white-space: normal; text-align: center; line-height: 1.1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 }
 .shell.home .phone-nav:not(.more) .pn-spot span { white-space: normal; text-align: center; line-height: 1.1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---------- Punch list items as pills (Jacob, 12/1), like observations on a field-notes page ---------- */
+.pb-items { gap: 8px; }
+.pb-item.pb-pill { gap: 6px; padding: 5px 6px 5px 5px; min-height: 56px; border-radius: 999px; background: #fff;
+  border: 1px solid color-mix(in srgb, var(--tc, #6b7f6a) 28%, #fff);
+  box-shadow: 0 1px 1px rgba(40, 35, 25, 0.06), 0 7px 16px -7px color-mix(in srgb, var(--tc, #6b7f6a) 75%, transparent);
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.3, 1), box-shadow 0.16s, opacity 0.16s; }
+.pb-item.pb-pill:hover { transform: translateY(-1px); box-shadow: 0 1px 1px rgba(40, 35, 25, 0.06), 0 11px 22px -8px color-mix(in srgb, var(--tc, #6b7f6a) 85%, transparent); }
+.pb-pill .pb-item-main { flex-wrap: nowrap; gap: 12px; padding: 0; }
+.pb-face { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--tc, #6b7f6a) 13%, #fff);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px color-mix(in srgb, var(--tc, #6b7f6a) 55%, #fff); }
+.pb-face.photo { background: #e8ece7; }
+.pb-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pb-face-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--tc, #6b7f6a); }
+.pb-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pb-item-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.pb-pill .pb-item-no { min-width: 0; flex: none; font-size: 12px; }
+.pb-pill .pb-item-t { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-item-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 559px) { .pb-pill .pb-item-t { white-space: normal; } }
+.pb-tick { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid color-mix(in srgb, var(--tc, #6b7f6a) 45%, #cfcac0); background: #fff; color: transparent; }
+.pb-tick:hover { color: color-mix(in srgb, var(--moss) 45%, transparent); }
+.pb-tick[aria-pressed="true"] { background: var(--moss); border-color: var(--moss); color: #fff; }
+@media (pointer: coarse) { .pb-tick { width: 40px; height: 40px; } }
+.pb-item.pb-pill.done { opacity: .62; box-shadow: 0 1px 1px rgba(40, 35, 25, 0.05); }
+.pb-item.pb-pill.done .pb-item-t { text-decoration: line-through; color: var(--muted); }
+/* The search at the top of the trade and tag panels (Jacob, 12/1). */
+.obs-tag-search { display: block; width: 100%; margin: 0 0 10px; font: inherit; font-size: 15px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); }
+.obs-tag-search:focus { outline: none; border-color: var(--moss); box-shadow: 0 0 0 3px var(--moss-soft); }
+.obs-tag-new { border-style: dashed; color: var(--moss); }

@@ -11,6 +11,28 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 10:05 CST (punch items as pills; search in the trade and tag panels; no old types as tags)
+
+- **Punch list items are pills** (Jacob, 09:47), as observations are on a field-notes page: white,
+  rounded, the trade's colour in the border and shadow (`glowOf`); on the left the first photograph
+  in a circle, or the trade's mark in a tinted circle when there is none, or a dot in the default
+  colour with no trade either. Number and what needs doing, then room / building / trade / tags,
+  photo count and "on a drawing" (whatever the sort does not already head them by). The close tick
+  is a round button at the right end; a closed item fades and is struck through.
+- **Search at the top of + Trade and + Tag** (Jacob, 09:48), focused when the panel opens.
+  Trade: trades whose name has every word typed, and issues of any trade whose words and trade
+  have them ("door latch" → Adjust / latch · Doors / Hardware); Enter takes the first. Tag:
+  buildings and tags filtered the same way, with *+ Building "…"* and *+ Tag "…"* for what is
+  not there; Enter takes the first tag found, or adds it as a tag. Spacing is ignored. The
+  separate *New building* / *New tag* boxes are gone.
+- **The old types are not tags** (Jacob, 09:52: where an item is put says what it is). The
+  starters Non-conforming, Needs clarification, Progress (and Owner item, Safety, which were mine)
+  are no longer offered; an older observation's type is no longer shown or carried over as a tag,
+  nor printed on its row in the Observations list. Its stored `type_id` is unchanged.
+- `t_punch.py` (desk, phone), `t_buildings.py`, `t_obstabs.py` rerun.
+
+---
+
 # Checkpoint — 2026-12-01, 09:00 CST (the punch list's PDF in its export window; Overview in the phone menu)
 
 - **Export window shows the PDF itself** (Jacob, 08:37), with the items beside it: untick an item

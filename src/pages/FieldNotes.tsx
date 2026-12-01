@@ -674,7 +674,6 @@ function ObservationRow({ o, types, project, onOpen, onStatus, takeOff, hideBuil
         {o.room && <span className="obs-row-room">{o.room}</span>}
         <button className="link obs-title" onClick={onOpen}>{o.title}</button>
         {(o.tags ?? []).map((t) => <span key={t} className="tag">{t}</span>)}
-        {!(o.tags ?? []).length && type && !type.is_punch && <span className="tag">{type.name}</span>}
         {o.sheet_id && <span className="tag">on a sheet</span>}
         {takeOff && <button className="link small" onClick={takeOff} title="Added by hand — take it off this list">Take off</button>}
       </div>

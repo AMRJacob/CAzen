@@ -103,8 +103,6 @@ export function tagsOf(list: readonly Punchable[]): string[] {
   return [...seen.values()].sort((a, b) => b.n - a.n || natural.compare(a.name, b.name)).map((x) => x.name)
 }
 
-/** Tags offered before a project has any of its own: the kinds the old observation types named. */
-export const STARTER_TAGS = ['Non-conforming', 'Needs clarification', 'Progress', 'Owner item', 'Safety']
 
 /** Rooms used on a project, each once, in natural order — offered when typing one. */
 export function roomsOf(list: readonly Punchable[]): string[] {

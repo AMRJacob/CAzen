@@ -6,7 +6,7 @@ import { TagMark } from './TagMark'
 import { useFirm } from '../lib/firm'
 import { listPeople } from '../lib/people'
 import { buildingsOf, settle } from '../lib/buildings'
-import { roomsOf, settleTag, STARTER_TAGS, tagsOf, titleSuggestions } from '../lib/punch'
+import { roomsOf, settleTag, tagsOf, titleSuggestions } from '../lib/punch'
 import { BuildingGlyph } from './BuildingGlyph'
 
 /**
@@ -77,13 +77,10 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   // unless its old punch-list chip is taken off below.
   const [typeId, setTypeId] = useState<string | null>(existing?.type_id ?? null)
   const [room, setRoom] = useState(existing?.room ?? initial?.room ?? '')
-  // An observation made under a type before tags existed carries that type's name as a tag,
-  // unless the type was a punch type — that is a place, shown in the For row.
-  const [tags, setTags] = useState<string[]>(() => {
-    if (existing?.tags?.length) return existing.tags
-    const t = existing?.type_id ? types.find((x) => x.id === existing.type_id) : null
-    return t && !t.is_punch && canHoldPunch() ? [t.name] : []
-  })
+  // Tags are only what is typed for this project. The old types (Non-conforming…) are not
+  // offered or carried over as tags (Jacob, 12/1): where an observation is put — a field report,
+  // a punch list — says what it is.
+  const [tags, setTags] = useState<string[]>(existing?.tags ?? [])
   const [suggesting, setSuggesting] = useState(false)
   const [pick, setPick] = useState(-1)
   const [title, setTitle] = useState(existing?.title ?? initial?.title ?? '')
@@ -105,22 +102,26 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   }, [known, project.id])
   const buildings = useMemo(() => buildingsOf(known ?? read), [known, read])
   const projectTags = useMemo(() => tagsOf(known ?? read), [known, read])
-  // The project's tags, then this one's own new ones, then the starters not yet used.
+  // The project's tags, then this one's own new ones.
   const offeredTags = useMemo(() => {
     const out: string[] = []
-    for (const t of [...projectTags, ...tags, ...STARTER_TAGS]) if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
+    for (const t of [...projectTags, ...tags]) if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
     return out
   }, [projectTags, tags])
   const rooms = useMemo(() => roomsOf(known ?? read), [known, read])
   const offered = useMemo(() => titleSuggestions(title, known ?? read), [title, known, read])
   const [newTag, setNewTag] = useState('')
+  // What is typed in the search at the top of the trade and tag panels (Jacob, 12/1).
+  const [tradeQ, setTradeQ] = useState('')
+  // Every word typed is somewhere in it, in any order and however it is spaced: "door clo" finds
+  // "Closer adjust · Doors / Hardware", "bldg   10" finds "Bldg 10".
+  const has = (text: string, q: string) => { const t = text.toLowerCase(); return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => t.includes(w)) }
   const flipTag = (t: string) => setTags((ts) => (ts.some((x) => x.toLowerCase() === t.toLowerCase()) ? ts.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...ts, t]))
   const addTag = (typed: string) => { const t = settleTag(typed, offeredTags); if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) setTags((ts) => [...ts, t]); setNewTag('') }
   const [placing, setPlacing] = useState(false)
-  const [newBuilding, setNewBuilding] = useState('')
   const chooseBuilding = (name: string | null) => {
     const b = name ? settle(name, buildings) ?? '' : ''
-    setArea(b); setNewBuilding('')
+    setArea(b); setNewTag('')
     if (!existing) writePref(LAST_BUILDING(project.id), b ? { day: today(), name: b } : null)
   }
   const [trade, setTrade] = useState(existing?.trade ?? '')
@@ -280,7 +281,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           {/* Under the title: the day, the trade, the building and the tags (Jacob, 11/30). */}
           <div className="obs-meta">
             <input type="date" className="obs-date" value={observedOn} onChange={(e) => setObservedOn(e.target.value)} aria-label="Date" />
-            <button type="button" className={`chip obs-tag-open${trade ? ' set' : ''}`} onClick={() => { setTagging(!tagging); setPlacing(false) }}
+            <button type="button" className={`chip obs-tag-open${trade ? ' set' : ''}`} onClick={() => { setTagging(!tagging); setPlacing(false); setTradeQ('') }}
               aria-expanded={tagging} style={mark ? { borderColor: mark.colour } : undefined}>
               {mark && <TagMark mark={mark} size={18} />}
               {trade || '+ Trade'}
@@ -296,75 +297,122 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
               </span>
             ))}
             <button type="button" className="chip obs-tag-open obs-tag-add" aria-expanded={placing}
-              onClick={() => { setPlacing(!placing); setTagging(false) }}>+ Tag</button>
+              onClick={() => { setPlacing(!placing); setTagging(false); setNewTag('') }}>+ Tag</button>
             <select className="obs-status" value={status} onChange={(e) => setStatus(e.target.value as ObservationStatus)} aria-label="Status">
               {(Object.keys(STATUS_LABELS) as ObservationStatus[]).map((s) => (
                 <option key={s} value={s}>{STATUS_LABELS[s]}</option>
               ))}
             </select>
           </div>
-          {placing && (
-            <div className="obs-tags obs-buildings">
-              <div className="obs-tags-h">Building</div>
-              <div className="obs-tag-trades">
-                {[...buildings, ...(area && !buildings.some((x) => x.toLowerCase() === area.toLowerCase()) ? [area] : [])].map((b) => (
-                  <button key={b} type="button" className={`chip${(settle(area, buildings) ?? '').toLowerCase() === b.toLowerCase() ? ' on' : ''}`} onClick={() => chooseBuilding((settle(area, buildings) ?? '').toLowerCase() === b.toLowerCase() ? null : b)}>
-                    <BuildingGlyph />{b}
-                  </button>
-                ))}
-                <span className="obs-building-new">
-                  <input value={newBuilding} onChange={(e) => setNewBuilding(e.target.value)} enterKeyHint="done"
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (newBuilding.trim()) chooseBuilding(newBuilding) } }}
-                    placeholder={buildings.length ? 'Another building' : 'Building — e.g. Bldg A'} aria-label="New building" />
-                  <button type="button" disabled={!newBuilding.trim()} onClick={() => chooseBuilding(newBuilding)}>Add</button>
-                </span>
-              </div>
-              {canHoldPunch() && (
-                <>
-                  <div className="obs-tags-h">Tags</div>
-                  <div className="obs-tag-trades">
-                    {offeredTags.map((t) => (
-                      <button key={t} type="button" className={`chip${tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? ' on' : ''}`} onClick={() => flipTag(t)}>{t}</button>
-                    ))}
-                    <span className="obs-building-new">
-                      <input value={newTag} onChange={(e) => setNewTag(e.target.value)} enterKeyHint="done"
-                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addTag(newTag) } }}
-                        placeholder="New tag" aria-label="New tag" />
-                      <button type="button" disabled={!newTag.trim()} onClick={() => addTag(newTag)}>Add</button>
-                    </span>
-                  </div>
-                </>
-              )}
-              <button type="button" className="link small" onClick={() => setPlacing(false)}>Done</button>
-            </div>
-          )}
-          {tagging && (
-            <div className="obs-tags">
-              <div className="obs-tag-trades">
-                {groups.map((g) => (
-                  <button key={g.trade} type="button" className={`chip${(tagTrade ?? trade) === g.trade ? ' on' : ''}`} onClick={() => { if ((tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
-                    <TagMark mark={g.mark} size={18} />{g.trade}
-                  </button>
-                ))}
-                {trade && <button type="button" className="chip obs-building-none" onClick={() => { setTrade(''); setTagTrade(null); setTagging(false) }}>No trade</button>}
-              </div>
-              {groups.filter((g) => g.trade === (tagTrade ?? trade)).map((g) => (
-                <div key={g.trade} className="obs-tag-issues">
-                  {g.tags.map((t) => (
-                    <button key={t.label} type="button" className="chip" style={{ borderColor: g.colour }}
-                      onClick={() => {
-                        setTrade(g.trade)
-                        // The tag is what was seen until somebody says more; it never overwrites what was typed.
-                        if (!title.trim()) setTitle(t.label)
-                        else if (!title.toLowerCase().includes(t.label.toLowerCase())) setTitle(`${t.label} — ${title.trim()}`)
-                        setTagging(false)
-                        titleBox.current?.focus()
-                      }}><TagMark mark={markOfTag(g, t)} size={16} />{t.label}</button>
+          {placing && (() => {
+            const q = newTag.trim()
+            const allBuildings = [...buildings, ...(area && !buildings.some((x) => x.toLowerCase() === area.toLowerCase()) ? [area] : [])]
+            const shownBuildings = q ? allBuildings.filter((b) => has(b, q)) : allBuildings
+            const shownTags = q ? offeredTags.filter((t) => has(t, q)) : offeredTags
+            const norm = (x: string) => x.toLowerCase().replace(/\s+/g, ' ').trim()
+            const exactTag = offeredTags.some((t) => norm(t) === norm(q))
+            const exactBuilding = allBuildings.some((b) => norm(b) === norm(q))
+            const isOn = (b: string) => (settle(area, buildings) ?? '').toLowerCase() === b.toLowerCase()
+            return (
+              <div className="obs-tags obs-buildings">
+                {/* Search as it is typed; Enter takes the first tag found, or adds it as a new tag. */}
+                <input className="obs-tag-search" type="search" value={newTag} autoFocus enterKeyHint="done" autoCapitalize="words"
+                  placeholder={canHoldPunch() ? 'Search or add a tag or building' : 'Search or add a building'} aria-label="Search tags"
+                  onChange={(e) => setNewTag(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') { setPlacing(false); return }
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing || !q) return
+                    e.preventDefault()
+                    if (canHoldPunch()) { if (shownTags[0] && !exactTag) flipTag(shownTags[0]); else addTag(q); setNewTag('') }
+                    else if (shownBuildings[0]) chooseBuilding(shownBuildings[0]); else chooseBuilding(q)
+                  }} />
+                {(shownBuildings.length > 0 || !canHoldPunch()) && <div className="obs-tags-h">Building</div>}
+                <div className="obs-tag-trades">
+                  {shownBuildings.map((b) => (
+                    <button key={b} type="button" className={`chip${isOn(b) ? ' on' : ''}`} onClick={() => chooseBuilding(isOn(b) ? null : b)}>
+                      <BuildingGlyph />{b}
+                    </button>
                   ))}
+                  {q && !exactBuilding && (
+                    <button type="button" className="chip obs-tag-new" onClick={() => chooseBuilding(q)}>+ Building “{q}”</button>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
+                {canHoldPunch() && (
+                  <>
+                    <div className="obs-tags-h">Tags</div>
+                    <div className="obs-tag-trades">
+                      {shownTags.map((t) => (
+                        <button key={t} type="button" className={`chip${tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? ' on' : ''}`} onClick={() => flipTag(t)}>{t}</button>
+                      ))}
+                      {q && !exactTag && (
+                        <button type="button" className="chip obs-tag-new" onClick={() => addTag(q)}>+ Tag “{q}”</button>
+                      )}
+                      {!q && !shownTags.length && <span className="muted small">No tags yet — type one above.</span>}
+                    </div>
+                  </>
+                )}
+                <button type="button" className="link small" onClick={() => setPlacing(false)}>Done</button>
+              </div>
+            )
+          })()}
+          {tagging && (() => {
+            const q = tradeQ.trim()
+            const pickIssue = (g: (typeof groups)[number], t: (typeof groups)[number]['tags'][number]) => {
+              setTrade(g.trade)
+              // The tag is what was seen until somebody says more; it never overwrites what was typed.
+              if (!title.trim()) setTitle(t.label)
+              else if (!title.toLowerCase().includes(t.label.toLowerCase())) setTitle(`${t.label} — ${title.trim()}`)
+              setTagging(false)
+              titleBox.current?.focus()
+            }
+            // Typed: every trade whose name has it, and every issue, of any trade, whose words have it.
+            const trades = q ? groups.filter((g) => has(g.trade, q)) : groups
+            const issues = q ? groups.flatMap((g) => g.tags.filter((t) => has(`${t.label} ${g.trade}`, q)).map((t) => ({ g, t }))) : []
+            return (
+              <div className="obs-tags">
+                <input className="obs-tag-search" type="search" value={tradeQ} autoFocus enterKeyHint="done"
+                  placeholder="Search trades and issues — sealant, door, paint…" aria-label="Search trades"
+                  onChange={(e) => setTradeQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') { setTagging(false); return }
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing || !q) return
+                    e.preventDefault()
+                    if (issues[0] && !trades.length) pickIssue(issues[0].g, issues[0].t)
+                    else if (trades[0]) { setTrade(trades[0].trade); setTagging(false) }
+                    else if (issues[0]) pickIssue(issues[0].g, issues[0].t)
+                  }} />
+                <div className="obs-tag-trades">
+                  {trades.map((g) => (
+                    <button key={g.trade} type="button" className={`chip${(tagTrade ?? trade) === g.trade && !q ? ' on' : ''}`}
+                      onClick={() => { if (q || (tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
+                      <TagMark mark={g.mark} size={18} />{g.trade}
+                    </button>
+                  ))}
+                  {!q && trade && <button type="button" className="chip obs-building-none" onClick={() => { setTrade(''); setTagTrade(null); setTagging(false) }}>No trade</button>}
+                  {q && !trades.length && !issues.length && <span className="muted small">Nothing matches “{q}”.</span>}
+                </div>
+                {q ? (
+                  issues.length > 0 && (
+                    <div className="obs-tag-issues">
+                      {issues.slice(0, 24).map(({ g, t }) => (
+                        <button key={g.trade + t.label} type="button" className="chip" style={{ borderColor: g.colour }} onClick={() => pickIssue(g, t)}>
+                          <TagMark mark={markOfTag(g, t)} size={16} />{t.label}<span className="muted small"> · {g.trade}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )
+                ) : groups.filter((g) => g.trade === (tagTrade ?? trade)).map((g) => (
+                  <div key={g.trade} className="obs-tag-issues">
+                    {g.tags.map((t) => (
+                      <button key={t.label} type="button" className="chip" style={{ borderColor: g.colour }} onClick={() => pickIssue(g, t)}>
+                        <TagMark mark={markOfTag(g, t)} size={16} />{t.label}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )
+          })()}
         </section>
 
         <section className="obs-quad obs-quad-notes" aria-label="Notes">

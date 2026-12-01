@@ -5,9 +5,9 @@ import { ObservationForm } from './ObservationForm'
 import { ObsPicker } from './ObsPlaces'
 import { PunchExport } from './PunchExport'
 import { TagMark } from './TagMark'
-import { BuildingGlyph } from './BuildingGlyph'
+import { photoUrl } from '../lib/photos'
 import { useFirm } from '../lib/firm'
-import { listCustomTags, markOf, type Tag } from '../lib/tags'
+import { glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
 import {
   buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, nameOf, REMOVED_EVENT,
   saveObservation, watchObservations, type Observation, type ObservationType,
@@ -310,19 +310,31 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
               <ul className="pb-items">
                 {g.items.map((o) => {
                   const mark = markOf(o.trade, o.title, custom)
+                  const done = o.status === 'closed'
+                  const sub = [view.by !== 'room' ? o.room : null, view.by !== 'building' ? o.area : null, view.by !== 'trade' ? o.trade : null, ...(o.tags ?? [])].filter(Boolean)
                   return (
-                    <li key={o.id} className={`pb-item${o.status === 'closed' ? ' done' : ''}`}>
-                      <input type="checkbox" checked={o.status === 'closed'} onChange={() => void tick(o)} aria-label={o.status === 'closed' ? `Reopen ${o.title}` : `Close ${o.title}`} />
+                    // A pill, as observations are on a field-notes page (Jacob, 12/1): the first
+                    // photograph in a circle, or the trade's mark in one when there is none.
+                    <li key={o.id} className={`pb-item pb-pill${done ? ' done' : ''}`} style={{ ['--tc' as string]: glowOf(o.trade, o.title, false, custom) }}>
                       <button className="pb-item-main" onClick={() => setEditing(o)}>
-                        <span className="pb-item-no">{mark && <TagMark mark={mark} size={16} />}{nameOf(o, types, custom)}</span>
-                        {view.by !== 'room' && o.room && <span className="obs-row-room">{o.room}</span>}
-                        <span className="pb-item-t">{o.title}</span>
-                        <span className="pb-item-side">
-                          {view.by !== 'building' && o.area && <span className="muted small obs-row-building"><BuildingGlyph size={12} />{o.area}</span>}
-                          {(o.tags ?? []).map((t) => <span key={t} className="tag">{t}</span>)}
-                          {o.photos.length > 0 && <span className="muted small" title="Photos">▣ {o.photos.length}</span>}
-                          {o.sheet_id && <span className="muted small" title="Tagged on a drawing">⌖</span>}
+                        <span className={`pb-face${o.photos[0] ? ' photo' : ''}`} aria-hidden="true">
+                          {o.photos[0] ? <RoundPhoto project={project} path={o.photos[0]} />
+                            : mark ? <TagMark mark={mark} size={26} /> : <span className="pb-face-dot" />}
                         </span>
+                        <span className="pb-item-text">
+                          <span className="pb-item-line"><span className="pb-item-no">{nameOf(o, types, custom)}</span><span className="pb-item-t">{o.title}</span></span>
+                          {(sub.length > 0 || o.photos.length > 1 || o.sheet_id) && (
+                            <span className="pb-item-sub">
+                              {sub.join(' · ')}
+                              {o.photos.length > 1 && <span title="Photos">{sub.length ? ' · ' : ''}{o.photos.length} photos</span>}
+                              {o.sheet_id && <span title="Tagged on a drawing">{sub.length || o.photos.length > 1 ? ' · ' : ''}on a drawing</span>}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <button type="button" className="pb-tick" aria-pressed={done} onClick={() => void tick(o)}
+                        aria-label={done ? `Reopen ${o.title}` : `Close ${o.title}`} title={done ? 'Closed — touch to reopen' : 'Close it'}>
+                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </button>
                     </li>
                   )
@@ -368,4 +380,15 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         ]} />
     </section>
   )
+}
+
+/** A photograph cut to a circle, for an item's pill. */
+function RoundPhoto({ project, path }: { project: Project; path: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let made: string | null = null, gone = false
+    photoUrl(project, path).then((u) => { if (gone) URL.revokeObjectURL(u); else { made = u; setUrl(u) } }).catch(() => {})
+    return () => { gone = true; if (made) URL.revokeObjectURL(made) }
+  }, [project, path])
+  return url ? <img src={url} alt="" onError={() => setUrl(null)} /> : null
 }

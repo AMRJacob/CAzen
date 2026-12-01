@@ -66,7 +66,7 @@ with sync_playwright() as p:
     pg.select_option('.pb-bar select', 'trade'); pg.wait_for_timeout(200); print('by trade:', heads())
     pg.select_option('.pb-bar select', 'room'); pg.wait_for_timeout(200)
     # Close one with its tick.
-    pg.locator('.pb-item:has-text("Outlet cover missing") input[type=checkbox]').check(); pg.wait_for_timeout(600)
+    pg.locator('.pb-item:has-text("Outlet cover missing") .pb-tick').click(); pg.wait_for_timeout(600)
     print('closed by tick:', [p.get('status') for i,p in state['patches'] if 'status' in p], '| struck:', pg.locator('.pb-item.done').count())
     pg.screenshot(path='punch_page.png', full_page=True)
     # Export: preview, hide one photo, download, read the PDF back.
@@ -90,8 +90,17 @@ with sync_playwright() as p:
     tap('.pb-item-main:has-text("Paint touch-up at door frame")'); pg.wait_for_selector('.obs-quads')
     print('form parts:', pg.locator('.obs-quad').evaluate_all('els=>els.map(e=>e.getAttribute("aria-label"))'), '| type chips:', pg.locator('.obs-types').count(),
           '| room:', pg.locator('.obs-room').input_value(), '| tags:', pg.locator('.obs-tag-chip').all_inner_texts(), '| for:', pg.locator('.obs-for .obs-place').all_inner_texts())
-    tap('.obs-tag-add'); pg.locator('.obs-buildings input[aria-label="New tag"]').fill('punch walk'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
-    tap('.obs-buildings .chip:has-text("Non-conforming")'); print('tags now:', pg.locator('.obs-tag-chip').all_inner_texts())
+    tap('.obs-tag-add'); print('tag search focused:', pg.evaluate("document.activeElement.className"))
+    print('offered with nothing typed:', pg.locator('.obs-buildings .obs-tag-trades').nth(1).locator('.chip').all_inner_texts())
+    pg.locator('.obs-tag-search').fill('punch walk'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
+    pg.locator('.obs-tag-search').fill('own'); pg.wait_for_timeout(100); print('typed "own":', pg.locator('.obs-buildings .obs-tag-trades .chip').all_inner_texts())
+    print('tags now:', pg.locator('.obs-tag-chip').all_inner_texts())
+    # The trade panel's search: typing narrows trades and issues; Enter on an issue takes it.
+    tap('.obs-meta .obs-tag-open:not(.obs-tag-add):not(.obs-building-open)'); pg.locator('.obs-tags .obs-tag-search').fill('seal'); pg.wait_for_timeout(100)
+    print('typed "seal": trades', pg.locator('.obs-tags .obs-tag-trades .chip').all_inner_texts(), '| issues', pg.locator('.obs-tag-issues .chip').all_inner_texts()[:4])
+    pg.locator('.obs-tags .obs-tag-search').fill('door latch'); pg.wait_for_timeout(100); first_issue=pg.locator('.obs-tag-issues .chip').first.inner_text()
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(150)
+    print('Enter on', repr(first_issue), '→ trade:', pg.locator('.obs-meta .obs-tag-open').first.inner_text(), '| title:', pg.locator('.obs-title-box').input_value())
     pg.screenshot(path='punch_form.png', full_page=True)
     tap('.obs-form .actions .primary'); pg.wait_for_timeout(1200)
     print('saved tags:', [p.get('tags') for i,p in state['patches'] if 'tags' in p][-1:])
