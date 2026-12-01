@@ -930,5 +930,5 @@ function RoundPhoto({ project, path }: { project: Project; path: string }) {
     photoUrl(project, path).then((u) => { if (gone) URL.revokeObjectURL(u); else { made = u; setUrl(u) } }).catch(() => {})
     return () => { gone = true; if (made) URL.revokeObjectURL(made) }
   }, [project, path])
-  return url ? <img src={url} alt="" onError={() => setUrl(null)} /> : null
+  return url ? <img src={url} alt="" data-photo={path} onError={() => setUrl(null)} /> : null
 }

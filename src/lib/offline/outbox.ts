@@ -35,7 +35,7 @@ export type Job =
   // A file already sitting in this device's copy, to be sent to the path the rows point at.
   | { kind: 'file.put'; path: string; storage: StorageMode | null; type: string }
 
-export type NoteTable = 'site_visits' | 'note_pads' | 'pad_marks' | 'project_people'
+export type NoteTable = 'site_visits' | 'note_pads' | 'pad_marks' | 'project_people' | 'photo_info'
 
 export interface Queued {
   id: string; project_id: string; at: number; tries: number

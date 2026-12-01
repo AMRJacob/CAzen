@@ -185,6 +185,31 @@ Deno.serve(async (req) => {
 
   if (body.action === 'get') return json({ url: await signed('GET', key) })
 
+  // What is stored under a folder of this project (read only; anyone on the project). Used to find
+  // photographs nothing points at any more, so they can be put back (Jacob, 12/1).
+  if (body.action === 'list') {
+    const files: { key: string; size: number; modified: string | null }[] = []
+    let token = ''
+    do {
+      const q = new URL(base)
+      q.searchParams.set('list-type', '2')
+      q.searchParams.set('prefix', key)
+      if (token) q.searchParams.set('continuation-token', token)
+      const r = await aws.fetch(q.toString())
+      if (!r.ok) return json({ error: `File storage answered ${r.status} while listing.` }, 502)
+      const xml = await r.text()
+      for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+        files.push({
+          key: decodeXml(m[1].match(/<Key>([\s\S]*?)<\/Key>/)?.[1] ?? ''),
+          size: Number(m[1].match(/<Size>(\d+)<\/Size>/)?.[1] ?? 0),
+          modified: m[1].match(/<LastModified>([\s\S]*?)<\/LastModified>/)?.[1] ?? null,
+        })
+      }
+      token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? decodeXml(xml.match(/<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/)?.[1] ?? '') : ''
+    } while (token && files.length < 20000)
+    return json({ files })
+  }
+
   // After an upload: check the stored file really is within the per-file limit.
   if (body.action === 'confirm') {
     // Ask for the first byte: the reply's Content-Range carries the full size ("bytes 0-0/12345").

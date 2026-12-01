@@ -1,3 +1,5 @@
+import { RecoverPhotos } from './RecoverPhotos'
+import { PhotoWhen } from './PhotoHover'
 import { useVisibleLift } from '../lib/phoneActions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PhoneInput } from './PhoneInput'
@@ -86,7 +88,7 @@ function Thumb({ project, path }: { project: Project; path: string | null }) {
     return () => { gone = true; if (made) URL.revokeObjectURL(made) }
   }, [project, path])
   // A photograph that won't load leaves its frame empty; it doesn't show a broken picture.
-  return url ? <img src={url} alt="" onError={() => setUrl(null)} /> : null
+  return url ? <img src={url} alt="" data-photo={path ?? undefined} onError={() => setUrl(null)} /> : null
 }
 
 export function Notebook({ project, kind, pages, onPages }: {
@@ -773,6 +775,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const [working, setWorking] = useState(false)
   /** The photograph open in the gallery, and whether its label is waiting to be typed. */
   const [viewing, setViewing] = useState<{ path: string; fresh: boolean } | null>(null)
+  const [recovering, setRecovering] = useState(false)
   /** The observation being written or changed, in the same form the sheets and the list use. */
   const [observing, setObserving] = useState<Observation | 'new' | null>(null)
   /** The shape of the sketch's frame, so the still fills it instead of sitting in a letterbox. */
@@ -1111,10 +1114,15 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           <div className="nb-z-top">
             <h2>Documentation photos{page.photos.length ? ` · ${page.photos.length}` : ''}</h2>
             <span className="nb-z-do">
+              <button className="link" title="Photos stored for this project that nothing shows any more" onClick={() => setRecovering(true)}>Recover…</button>
               <button className="link" disabled={working} onClick={() => library.current?.click()}>Library</button>
               <button className="primary-lite" disabled={working} onClick={() => camera.current?.click()}>{working ? 'Keeping…' : 'Take a photo'}</button>
             </span>
           </div>
+          {recovering && (
+            <RecoverPhotos project={project} onClose={() => setRecovering(false)}
+              onAdd={(paths) => { setRecovering(false); change({ photos: [...page.photos, ...paths.filter((x) => !page.photos.includes(x))] }) }} />
+          )}
           {!page.photos.length ? <p className="nb-none">None yet.</p> : (
             <div className="nb-gallery">
               {page.photos.map((p) => (
@@ -1246,12 +1254,17 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             </div>
             <div className="nb-light-row nb-light-foot">
               <span>{at + 1} of {page.photos.length}</span>
+              <PhotoWhen path={viewing.path} />
               <button className={cover === viewing.path ? 'on' : ''} onClick={() => change({ cover_photo: viewing.path })}>{cover === viewing.path ? 'Cover' : 'Make cover'}</button>
               {/* The same tools as the sketch: the photograph is laid on the page's pad and drawn over there. */}
               <button onClick={() => { const p = viewing.path; setViewing(null); void drawOnPhoto(p) }}>{photoPads[viewing.path] ? 'Draw on it again' : 'Draw on it'}</button>
               <button onClick={() => {
                 const next = { ...(page.photo_labels ?? {}) }; delete next[viewing.path]
-                change({ photos: page.photos.filter((x) => x !== viewing.path), photo_labels: next }); setViewing(null)
+                const rest = page.photos.filter((x) => x !== viewing.path)
+                change({ photos: rest, photo_labels: next })
+                // On to the next photograph (Jacob, 12/1), or the one before at the end; closed when none are left.
+                const go = rest[Math.min(at, rest.length - 1)]
+                setViewing(go ? { path: go, fresh: false } : null)
               }}>Remove</button>
               <button onClick={() => setViewing(null)}>Done</button>
             </div>

@@ -26,12 +26,13 @@ import { PagePhotoPicker, type PagePhoto } from './PagePhotoPicker'
 import { today } from '../lib/dates'
 import { message } from '../lib/errors'
 import {
-  buildObservation, editObservation, saveObservation, STATUS_LABELS,
+  buildObservation, saveObservation, STATUS_LABELS,
   type Observation, type ObservationStatus, type ObservationType, type Region,
-  canLinkPages, canHoldPunch, listObservations, nameOf,
+  canLinkPages, canHoldPunch, listObservations, nameOf, saveChanges,
 } from '../lib/observations'
 import { ObsDelete } from './ObsDelete'
 import { FieldPhotoPicker } from './FieldPhotoPicker'
+import { RecoverPhotos } from './RecoverPhotos'
 import type { ProjectStore } from '../lib/files'
 import { readPref, writePref } from '../lib/prefs'
 
@@ -136,6 +137,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   const [dueOn, setDueOn] = useState(existing?.due_on ?? '')
   const [photos, setPhotos] = useState<string[]>(existing?.photos ?? [])
   const [fromPagePicking, setFromPagePicking] = useState(false)
+  const [recovering, setRecovering] = useState(false)
   const [fieldPicking, setFieldPicking] = useState(false)
   // Where on the drawings it is: given by the sheet it was raised from, already on the
   // observation, or chosen here with "Tag to drawing".
@@ -187,7 +189,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
         ...(canLinkPages() ? { also_on: places.alsoOn, on_punch: places.onPunch } : {}),
       }
       if (existing) {
-        onSaved(await editObservation(existing, patch))
+        onSaved(await saveChanges(existing, patch))
       } else {
         const row = buildObservation({
           projectId: project.id,
@@ -439,7 +441,13 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
             )}
             {/* Any field report's documentation photos, at any time (Jacob, 12/1). */}
             <button type="button" className="link obs-from-field" onClick={() => setFieldPicking(true)}>From field reports…</button>
+            {/* Photos stored for the project that nothing shows any more (Jacob, 12/1). */}
+            <button type="button" className="link obs-recover" onClick={() => setRecovering(true)}>Recover…</button>
           </span>
+          {recovering && (
+            <RecoverPhotos project={project} where="this observation" onClose={() => setRecovering(false)}
+              onAdd={(paths) => { setRecovering(false); setPhotos((ps) => [...ps, ...paths.filter((p) => !ps.includes(p))]) }} />
+          )}
           {fieldPicking && (
             <FieldPhotoPicker project={project} startOn={existing?.visit_id ?? visitId ?? null} onTrouble={onTrouble}
               onClose={() => setFieldPicking(false)}

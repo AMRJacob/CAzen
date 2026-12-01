@@ -1,6 +1,7 @@
 import { plannedPath, putFile, readFile, SECTIONS, type ProjectStore } from './files'
 import { queue } from './offline/outbox'
 import { cacheFile, fileFromCache } from './offline/store'
+import { exifTakenAt, recordPhoto } from './photoInfo'
 
 /**
  * Photographs taken on site.
@@ -63,7 +64,10 @@ function photoName(prefix: string, n: number): string {
  * away, and thirty of them taken in a basement with no signal are thirty uploads waiting for the
  * car park rather than thirty errors.
  */
-export async function keepPhoto(project: ProjectStore, file: File | Blob, about: string, n = 1): Promise<string> {
+export async function keepPhoto(project: ProjectStore, file: File | Blob, about: string, n = 1, from?: { takenAt?: string | null; byName?: string | null; by?: string | null }): Promise<string> {
+  // When it was taken: the camera's own time if the file has it, else the file's (a photo picked
+  // from the library), else now. A copy of a kept photo passes on the original's (`from`).
+  const takenAt = from?.takenAt ?? await exifTakenAt(file) ?? (file instanceof File && file.lastModified ? new Date(file.lastModified).toISOString() : null)
   const { bytes } = await shrink(file)
   const name = photoName(about, n)
   const cloudPath = `${project.id}/photos/${name}`
@@ -75,11 +79,13 @@ export async function keepPhoto(project: ProjectStore, file: File | Blob, about:
     // A project kept in a folder on this computer: written straight there, no network involved.
     const written = await putFile(project, bytes, cloudPath, folder, 'image/jpeg')
     await cacheFile(written, project.id, blob).catch(() => {})
+    await recordPhoto(project.id, written, { ...from, takenAt }).catch(() => {})
     return written
   }
   // This copy is, for now, the only one. If the device won't keep it, that is said.
   await cacheFile(path, project.id, blob)
   await queue(project.id, { kind: 'file.put', path, storage: project.storage ?? null, type: 'image/jpeg' })
+  await recordPhoto(project.id, path, { ...from, takenAt }).catch(() => {})
   return path
 }
 

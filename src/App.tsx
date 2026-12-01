@@ -1,3 +1,4 @@
+import { PhotoHover } from './components/PhotoHover'
 import { OfflineNotice } from './components/OfflineNotice'
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -116,6 +117,7 @@ function Shell({ offline = false }: { offline?: boolean }) {
       {!offline && <PhoneNav />}
       {!offline && <OfflineNotice />}
       <NewerBuildBar />
+      <PhotoHover />
       <aside className="sidebar">
         {/* The wordmark is the way home, as it is on every site. */}
         <div className="sidebar-logo">

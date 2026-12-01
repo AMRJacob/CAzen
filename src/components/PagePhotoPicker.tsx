@@ -1,3 +1,4 @@
+import { originOf } from '../lib/photoInfo'
 import { useRef, useState } from 'react'
 import type { ProjectStore } from '../lib/files'
 import { keepPhoto, photoUrl } from '../lib/photos'
@@ -60,7 +61,7 @@ export function PagePhotoPicker({ project, photos, tile, onTaken, onClose, onTro
       for (const path of picked) {
         const p = photos.find((x) => x.path === path)!
         if (!p.inked && offPage) { paths.push(path); continue }
-        paths.push(await keepPhoto(project, await flatten(path), p.label || 'Observation', n++))
+        paths.push(await keepPhoto(project, await flatten(path), p.label || 'Observation', n++, await originOf(path)))
       }
       onTaken({ paths, labels: picked.map((x) => photos.find((p) => p.path === x)?.label ?? '').filter(Boolean), offPage: offPage ? picked : [] })
     } catch (e) { onTrouble(message(e)) } finally { setBusy(false) }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPhoto, photoUrl } from '../lib/photos'
+import { originOf } from '../lib/photoInfo'
 import { listVisits, shortDay, takePhotosOff, type SiteVisit } from '../lib/visits'
 import { message } from '../lib/errors'
 import type { ProjectStore } from '../lib/files'
@@ -53,7 +54,7 @@ export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble
         const url = await photoUrl(project, path)
         try {
           const blob = await (await fetch(url)).blob()
-          paths.push(await keepPhoto(project, blob, label(path) || 'Observation', n++))
+          paths.push(await keepPhoto(project, blob, label(path) || 'Observation', n++, await originOf(path)))
         } finally { URL.revokeObjectURL(url) }
       }
       const labels = picked.map(label).filter(Boolean)
@@ -106,5 +107,5 @@ function Pic({ project, path }: { project: ProjectStore; path: string }) {
     photoUrl(project, path).then((u) => { if (gone) URL.revokeObjectURL(u); else { made = u; setUrl(u) } }).catch(() => {})
     return () => { gone = true; if (made) URL.revokeObjectURL(made) }
   }, [project, path])
-  return url ? <img src={url} alt="" onError={() => setUrl(null)} /> : null
+  return url ? <img src={url} alt="" data-photo={path} onError={() => setUrl(null)} /> : null
 }

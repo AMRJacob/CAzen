@@ -1529,7 +1529,7 @@ function PadPicture({ project, path, style }: { project: ProjectStore | null; pa
     photoUrl(project, path).then((u) => { made = u; if (gone) URL.revokeObjectURL(u); else setUrl(u) }).catch(() => {})
     return () => { gone = true; if (made) URL.revokeObjectURL(made) }
   }, [project, path])
-  return <div className={`pad-pic${url ? '' : ' waiting'}`} style={style}>{url && <img src={url} alt="" draggable={false} />}</div>
+  return <div className={`pad-pic${url ? '' : ' waiting'}`} style={style}>{url && <img src={url} alt="" data-photo={path} draggable={false} />}</div>
 }
 
 const LABEL: Record<Tool, string> = {

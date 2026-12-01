@@ -1,3 +1,4 @@
+import { PhotoCaption } from './PhotoHover'
 import { useEffect, useRef, useState } from 'react'
 import { keepPhoto, photoUrl } from '../lib/photos'
 import { message } from '../lib/errors'
@@ -99,7 +100,7 @@ function Photo({ project, path, editable, onRemove, isCover, onCover }: {
     <>
       <div className="photo">
         {url
-          ? <img src={url} alt="" onClick={() => setBig(true)} />
+          ? <img src={url} alt="" data-photo={path} onClick={() => setBig(true)} />
           : <span className="muted small">…</span>}
         {editable && <button type="button" className="photo-drop" onClick={onRemove} aria-label="Remove this photo">×</button>}
         {onCover && (
@@ -109,7 +110,8 @@ function Photo({ project, path, editable, onRemove, isCover, onCover }: {
       </div>
       {big && url && (
         <div className="photo-full" role="dialog" onClick={() => setBig(false)}>
-          <img src={url} alt="" />
+          <img src={url} alt="" data-photo={path} />
+          <PhotoCaption path={path} />
         </div>
       )}
     </>

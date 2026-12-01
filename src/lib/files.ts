@@ -448,3 +448,28 @@ export async function deleteStoredFiles(project: ProjectStore, paths: string[], 
 export function deleteProjectCloudFiles(projectId: string) {
   return callFiles<{ deleted: number; failed: number }>({ action: 'delete_project', project_id: projectId })
 }
+
+/**
+ * Photographs stored for a project that no page, observation or sketch points at any more — kept
+ * so they can be put back (Jacob, 12/1: photos taken off a page that were wanted). Newest first.
+ */
+export async function strayPhotos(project: ProjectStore): Promise<{ path: string; size: number; modified: string | null }[]> {
+  const { files } = await callFiles<{ files: { key: string; size: number; modified: string | null }[] }>({ action: 'list', project_id: project.id, key: `${project.id}/` })
+  const photos = files.filter((f) => /\.jpe?g$/i.test(f.key) && /\/Photos\//i.test(f.key))
+  const [visits, obs, marks] = await Promise.all([
+    db().from('site_visits').select('photos, cover_photo').eq('project_id', project.id),
+    db().from('observations').select('photos').eq('project_id', project.id),
+    db().from('pad_marks').select('*').limit(5000),
+  ])
+  if (visits.error) throw visits.error
+  if (obs.error) throw obs.error
+  const used = new Set<string>()
+  for (const v of visits.data ?? []) { for (const x of (v.photos ?? []) as string[]) used.add(x); if (v.cover_photo) used.add(v.cover_photo) }
+  for (const o of obs.data ?? []) for (const x of (o.photos ?? []) as string[]) used.add(x)
+  // A sketch may hold a photograph too: anything mentioning a path counts as using it.
+  const marksText = JSON.stringify(marks.data ?? [])
+  return photos
+    .map((f) => ({ path: R2 + f.key, size: f.size, modified: f.modified }))
+    .filter((f) => !used.has(f.path) && !marksText.includes(f.path.slice(R2.length)))
+    .sort((a, b) => (b.modified ?? '').localeCompare(a.modified ?? ''))
+}

@@ -262,6 +262,36 @@ export async function editObservation(
   return next
 }
 
+/**
+ * Save what was changed in an observation's window, and only that (Jacob, 12/1: a window opened
+ * before photos were added, saved later, put the old list of photos back). Each field goes only if
+ * it was changed here; photos, tags and the pages it is on are added and taken away one by one on
+ * the observation as it is now — on the server if it can be asked, else as this device has it.
+ */
+type Editable = Parameters<typeof editObservation>[1]
+export async function saveChanges(opened: Observation, edited: Editable): Promise<Observation> {
+  let now: Observation = (await localGet<Observation>('observations', opened.id).catch(() => undefined)) ?? opened
+  if (navigator.onLine) {
+    try {
+      const { data } = await db().from('observations').select('*').eq('id', opened.id).limit(1)
+      if (data?.[0]) now = { ...now, ...(data[0] as Observation) }
+    } catch { /* as this device has it */ }
+  }
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  const merge = (was: string[] = [], mine: string[] = [], theirs: string[] = []) => {
+    const gone = was.filter((x) => !mine.includes(x)), added = mine.filter((x) => !was.includes(x))
+    return [...theirs.filter((x) => !gone.includes(x)), ...added.filter((x) => !theirs.includes(x))]
+  }
+  const patch: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(edited) as [keyof Observation, unknown][]) {
+    if (same(v, opened[k])) continue
+    if (k === 'photos' || k === 'tags' || k === 'also_on') patch[k] = merge(opened[k] as string[], v as string[], now[k] as string[])
+    else patch[k] = v
+  }
+  if (!Object.keys(patch).length) return now
+  return editObservation(now, patch as Editable)
+}
+
 /** Said when an observation is deleted, so every list showing it can drop it. */
 export const REMOVED_EVENT = 'cazen:observation-removed'
 

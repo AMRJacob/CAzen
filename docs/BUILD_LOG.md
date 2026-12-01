@@ -11,6 +11,25 @@ from it.
 
 ---
 
+## 2026-12-01 — Lost observation photos (fixed); Recover photos; photo taken when / by whom; viewer goes to next
+
+- **Bug: an observation lost photos** (Jacob: photos added to "New ramps being poured ASAP" were gone). Saving an
+  observation wrote every field as the window had it when it was opened, photos included, so a window opened
+  before photos were added put the old list back. Now `saveChanges` sends only what was changed in the window,
+  and photos, tags and pages are added and taken away on the observation as it is now (the server's copy when it
+  can be asked). `t_staleobs.py`. The photo files were never deleted.
+- **Recover…** (a page's Documentation photos, and an observation's Photos): every photo stored for the project
+  that no page, observation or sketch shows, newest first, to put back. Needs the files function's new read-only
+  `list` action (version 7, deployed 12/1). `t_recover.py`.
+- **Taken when, by whom**: hover any photo (desk) for "Taken Nov 28, 9:41 AM · by Jacob …"; on the notebook's photo
+  viewer it is in the foot. Recorded for photos kept from now on (`photo_info`, migration 0057, applied 12/1): the
+  camera's own time from the JPEG (EXIF), else the file's, else now; who added it. Copies made from a page photo
+  carry the original's. Older photos show when they were added, read from the file name; who is not known.
+  `t_photoinfo.py`.
+- **Photo viewer**: Remove moves on to the next photograph instead of closing.
+
+---
+
 ## 2026-12-01 — Field report: Observations as ribbons under the notes; tearing out a page keeps shared photos
 
 - **Observations in the field report** (Jacob: "a new heading … for Observations so we can include them just like a

@@ -112,7 +112,7 @@ export function PhotoSheet({ project, state, onChange }: {
                       <span className="psheet-photo" style={{
                         left: pct(b.px - b.x, b.w), top: pct(b.py - b.y, b.h), width: pct(b.pw, b.w), height: pct(b.ph, b.h),
                       }}>
-                        <img src={seen[b.id].url} alt="" style={{
+                        <img src={seen[b.id].url} alt="" data-photo={b.id} style={{
                           width: `${100 / c.w}%`, height: `${100 / c.h}%`,
                           left: `${-c.x / c.w * 100}%`, top: `${-c.y / c.h * 100}%`,
                         }} />
@@ -131,7 +131,7 @@ export function PhotoSheet({ project, state, onChange }: {
               {left.map((i) => (
                 <button key={i.path} type="button" className="psheet-out" title="Put back in the table"
                   onClick={() => setItem(i.path, { use: true })}>
-                  {seen[i.path] ? <img src={seen[i.path].url} alt="" /> : null}<span>+</span>
+                  {seen[i.path] ? <img src={seen[i.path].url} alt="" data-photo={i.path} /> : null}<span>+</span>
                 </button>
               ))}
             </div>
