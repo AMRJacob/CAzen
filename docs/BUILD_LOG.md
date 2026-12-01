@@ -13,6 +13,7 @@ from it.
 
 ## 2026-12-01 — Replace a previously issued document
 
+- A report made again from the page it was issued from starts set to replace that one (the page is recorded with what is issued from now on); "Issue as a new …" in the same menu issues a new one instead.
 - Beside Issue & download, a choice: issue as a new one, or replace one already issued on this project (also a Replace link on each row of "Issued on this project"). Replacing gives the form that one's number, the button reads "Replace FR-001 & download", and issuing updates that entry in the log — what it says, its file — instead of adding a new one. The log shows "replaced <date>"; when it was first issued is kept with it. The earlier PDF stays in storage (files are never deleted); the log opens the new one.
 
 ---

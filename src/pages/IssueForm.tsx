@@ -144,6 +144,16 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     if (project) setLog(await listIssued(project.id, kind).catch(() => []))
   }, [project, kind])
   useEffect(() => { loadLog() }, [loadLog])
+  // Made again from a page that was issued before: replace that one, unless told to issue a new one
+  // (Jacob, 12/1: "on the CAW FR-01, I wanted to change something and export again … I need to
+  // replace the original"). Offered once, when the log first comes in.
+  const offered = useRef(false)
+  useEffect(() => {
+    if (offered.current || !sheetKey || !log.length) return
+    offered.current = true
+    const earlier = log.find((f) => f.values?.['doc.source'] === sheetKey)
+    if (earlier) replaceWith(earlier)
+  }, [log]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!project || !isConfigured || !fields.some((f) => f.csi === 'section')) return
     db().from('spec_sections').select('number, title').eq('project_id', project.id).order('number')
@@ -269,8 +279,10 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       if (mode === 'preview') { setPreview({ bytes, name }); return }
       download(bytes, name)
       if (project && isConfigured) {
-        if (replacing) await replaceIssued(project, replacing, v, bytes, name)
-        else await saveIssued(project, kind, v, bytes, name)
+        // Which page it was made from, so making it again from there offers to replace it (12/1).
+        const kept = sheetKey ? { ...v, 'doc.source': sheetKey } : v
+        if (replacing) await replaceIssued(project, replacing, kept, bytes, name)
+        else await saveIssued(project, kind, kept, bytes, name)
         setOverrides({})
         setAttachment(null)
         await loadLog()
@@ -302,7 +314,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
   /** Issue this in place of an earlier one: it takes that one's number. Null to issue a new one. */
   function replaceWith(f: IssuedForm | null) {
     setReplacing(f)
-    setStatus(f ? `Replacing ${f.number ?? 'an earlier one'}: issuing puts this in its place, with its number.` : null)
+    setStatus(f ? `Replacing ${f.number ?? 'an earlier one'}: issuing puts this in its place, with its number. To issue a new one instead, choose “Issue as a new …” beside the button.` : null)
     const numKey = fields.find((x) => x.auto === 'next')?.key
     if (numKey) setOverrides((o) => { const n = { ...o }; if (f?.number) n[numKey] = f.number; else delete n[numKey]; return n })
   }

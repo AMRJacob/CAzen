@@ -8,7 +8,7 @@ J={'a':jpg('#6b7f6a'),'b':jpg('#8a3b2c'),'c':jpg('#2f3a52')}
 V='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1'; day=time.strftime('%Y-%m-%d')
 visit={'id':V,'project_id':PROJ,'kind':'visit','visited_on':day,'visited_at':'10:00:00','title':'Walk','weather':None,'location':None,'notes':'1. Site\n  a. Cleared.','names':None,'photos':[],'photo_labels':{},'cover_photo':None,'pad_id':None,'issued_id':None,'widgets':{},'created_at':f'{day}T12:00:00Z'}
 O={'id':'00000000-0000-4000-8000-000000000001','project_id':PROJ,'set_id':None,'number':1,'ref':1,'type_id':None,'sheet_id':None,'revision_id':None,'region':None,'title':'New ramps being poured ASAP','detail':'Discuss.','status':'open','trade':None,'area':None,'observed_on':day,'due_on':None,'photos':['r2:p/a.jpg','r2:p/b.jpg','r2:p/c.jpg'],'created_by':UID,'created_at':f'{day}T12:00:00Z','updated_at':f'{day}T12:00:00Z','visit_id':V,'also_on':[],'on_punch':False,'room':'Marina boat ramp','tags':[]}
-state={'issued':[{'id':'99999999-9999-4999-8999-999999999991','project_id':PROJ,'kind':'field_report','number':'FR-001','title':'11/30/2026','values':{'fr.number':'FR-001','fr.date':'11/30/2026'},'file_path':'r2:old.pdf','issued_by':UID,'issued_at':'2026-11-30T15:00:00Z'}],'patches':[],'posts':[]}
+state={'issued':[{'id':'99999999-9999-4999-8999-999999999991','project_id':PROJ,'kind':'field_report','number':'FR-001','title':'11/30/2026','values':{'fr.number':'FR-001','fr.date':'11/30/2026','doc.source':V},'file_path':'r2:old.pdf','issued_by':UID,'issued_at':'2026-11-30T15:00:00Z'}],'patches':[],'posts':[]}
 def patch_if(r):
     p_=json.loads(r.post_data); state['patches'].append((r.url,p_)); return []
 def post_if(r):
@@ -27,11 +27,11 @@ with sync_playwright() as p:
     pg.click('button:has-text("Make the field report")'); pg.wait_for_selector('.ir-obs'); pg.wait_for_timeout(1500)
     pg.wait_for_selector('.ir-replace'); print('choices:', pg.locator('.ir-replace option').all_inner_texts())
     print('number before:', pg.evaluate("[...document.querySelectorAll('input,textarea')].map(i=>i.value).find(v=>/^FR-/.test(v))||null"))
-    pg.select_option('.ir-replace', index=1); pg.wait_for_timeout(300)
+    pg.wait_for_timeout(500); print('made again from the same page — replace chosen already:', pg.locator('.ir-replace').input_value().endswith('991'))
     print('button:', pg.locator('.actions .primary').inner_text(), '| status:', pg.locator('.notice').first.inner_text())
     with pg.expect_download(timeout=40000) as d: pg.click('.actions .primary')
     pg.wait_for_timeout(1500)
     print('file:', d.value.suggested_filename)
-    print('new rows posted:', len(state['posts']), '| entry updated:', [(u.split('id=eq.')[-1][-2:], p_.get('number'), p_.get('file_path','')[:40], p_['values'].get('doc.first_issued_at'), bool(p_['values'].get('doc.replaced_at'))) for u,p_ in state['patches']])
+    print('new rows posted:', len(state['posts']), '| entry updated:', [(u.split('id=eq.')[-1][-2:], p_.get('number'), p_.get('file_path','')[:40], p_['values'].get('doc.source')==V, p_['values'].get('doc.first_issued_at'), bool(p_['values'].get('doc.replaced_at'))) for u,p_ in state['patches']])
     print('status:', pg.locator('.notice').first.inner_text(), '| back to new:', pg.locator('.ir-replace').input_value()=='')
     print('errors:',errs); b.close()
