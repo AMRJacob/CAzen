@@ -1,5 +1,5 @@
 import { db } from './supabase'
-import { openFile, putFile, SECTIONS, type ProjectStore } from './files'
+import { deleteStoredFiles, openFile, putFile, SECTIONS, type ProjectStore } from './files'
 import type { FormKind } from './templates/types'
 import type { IssuanceKind } from './types'
 
@@ -90,6 +90,26 @@ export async function startChangeOrder(projectId: string, prIds: string[], lastN
   if (error) throw error
   await coverWith(projectId, row.id, prIds)
   return data as IssuedForm
+}
+
+/**
+ * Take a document off the change register. Its links to other documents go with it (a PR leaves
+ * the change order it was in; a change order's PRs become loose again), and its own PDF is deleted
+ * unless another entry points at the same file. The drawings and manual sections that came with it
+ * stay where they are: they belong to their set, which is deleted from Drawings → Sets and revisions.
+ * Only a project admin may delete; anyone else is told so rather than seeing nothing happen.
+ */
+export async function deleteIssued(project: ProjectStore, row: IssuedForm): Promise<void> {
+  const client = db()
+  const { error: le } = await client.from('issued_form_links').delete().or(`parent_id.eq.${row.id},child_id.eq.${row.id}`)
+  if (le) throw le
+  const { data, error } = await client.from('issued_forms').delete().eq('id', row.id).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('Only a project admin can delete a document from the register.')
+  if (row.file_path) {
+    const { data: same } = await client.from('issued_forms').select('id').eq('project_id', row.project_id).eq('file_path', row.file_path).limit(1)
+    if (!same?.length) await deleteStoredFiles(project, [row.file_path]).catch(() => { /* the entry is gone either way */ })
+  }
 }
 
 /** Put a document's PDF on an entry that was logged without one (a change order started early). */

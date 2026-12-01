@@ -4453,3 +4453,9 @@ Jacob, 12/01 15:26 (and his first ask of 11/24): PR drawings are preliminary unt
 - **UCA today**: PR 1–4 are all linked and all pending — 53 sheet revisions and 3 manual sections drop back to their earlier revisions until each PR is marked Approved.
 - The PR's value is the Cost cell in the change register (built 11/24).
 - `checks/t_prhold.py` (Drawings): pending held back, switch on shows both marked, remembered after reload, rejected hidden with no switch, approved ordinary. The Project Manual uses the same code and was **not driven** in the test browser.
+
+## 2026-12-01 — Delete from the change register's right-click menu
+Jacob, 15:39: two PR documents where there should be one; a right-click menu on Change Documents with Delete.
+- **What the two are** (read-only): Westrock Landing has two "PR #01" entries on the same set of sheets (issued 04/22/2026), one with its PDF and one with no file. How the second was made is not established.
+- Right-click (or press and hold) **any** row now opens the menu: PR / ASI status where it applies, the change order choice for an approved PR, **Edit…**, and for project admins **Delete…**. Delete asks in the menu, saying what goes with it — its PDF, that the sheets it came with stay in Drawings, that a change order's PRs become loose or a PR leaves its change order — then `deleteIssued` removes the entry's links, the entry, and its PDF unless another entry points at the same file. A delete the database refuses (not an admin) says so.
+- `checks/t_regdelete.py`: RFI menu, Cancel keeps it, a duplicate PR deleted with its PDF and its twin kept, a change order deleted and its PR loose again, a member sees no Delete. Test browser only.

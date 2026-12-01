@@ -4430,3 +4430,9 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 /* Sheets and sections from a proposal request not yet approved (lib/prHold.ts). */
 .pending-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 17px; color: #7a4a10; background: #fbf1e3; border: 1px dashed #d9a35a; vertical-align: 1px; }
 button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7a4a10; }
+
+/* Delete in the change register's right-click menu. */
+.pick-menu .danger-item { color: var(--danger, #b03a2e); }
+.pick-menu-confirm { padding: 8px 12px 10px; border-top: 1px solid var(--line); margin-top: 4px; max-width: 270px; }
+.pick-menu-confirm .row-actions { display: flex; gap: 6px; margin-top: 8px; }
+.pick-menu-confirm .row-actions button { flex: 1; text-align: center; }

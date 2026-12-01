@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { usePref } from '../lib/prefs'
 import IssueForm from './IssueForm'
 import { FORM_LABELS, usDate } from '../lib/templates/fields'
-import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prPrice, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, uncover, withChange, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
+import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prPrice, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, deleteIssued, uncover, withChange, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
 import { money as asMoney, NOTHING } from '../lib/money'
 import { money as readMoney } from '../lib/sovPaste'
 import { MoneyInput } from '../components/MoneyInput'
@@ -372,6 +372,14 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
     if (d === decision) return
     try { onValues(row.id, await setDecision(row, d)) } catch (e) { onError(message(e)) }
   }
+  const { isAdmin } = useFirm()
+  const [askDelete, setAskDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  async function remove() {
+    if (!project) return
+    setDeleting(true)
+    try { await deleteIssued(project, row); setStatusMenu(null); onChanged() } catch (e) { onError(message(e)) } finally { setDeleting(false) }
+  }
   async function putIn(orderId: string | null) {
     setStatusMenu(null)
     try {
@@ -380,11 +388,11 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
     } catch (e) { onError(message(e)) }
   }
   // A long press on a touch screen does what a right-click does.
-  const touchHandlers = decision ? {
+  const touchHandlers = {
     onPointerDown: (e: React.PointerEvent) => {
       if (e.pointerType === 'mouse') return
       const x = e.clientX, y = e.clientY
-      press.current = { x, y, timer: window.setTimeout(() => { press.current = null; setStatusMenu({ x, y }) }, 500) }
+      press.current = { x, y, timer: window.setTimeout(() => { press.current = null; setAskDelete(false); setStatusMenu({ x, y }) }, 500) }
     },
     onPointerMove: (e: React.PointerEvent) => {
       const p = press.current
@@ -392,7 +400,7 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
     },
     onPointerUp: () => { if (press.current) { window.clearTimeout(press.current.timer); press.current = null } },
     onPointerCancel: () => { if (press.current) { window.clearTimeout(press.current.timer); press.current = null } },
-  } : {}
+  }
   const subject = row.title ?? row.values?.[`${row.kind.split('_')[0]}.title`] ?? ''
   const cost = changeCost(row), days = changeDays(row)
   /** The row being corrected: number, subject and day, as typed so far. */
@@ -444,7 +452,7 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
       <tr className={[row.file_path ? 'opens' : '', row.kind === 'change_order' ? 'reg-co-head' : '', inOrder ? 'reg-in-co' : ''].filter(Boolean).join(' ') || undefined}
         // A right-click edits the row, as it does on the drawings and the sets.
         // A proposal request's right-click (or long press) sets its status; Edit is in that menu too.
-        onContextMenu={(e) => { e.preventDefault(); if (decision) setStatusMenu({ x: e.clientX, y: e.clientY }); else beginEdit() }}
+        onContextMenu={(e) => { e.preventDefault(); setAskDelete(false); setStatusMenu({ x: e.clientX, y: e.clientY }) }}
         {...touchHandlers}
         onClick={(e) => {
           if (statusMenu) return
@@ -511,9 +519,9 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
         <tr className="pr-menu-row"><td colSpan={8}>
           <div className="pick-menu-shade" onClick={() => setStatusMenu(null)} onContextMenu={(e) => { e.preventDefault(); setStatusMenu(null) }}>
             <div className="pick-menu" role="menu" onClick={(e) => e.stopPropagation()}
-              style={{ left: Math.min(statusMenu.x, window.innerWidth - 290), top: Math.max(8, Math.min(statusMenu.y, window.innerHeight - (row.kind === 'pr' && decision === 'approved' ? 200 + 38 * (orders.length + 2) : 190))) }}>
+              style={{ left: Math.min(statusMenu.x, window.innerWidth - 290), top: Math.max(8, Math.min(statusMenu.y, window.innerHeight - (row.kind === 'pr' && decision === 'approved' ? 200 + 38 * (orders.length + 2) : decision ? 190 : 110) - (askDelete ? 130 : 0))) }}>
               <div className="muted small pick-menu-title">{row.number ?? FORM_LABELS[row.kind]}</div>
-              {(['pending', 'approved', 'rejected'] as PrDecision[]).map((d) => (
+              {decision && (['pending', 'approved', 'rejected'] as PrDecision[]).map((d) => (
                 <button key={d} role="menuitemradio" aria-checked={decision === d} className={decision === d ? 'pick-menu-here' : undefined} onClick={() => void setStatus(d)}>
                   {decisionLabel(row.kind, d)}{decision === d ? ' ✓' : ''}
                 </button>
@@ -531,6 +539,22 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onValues,
                 </div>
               )}
               <button role="menuitem" onClick={() => { setStatusMenu(null); beginEdit() }}>Edit…</button>
+              {isAdmin && (!askDelete ? (
+                <button role="menuitem" className="danger-item" onClick={() => setAskDelete(true)}>Delete…</button>
+              ) : (
+                <div className="pick-menu-confirm">
+                  <div className="small">
+                    Delete {row.number ?? FORM_LABELS[row.kind]} from the register{row.file_path ? ', with its PDF' : ''}?
+                    {row.issuance_id ? ' The sheets it came with stay in Drawings.' : ''}
+                    {row.kind === 'change_order' && row.covers?.length ? ` Its ${row.covers.length === 1 ? 'proposal request goes' : `${row.covers.length} proposal requests go`} back to not being in a change order.` : ''}
+                    {row.kind === 'pr' && row.rolledInto ? ` It comes out of ${row.rolledInto.number ?? 'its change order'}.` : ''}
+                  </div>
+                  <div className="row-actions">
+                    <button className="danger" disabled={deleting} onClick={() => void remove()}>{deleting ? 'Deleting…' : 'Delete'}</button>
+                    <button disabled={deleting} onClick={() => setAskDelete(false)}>Cancel</button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </td></tr>
