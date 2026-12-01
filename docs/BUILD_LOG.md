@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-01 — Export names use the report's own date
+
+- A field report's file name now takes the field report's date (meeting notes: the meeting's; agenda: its day), not the day it was exported — the issue date only for a form with no date of its own. Before, a form's issue date could be picked up first. Checked: a report dated 11/24 exported on 12/1 is "… FR-001 - 2026-11-24.pdf".
+
+---
+
 ## 2026-12-01 — Replace a previously issued document
 
 - A report made again from the page it was issued from starts set to replace that one (the page is recorded with what is issued from now on); "Issue as a new …" in the same menu issues a new one instead.

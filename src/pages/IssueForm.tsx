@@ -274,7 +274,11 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       }
       const num = Object.entries(v).find(([k]) => k.endsWith('.number') && !k.startsWith('project.'))?.[1]
       // Project name - report type - date (Jacob, 12/1); a numbered form keeps its number with its type.
-      const day = Object.entries(v).find(([k, x]) => k.endsWith('.date') && !k.startsWith('project.') && x)?.[1]
+      // The report's own date — the field report's or meeting's day — not the day it is issued
+      // (Jacob, 12/1); the issue date only for a form with no date of its own.
+      const day = ['fr.date', 'mn.date', 'ag.date'].map((k) => v[k]).find((x) => x?.trim())
+        ?? Object.entries(v).find(([k, x]) => k.endsWith('.date') && k !== 'doc.date' && !k.startsWith('project.') && x?.trim())?.[1]
+        ?? v['doc.date']
       const name = exportName(v['project.name'] || project?.name, [FORM_LABELS[kind], num].filter(Boolean).join(' '), day)
       if (mode === 'preview') { setPreview({ bytes, name }); return }
       download(bytes, name)
