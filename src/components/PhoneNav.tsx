@@ -28,6 +28,8 @@ const I = (d: ReactElement) => (
 /* The three places the work actually happens, plus the way to the rest. Apple's guidance is
    three to five, and three leaves the words full width on a folded phone. */
 const SPOTS: Spot[] = [
+  // The project's front page, first (Jacob, 12/1).
+  { to: '/project', label: 'Overview', icon: I(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 10v10" /></>) },
   { to: '/documents', label: 'Drawings', icon: I(<><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M8 8h8M8 12h8M8 16h5" /></>) },
   { to: '/manual', label: 'Project Manual', icon: I(<><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Z" /><path d="M9 8h6M9 12h6" /></>) },
   { to: '/field-notes/reports', label: 'Field Notes', icon: I(<><path d="M8 4h9a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2V4Z" /><path d="M10 9h5M10 13h5" /><path d="M6 4v16" /></>) },
@@ -36,7 +38,6 @@ const SPOTS: Spot[] = [
 ]
 
 const MORE: Spot[] = [
-  { to: '/project', label: 'Overview', icon: I(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 10v10" /></>) },
   { to: '/', end: true, label: 'Projects', icon: I(<><path d="M3 7h7l2 2h9v11H3V7Z" /></>) },
   { to: '/field-notes/meetings', label: 'Meeting Notes', icon: I(<><path d="M8 4h9a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2V4Z" /><path d="M10 9h5M10 13h5" /><path d="M6 4v16" /></>) },
   { to: '/field-notes/observations', label: 'Observations', icon: I(<><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="2.6" /></>) },
@@ -69,7 +70,8 @@ export function PhoneNav() {
   // Everything else takes rows of four; the bar is as tall as the rows it has, and grows
   // upward from the bottom edge so none of it is under the screen.
   const rows = Math.ceil((MORE.length + 1) / 4)
-  const height = !open ? 52 : more ? 8 + rows * 50 : 58
+  // The first row is six across since Overview joined it (12/1); its labels may take two lines.
+  const height = !open ? 52 : more ? 8 + rows * 50 : 64
 
   return (
     <nav

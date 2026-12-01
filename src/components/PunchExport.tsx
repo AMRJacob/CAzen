@@ -1,29 +1,36 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFirm } from '../lib/firm'
-import { loadBrand } from '../lib/brand'
+import { loadBrand, type Brand } from '../lib/brand'
 import { loadLayouts } from '../lib/templates/store'
 import { firmValues } from '../lib/templates/fields'
+import { getDocument } from '../lib/pdf/pdfjs'
 import { usDate } from '../lib/dates'
 import { message } from '../lib/errors'
 import { photoUrl } from '../lib/photos'
 import { nameOf, type Observation, type ObservationType } from '../lib/observations'
 import { markOf, type Tag } from '../lib/tags'
-import { photoForPrint, sheetPainter } from '../lib/punchImages'
+import { photoForPrint, sheetPainter, type Picture } from '../lib/punchImages'
 import { punchPdf, type RibbonItem } from '../lib/punchPdf'
 import { readPref, writePref } from '../lib/prefs'
 import type { ProjectStore } from '../lib/files'
+import type { Layout } from '../lib/templates/types'
 import type { SiteVisit } from '../lib/visits'
 import { TagMark } from './TagMark'
 
 /** Photographs left out of a punch list's PDF, by observation — kept on this device, per punch list. */
 const HIDDEN = (pageId: string) => `cazen.pref.punchHidden.${pageId}`
+/** Items left off a punch list's PDF — kept on this device, per punch list. */
+const LEFT_OUT = (pageId: string) => `cazen.pref.punchOut.${pageId}`
 /** Stands for an item's piece of drawing in the hidden list. */
 const DRAWING = '#drawing'
+/** Pages drawn in the preview; a longer list still downloads whole. */
+const PREVIEW_PAGES = 20
 
 /**
- * The punch list as it will print, before it is made (Jacob, 11/30: every photo on its ribbon,
- * and photos can be hidden in the preview). Each ribbon in the order and under the headings the
- * list is sorted by; a touch on a photo leaves it out, another puts it back.
+ * The punch list's PDF, shown as it will print (Jacob, 12/1), with its items beside it: untick
+ * one to leave it off, touch a photograph or the drawing to leave that out (Jacob, 11/30). The
+ * PDF is made again a moment after each change. Photographs and drawing pieces are prepared once,
+ * so a change only lays the pages out again.
  */
 export function PunchExport({ project, page, groups, types, custom, summary, onClose, onTrouble }: {
   project: ProjectStore & { number?: string; name?: string; owner_name?: string | null; address?: string | null }
@@ -38,21 +45,46 @@ export function PunchExport({ project, page, groups, types, custom, summary, onC
 }) {
   const { firm } = useFirm()
   const [hidden, setHidden] = useState<Record<string, string[]>>(() => readPref(HIDDEN(page.id), {}))
-  const [urls, setUrls] = useState<Record<string, string>>({})
-  const [making, setMaking] = useState<string | null>(null)
+  const [out, setOut] = useState<string[]>(() => readPref(LEFT_OUT(page.id), []))
+  const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const items = useMemo(() => groups.flatMap((g) => g.items), [groups])
+
+  // ---- What the PDF is made from, prepared once ----
+  const [kit, setKit] = useState<{ brand: Brand; layouts: Record<string, Layout> } | null>(null)
+  const pics = useRef(new Map<string, Picture | null>())
+  const crops = useRef(new Map<string, Picture | null>())
+  const [prepared, setPrepared] = useState(0)
+  const total = items.reduce((n, o) => n + o.photos.length + (o.sheet_id && o.region ? 1 : 0), 0)
+
+  useEffect(() => {
+    if (!firm) return
+    Promise.all([loadBrand(firm), loadLayouts(firm.id, ['field_report', 'general'])])
+      .then(([brand, layouts]) => setKit({ brand, layouts }))
+      .catch((e) => onTrouble(message(e)))
+  }, [firm, onTrouble])
 
   useEffect(() => {
     let gone = false
     const made: string[] = []
+    const crop = sheetPainter(project)
     ;(async () => {
-      for (const o of items) for (const path of o.photos) {
-        if (gone) return
-        try { const u = await photoUrl(project, path); made.push(u); if (!gone) setUrls((m) => ({ ...m, [path]: u })) } catch { /* shown as a blank tile */ }
+      for (const o of items) {
+        for (const path of o.photos) {
+          if (gone) return
+          if (pics.current.has(path)) continue
+          try { pics.current.set(path, await photoForPrint(project, path)) } catch { pics.current.set(path, null) }
+          try { const u = await photoUrl(project, path); made.push(u); if (!gone) setThumbs((m) => ({ ...m, [path]: u })) } catch { /* a blank tile */ }
+          if (!gone) setPrepared((n) => n + 1)
+        }
+        if (o.sheet_id && o.region && !crops.current.has(o.id)) {
+          crops.current.set(o.id, await crop(o, markOf(o.trade, o.title, custom)).catch(() => null))
+          if (!gone) setPrepared((n) => n + 1)
+        }
       }
     })()
     return () => { gone = true; made.forEach((u) => URL.revokeObjectURL(u)) }
-  }, [project, items])
+  }, [project, items, custom])
+  const ready = !!kit && prepared >= total
 
   const isHidden = (o: Observation, key: string) => (hidden[o.id] ?? []).includes(key)
   const flip = (o: Observation, key: string) => {
@@ -60,108 +92,165 @@ export function PunchExport({ project, page, groups, types, custom, summary, onC
     if (!next[o.id].length) delete next[o.id]
     setHidden(next); writePref(HIDDEN(page.id), next)
   }
-  const shown = items.reduce((n, o) => n + o.photos.filter((p) => !isHidden(o, p)).length, 0)
-  const all = items.reduce((n, o) => n + o.photos.length, 0)
+  const flipOut = (o: Observation) => {
+    const next = out.includes(o.id) ? out.filter((x) => x !== o.id) : [...out, o.id]
+    setOut(next); writePref(LEFT_OUT(page.id), next)
+  }
+  const included = items.filter((o) => !out.includes(o.id))
 
-  async function download() {
-    if (!firm || making) return
-    setMaking('Getting the title block…')
-    try {
-      const [brand, layouts] = await Promise.all([loadBrand(firm), loadLayouts(firm.id, ['field_report', 'general'])])
-      const crop = sheetPainter(project)
-      const ribbons: { name: string | null; items: RibbonItem[] }[] = []
-      let n = 0
-      for (const g of groups) {
-        const out: RibbonItem[] = []
-        for (const o of g.items) {
-          setMaking(`Preparing ${++n} of ${items.length}…`)
-          const photos = []
-          for (const p of o.photos.filter((x) => !isHidden(o, x))) {
-            try { photos.push(await photoForPrint(project, p)) } catch { /* a photo that won't open is left off */ }
-          }
-          const drawing = isHidden(o, DRAWING) ? null : await crop(o, markOf(o.trade, o.title, custom)).catch(() => null)
-          out.push({
-            name: nameOf(o, types, custom), room: o.room ?? null, title: o.title,
-            detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,
-            closed: o.status === 'closed', trade: o.trade, tags: o.tags ?? [], photos, drawing,
-          })
-        }
-        ribbons.push({ name: g.name, items: out })
+  // ---- The PDF, made again a moment after each change ----
+  const bytes = useRef<Uint8Array | null>(null)
+  const [pages, setPages] = useState<string[]>([])
+  const [pageCount, setPageCount] = useState(0)
+  const [stale, setStale] = useState(true)
+  const urls = useRef<string[]>([])
+  const make = async (): Promise<Uint8Array> => {
+    const ribbons: { name: string | null; items: RibbonItem[] }[] = []
+    for (const g of groups) {
+      const list: RibbonItem[] = []
+      for (const o of g.items) {
+        if (out.includes(o.id)) continue
+        list.push({
+          name: nameOf(o, types, custom), room: o.room ?? null, title: o.title,
+          detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,
+          closed: o.status === 'closed', trade: o.trade, tags: o.tags ?? [],
+          photos: o.photos.filter((p) => !isHidden(o, p)).map((p) => pics.current.get(p)).filter((p): p is Picture => !!p),
+          drawing: isHidden(o, DRAWING) ? null : crops.current.get(o.id) ?? null,
+        })
       }
-      setMaking('Laying out the pages…')
-      const day = usDate(page.visited_on)
-      const bytes = await punchPdf(
-        { title: page.title || 'Punch list', day, summary, groups: ribbons },
-        {
-          layout: layouts.field_report, letterhead: layouts.general, brand,
-          values: {
-            'project.name': project.name ?? '', 'project.number': project.number ?? '', 'project.owner': project.owner_name ?? '',
-            ...firmValues(brand),
-            'fr.date': day, 'fr.location': (page.location ?? '').split('\n')[0] || (project.address ?? ''),
-          },
+      if (list.length) ribbons.push({ name: g.name, items: list })
+    }
+    const day = usDate(page.visited_on)
+    return punchPdf(
+      { title: page.title || 'Punch list', day, summary, groups: ribbons },
+      {
+        layout: kit!.layouts.field_report, letterhead: kit!.layouts.general, brand: kit!.brand,
+        values: {
+          'project.name': project.name ?? '', 'project.number': project.number ?? '', 'project.owner': project.owner_name ?? '',
+          ...firmValues(kit!.brand),
+          'fr.date': day, 'fr.location': (page.location ?? '').split('\n')[0] || (project.address ?? ''),
         },
-      )
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${[project.number, 'Punch List', page.visited_on, page.title].filter(Boolean).join(' ')}.pdf`
-      document.body.appendChild(a); a.click(); a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 30_000)
-      setMaking(null)
-    } catch (e) { onTrouble(message(e)); setMaking(null) }
+      },
+    )
+  }
+  const makeNow = useRef(make)
+  useEffect(() => { makeNow.current = make })
+  const stamp = JSON.stringify([ready, hidden, out])
+  useEffect(() => {
+    if (!ready) return
+    let gone = false
+    setStale(true)
+    const t = window.setTimeout(async () => {
+      try {
+        const b = await makeNow.current()
+        if (gone) return
+        const task = getDocument({ data: b.slice() })
+        const doc = await task.promise
+        const next: string[] = []
+        for (let n = 1; n <= doc.numPages && n <= PREVIEW_PAGES; n++) {
+          const pg = await doc.getPage(n)
+          const vp = pg.getViewport({ scale: Math.min(2.4, Math.max(1.4, (window.devicePixelRatio || 1) * 1.2)) })
+          const c = document.createElement('canvas')
+          c.width = Math.round(vp.width); c.height = Math.round(vp.height)
+          await pg.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise
+          const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
+          c.width = c.height = 0
+          if (blob) next.push(URL.createObjectURL(blob))
+        }
+        const count = doc.numPages
+        void task.destroy()
+        if (gone) { next.forEach((u) => URL.revokeObjectURL(u)); return }
+        bytes.current = b
+        const old = urls.current
+        urls.current = next
+        setPages(next); setPageCount(count); setStale(false)
+        window.setTimeout(() => old.forEach((u) => URL.revokeObjectURL(u)), 1500)
+      } catch (e) { if (!gone) { onTrouble(message(e)); setStale(false) } }
+    }, pages.length ? 450 : 0)
+    return () => { gone = true; window.clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stamp])
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+
+  function download() {
+    if (!bytes.current) return
+    const url = URL.createObjectURL(new Blob([bytes.current as BlobPart], { type: 'application/pdf' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${[project.number, 'Punch List', page.visited_on, page.title].filter(Boolean).join(' ')}.pdf`
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }
 
+  const shownPhotos = included.reduce((n, o) => n + o.photos.filter((p) => !isHidden(o, p)).length, 0)
+  const allPhotos = included.reduce((n, o) => n + o.photos.length, 0)
+
   return (
-    <div className="take-ask pe" role="dialog" aria-label="Export the punch list" onClick={() => { if (!making) onClose() }}>
+    <div className="take-ask pe" role="dialog" aria-label="Export the punch list" onClick={onClose}>
       <div className="take-card pe-card" onClick={(e) => e.stopPropagation()}>
         <div className="pe-top">
           <div>
             <h3>{page.title || 'Punch list'} · {usDate(page.visited_on)}</h3>
-            <p className="muted small">{items.length} {items.length === 1 ? 'item' : 'items'} · {summary} · {shown} of {all} photos. Touch a photo or drawing to leave it out.</p>
+            <p className="muted small">
+              {included.length} of {items.length} {items.length === 1 ? 'item' : 'items'} · {shownPhotos} of {allPhotos} photos · {summary}
+              {pageCount > 0 && <> · {pageCount} {pageCount === 1 ? 'page' : 'pages'}</>}
+            </p>
           </div>
           <div className="pe-acts">
-            <button className="primary" disabled={!!making || !items.length || !firm} onClick={() => void download()}>{making ?? 'Download PDF'}</button>
-            <button className="link" disabled={!!making} onClick={onClose}>Close</button>
+            <button className="primary" disabled={!ready || stale || !bytes.current || !included.length} onClick={download}>
+              {!ready ? `Preparing ${Math.min(prepared, total)} of ${total}…` : stale ? 'Laying out…' : 'Download PDF'}
+            </button>
+            <button className="link" onClick={onClose}>Close</button>
           </div>
         </div>
-        <div className="pe-list">
-          {groups.map((g, gi) => (
-            <div key={gi}>
-              {g.name && <h4 className="pe-head">{g.name}</h4>}
-              {g.items.map((o) => {
-                const mark = markOf(o.trade, o.title, custom)
-                return (
-                  <div key={o.id} className={`pe-ribbon${o.status === 'closed' ? ' closed' : ''}`}>
-                    <div className="pe-text">
-                      <div className="pe-name">{mark && <TagMark mark={mark} size={16} />}{nameOf(o, types, custom)}{o.status === 'closed' && <span className="pe-closed">Closed</span>}</div>
-                      {o.room && <div className="pe-room">{o.room}</div>}
-                      <div className="pe-title">{o.title}</div>
-                      {o.detail && <div className="pe-detail">{o.detail.replace(/\n?^Discussed with:.*$/im, '').trim()}</div>}
-                      {(o.trade || (o.tags ?? []).length > 0) && <div className="pe-tags">{[o.trade, ...(o.tags ?? [])].filter(Boolean).join(' · ')}</div>}
-                    </div>
-                    <div className="pe-pics">
-                      {o.photos.map((p) => (
-                        <button key={p} type="button" className={`pe-pic${isHidden(o, p) ? ' off' : ''}`} aria-pressed={!isHidden(o, p)}
-                          title={isHidden(o, p) ? 'Left out — touch to print it' : 'Touch to leave it out'} onClick={() => flip(o, p)}>
-                          {urls[p] ? <img src={urls[p]} alt="" /> : <span className="pe-pic-wait" />}
-                          {isHidden(o, p) && <span className="pe-off">Hidden</span>}
-                        </button>
-                      ))}
-                      {o.sheet_id && o.region && (
-                        <button type="button" className={`pe-pic pe-drawing${isHidden(o, DRAWING) ? ' off' : ''}`} aria-pressed={!isHidden(o, DRAWING)}
-                          title={isHidden(o, DRAWING) ? 'Left out — touch to print it' : 'Touch to leave it out'} onClick={() => flip(o, DRAWING)}>
-                          <span className="pe-drawing-in">{mark ? <TagMark mark={mark} size={26} /> : <span className="obs-spot-pin" />}<span>Drawing</span></span>
-                          {isHidden(o, DRAWING) && <span className="pe-off">Hidden</span>}
-                        </button>
+        <div className="pe-body">
+          {/* What goes in: untick an item to leave it off; touch a photograph to leave it out. */}
+          <div className="pe-items" aria-label="Items">
+            {groups.map((g, gi) => (
+              <div key={gi}>
+                {g.name && <h4 className="pe-head">{g.name}</h4>}
+                {g.items.map((o) => {
+                  const mark = markOf(o.trade, o.title, custom)
+                  const off = out.includes(o.id)
+                  return (
+                    <div key={o.id} className={`pe-item${off ? ' off' : ''}`}>
+                      <label className="pe-item-top">
+                        <input type="checkbox" checked={!off} onChange={() => flipOut(o)} aria-label={off ? `Put ${o.title} back` : `Leave ${o.title} off`} />
+                        <span className="pe-name">{mark && <TagMark mark={mark} size={14} />}{nameOf(o, types, custom)}</span>
+                        <span className="pe-item-title">{o.room ? <span className="pe-room">{o.room} · </span> : null}{o.title}</span>
+                      </label>
+                      {!off && (o.photos.length > 0 || (o.sheet_id && o.region)) && (
+                        <div className="pe-pics">
+                          {o.photos.map((p) => (
+                            <button key={p} type="button" className={`pe-pic${isHidden(o, p) ? ' off' : ''}`} aria-pressed={!isHidden(o, p)}
+                              title={isHidden(o, p) ? 'Left out — touch to print it' : 'Touch to leave it out'} onClick={() => flip(o, p)}>
+                              {thumbs[p] ? <img src={thumbs[p]} alt="" /> : <span className="pe-pic-wait" />}
+                              {isHidden(o, p) && <span className="pe-off">Hidden</span>}
+                            </button>
+                          ))}
+                          {o.sheet_id && o.region && (
+                            <button type="button" className={`pe-pic pe-drawing${isHidden(o, DRAWING) ? ' off' : ''}`} aria-pressed={!isHidden(o, DRAWING)}
+                              title={isHidden(o, DRAWING) ? 'Left out — touch to print it' : 'Touch to leave it out'} onClick={() => flip(o, DRAWING)}>
+                              <span className="pe-drawing-in">{mark ? <TagMark mark={mark} size={20} /> : <span className="obs-spot-pin" />}<span>Drawing</span></span>
+                              {isHidden(o, DRAWING) && <span className="pe-off">Hidden</span>}
+                            </button>
+                          )}
+                        </div>
                       )}
-                      {!o.photos.length && !(o.sheet_id && o.region) && <span className="muted small">No photos or drawing tag</span>}
                     </div>
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-          {!items.length && <p className="muted">Nothing on this punch list as it is filtered.</p>}
+                  )
+                })}
+              </div>
+            ))}
+            {!items.length && <p className="muted">Nothing on this punch list as it is filtered.</p>}
+          </div>
+          {/* The PDF itself, as it will print. */}
+          <div className={`pe-pages${stale && pages.length ? ' stale' : ''}`} aria-label="The PDF">
+            {!pages.length && <p className="muted pe-wait">{ready ? 'Laying out the pages…' : `Preparing photos and drawings — ${Math.min(prepared, total)} of ${total}…`}</p>}
+            {ready && !included.length && <p className="muted pe-wait">Every item is left off.</p>}
+            {included.length > 0 && pages.map((u, n) => <img key={u} className="pe-page" src={u} alt={`Page ${n + 1}`} />)}
+            {pageCount > PREVIEW_PAGES && <p className="muted small pe-wait">The first {PREVIEW_PAGES} of {pageCount} pages are shown; the download has them all.</p>}
+          </div>
         </div>
       </div>
     </div>

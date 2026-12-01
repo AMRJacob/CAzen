@@ -11,6 +11,21 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 09:00 CST (the punch list's PDF in its export window; Overview in the phone menu)
+
+- **Export window shows the PDF itself** (Jacob, 08:37), with the items beside it: untick an item
+  to leave it off (kept per list on the device, `cazen.pref.punchOut.<id>`), touch a photo or the
+  drawing to hide it, as before. The pages are laid out again 0.45 s after each change and shown as
+  they will print (up to 20 pages; the download has all). Photos and drawing crops are prepared
+  once when the window opens, with a count while they are; *Download PDF* saves the PDF on screen.
+  On a phone the items sit above the pages. `t_punch.py`: one page drawn; an item left off and a
+  photo hidden — redrawn, "3 of 4 items · 1 of 2 photos"; the downloaded PDF lacks the left-off item.
+- **Overview first in the phone menu's first row** (Jacob, 08:39): Overview, Drawings, Project
+  Manual, Field Notes, Punch List, More. Six across; a long label takes two lines (the bar is 64 px
+  tall open, from 58). Nothing cut at 430, 402, 375 or 320 px. The desk sidebar already had it.
+
+---
+
 # Checkpoint — 2026-12-01, 08:50 CST (photos from field reports onto an observation, later)
 
 Jacob, 08:34: add a photo from a field report's documentation photos to an observation later.

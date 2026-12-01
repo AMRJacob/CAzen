@@ -70,16 +70,20 @@ with sync_playwright() as p:
     print('closed by tick:', [p.get('status') for i,p in state['patches'] if 'status' in p], '| struck:', pg.locator('.pb-item.done').count())
     pg.screenshot(path='punch_page.png', full_page=True)
     # Export: preview, hide one photo, download, read the PDF back.
-    tap('.pb-bar button:has-text("Export PDF")'); pg.wait_for_selector('.pe-ribbon'); pg.wait_for_timeout(800)
-    print('preview:', pg.locator('.pe-head').all_inner_texts(), '| ribbons', pg.locator('.pe-ribbon').count(), '| pics', pg.locator('.pe-pic').count())
-    pg.locator('.pe-ribbon:has-text("Paint touch-up") .pe-pic').first.click(); pg.wait_for_timeout(200)
-    print('top line:', pg.locator('.pe-top p').inner_text())
+    tap('.pb-bar button:has-text("Export PDF")'); pg.wait_for_selector('.pe-page', timeout=60000); pg.wait_for_timeout(800)
+    print('preview: pages', pg.locator('.pe-page').count(), '| items', pg.locator('.pe-item').count(), '| headings', pg.locator('.pe-head').all_inner_texts())
+    first=pg.locator('.pe-page').first.get_attribute('src')
+    # Leave one item off, hide one photo; the pages are drawn again.
+    pg.locator('.pe-item:has-text("Ceiling tile stained") input[type=checkbox]').uncheck(); pg.wait_for_timeout(200)
+    pg.locator('.pe-item:has-text("Paint touch-up at door frame") .pe-pic').first.click()
+    pg.wait_for_function("(s) => { const i = document.querySelector('.pe-page'); return i && i.src !== s && !document.querySelector('.pe-pages.stale') }", arg=first, timeout=30000); pg.wait_for_timeout(300)
+    print('after changes:', pg.locator('.pe-top p').inner_text(), '| redrawn:', pg.locator('.pe-page').first.get_attribute('src') != first)
     pg.screenshot(path='punch_export.png')
     with pg.expect_download(timeout=60000) as dl: tap('.pe-acts button.primary')
     path=dl.value.path(); import pypdf
     r=pypdf.PdfReader(path); txt='\n'.join(pg_.extract_text() for pg_ in r.pages)
     imgs=sum(len(pg_.images) for pg_ in r.pages)
-    print('pdf:', dl.value.suggested_filename, '| pages', len(r.pages), '| images', imgs, '| has', [w for w in ['Punch List','Substantial completion walk','ROOM 104','CORRIDOR 1','Paint touch-up at door frame','Scuffed at the latch side','CLOSED','Owner item','Page 1 of'] if w in txt], '| no "Discussed with":', 'Discussed with' not in txt)
+    print('pdf:', dl.value.suggested_filename, '| pages', len(r.pages), '| images', imgs, '| has', [w for w in ['Substantial completion walk','ROOM 104','Paint touch-up at door frame','Scuffed at the latch side','CLOSED','Owner item','Page 1 of'] if w in txt], '| left off item gone:', 'Ceiling tile stained' not in txt and 'CORRIDOR 1' not in txt)
     open('/tmp/punch.pdf','wb').write(open(path,'rb').read())
     tap('.pe-acts .link')
     # The observation window: four parts, no type chips, title suggestions, tags, For.
