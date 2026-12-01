@@ -11,6 +11,18 @@ from it.
 
 ---
 
+## 2026-12-01 — Trades under their CSI divisions
+
+Jacob: "keep the main categories related to the CSI sections. This is how architects tend to think about the
+scope." The trade pickers (an observation's + Trade, the punch list's quick add) list trades under their division
+headings in CSI order — 03 Concrete, 07 Thermal and Moisture Protection, 08 Openings, 09 Finishes … — with a firm's
+own trades under Other trades; searching a division's name finds its trades ("openings" → doors, glazing,
+storefront…). A punch list sorted by trade ("Trade (CSI division)") is headed by division, and so is its PDF.
+Trade names on observations are unchanged. `lib/tradeDivisions.ts`; division titles from `csi.ts`, where 32 is
+now "Exterior Improvements" (was "Site Improvements"), as WBDG's MasterFormat page lists it.
+
+---
+
 ## 2026-12-01 — Punch list: Made by filter
 
 Jacob: "filter by creator so we can see which items were created by specific people and work on those only." A

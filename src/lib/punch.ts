@@ -6,6 +6,8 @@
  * room, a heading per room; by trade, a heading per trade; by number or date, no headings.
  */
 
+import { divisionHeading } from './tradeDivisions.ts'
+
 export interface Punchable {
   id: string
   title: string
@@ -25,7 +27,7 @@ export type SortBy = 'room' | 'building' | 'trade' | 'number' | 'date'
 export const SORTS: { key: SortBy; label: string }[] = [
   { key: 'room', label: 'Room / location' },
   { key: 'building', label: 'Building' },
-  { key: 'trade', label: 'Trade' },
+  { key: 'trade', label: 'Trade (CSI division)' },
   { key: 'number', label: 'Number' },
   { key: 'date', label: 'Date' },
 ]
@@ -39,7 +41,8 @@ const key = (s: string | null | undefined) => tidy(s).toLowerCase()
 export function headingOf(o: Punchable, by: SortBy): string | null {
   if (by === 'room') return tidy(o.room) || 'No room given'
   if (by === 'building') return tidy(o.area) || 'No building'
-  if (by === 'trade') return tidy(o.trade) || 'No trade'
+  // By CSI division, as architects think of scope (Jacob, 12/1).
+  if (by === 'trade') return tidy(o.trade) ? divisionHeading(o.trade) : 'No trade'
   return null
 }
 const EMPTY = new Set(['no room given', 'no building', 'no trade'])

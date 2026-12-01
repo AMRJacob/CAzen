@@ -1,3 +1,4 @@
+import { byDivision, divisionHeading } from '../lib/tradeDivisions'
 import { usePhoneActionsShown } from '../lib/phoneActions'
 import { listProjectPeople } from '../lib/access'
 import { whoAmI } from '../lib/supabase'
@@ -733,7 +734,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           const q = tagQ.trim().toLowerCase()
           const words = q.split(/\s+/).filter(Boolean)
           const hit = (t: string) => words.every((w) => t.toLowerCase().includes(w))
-          const trades = q ? groupsOfTrades.filter((g) => hit(g.trade)) : groupsOfTrades
+          const trades = q ? groupsOfTrades.filter((g) => hit(`${g.trade} ${divisionHeading(g.trade)}`)) : groupsOfTrades
           const own = tags.concat(qTags.filter((t) => !tags.some((x) => x.toLowerCase() === t.toLowerCase())))
           const shownTags = q ? own.filter(hit) : own
           const exact = own.some((t) => t.toLowerCase() === q)
@@ -750,13 +751,18 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                   setTagQ('')
                 }} />
               <div className="obs-tags-h">Trade</div>
-              <div className="obs-tag-trades">
-                {trades.map((g) => (
-                  <button key={g.trade} type="button" className={`chip${qTrade === g.trade ? ' on' : ''}`} onClick={() => setQTrade(qTrade === g.trade ? '' : g.trade)}>
-                    <TagMark mark={g.mark} size={16} />{g.trade}
-                  </button>
-                ))}
-              </div>
+              {byDivision(trades).map((d) => (
+                <div key={d.title} className="obs-div">
+                  <div className="obs-div-h">{d.code ? <><span className="obs-div-no">{d.code}</span>{d.title}</> : d.title}</div>
+                  <div className="obs-tag-trades">
+                    {d.groups.map((g) => (
+                      <button key={g.trade} type="button" className={`chip${qTrade === g.trade ? ' on' : ''}`} onClick={() => setQTrade(qTrade === g.trade ? '' : g.trade)}>
+                        <TagMark mark={g.mark} size={16} />{g.trade}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
               <div className="obs-tags-h">Tags</div>
               <div className="obs-tag-trades">
                 {shownTags.map((t) => (

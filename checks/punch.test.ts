@@ -12,7 +12,8 @@ const L = [
 ]
 eq('by room: natural order, any spelling together, none last', groupPunch(L, 'room').map((g) => [g.name, g.items.map((o) => o.id)]),
   [['Room 2', ['b', 'd']], ['Room 10', ['a']], ['No room given', ['c']]])
-eq('by trade', groupPunch(L, 'trade').map((g) => [g.name, g.items.map((o) => o.id)]), [['Drywall', ['b']], ['Paint', ['c', 'a']], ['No trade', ['d']]])
+eq('by trade: under CSI divisions (12/1)', groupPunch(L, 'trade').map((g) => [g.name, g.items.map((o) => o.id)]), [['09 Finishes', ['b', 'c', 'a']], ['No trade', ['d']]])
+eq('divisions in CSI order; a firm\'s own trade under Other trades', groupPunch([{ ...L[0], id: 'x', trade: 'Concrete' }, { ...L[1], id: 'y', trade: 'Owner punch' }, { ...L[2], id: 'z', trade: 'Glazing' }], 'trade').map((g) => g.name), ['03 Concrete', '08 Openings', 'Other trades'])
 eq('by number: no headings, unnumbered last', groupPunch(L, 'number').map((g) => [g.name, g.items.map((o) => o.id)]), [[null, ['b', 'c', 'a', 'd']]])
 eq('by date', sortPunch(L, 'date').map((o) => o.id), ['d', 'a', 'c', 'b'])
 eq('filter: open only', filterPunch(L, { ...NO_FILTER, open: true }).map((o) => o.id), ['a', 'b', 'd'])

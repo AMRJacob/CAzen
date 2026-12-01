@@ -1,4 +1,5 @@
 import { db } from './supabase'
+import { CSI } from './tradeDivisions'
 
 /**
  * Issue tags: the things that are seen over and over, by the trade that owns them.
@@ -72,24 +73,6 @@ const BUILT_IN: { trade: string; shape: Shape; text: string; colour: string; tag
   { trade: 'Fire alarm / Security', shape: 'hexagon', text: 'Fa', colour: '#c2185b', tags: ['Device missing', 'Coverage', 'Access control'] },
 ]
 
-/**
- * Where each built-in trade falls in CSI MasterFormat, by division and, within a division, by
- * section: 01 general, 03 concrete, 04 masonry, 05 metals, 06 wood, 07 roofing, 08 openings
- * (doors and hardware before glazing), 09 finishes (gypsum board, ceilings, flooring, paint),
- * 21 fire suppression, 22 plumbing, 23 mechanical, 26 electrical, 31–32 sitework.
- */
-const CSI: Record<string, string> = {
-  General: '01 00', Concrete: '03 00', Masonry: '04 00', Steel: '05 00', Carpentry: '06 00', Roofing: '07 50',
-  'Doors / Hardware': '08 10', Glazing: '08 80', Drywall: '09 20', Ceilings: '09 50', Flooring: '09 60', Paint: '09 90',
-  'Fire protection': '21 00', Plumbing: '22 00', Mechanical: '23 00', Electrical: '26 00', Sitework: '31 00',
-  // From memory of MasterFormat 2018, as the line above — not looked up.
-  'Demolition / Abatement': '02 41', 'Misc. metals': '05 50', 'Casework / Millwork': '06 40',
-  'Waterproofing / Air barrier': '07 10', Insulation: '07 21', 'Siding / Metal panels': '07 42', Firestopping: '07 84', Sealants: '07 92',
-  'Overhead / Coiling doors': '08 33', 'Storefront / Curtain wall': '08 41', Tile: '09 30', 'Wall coverings / Acoustic': '09 72',
-  Specialties: '10 00', Equipment: '11 00', Furnishings: '12 00', Elevators: '14 20', 'Controls / BAS': '25 00',
-  'Low voltage / Data / AV': '27 00', 'Fire alarm / Security': '28 00', Earthwork: '31 20', 'Paving / Striping': '32 10',
-  Fencing: '32 31', 'Landscaping / Irrigation': '32 80', 'Site utilities': '33 00',
-}
 /** The two letters an observation's number carries for its trade ("Gl · 14"); a firm's own trade is its first two letters. */
 export function codeOf(trade: string | null | undefined, custom: Tag[] = []): string | null {
   const t = (trade ?? '').trim()
@@ -100,8 +83,7 @@ export function codeOf(trade: string | null | undefined, custom: Tag[] = []): st
   return b?.text ?? t.replace(/[^A-Za-z]/g, '').slice(0, 2).replace(/^./, (c) => c.toUpperCase())
 }
 
-/** A trade's CSI division, as two digits, where it is one of the built-in trades. */
-export const divisionOf = (trade: string): string | null => CSI[trade]?.slice(0, 2) ?? null
+export { divisionOf } from './tradeDivisions'
 /** Trades in CSI order; a firm's own trades, which have no division, follow in name order. */
 export function inCsiOrder<T extends { trade: string }>(groups: T[]): T[] {
   return [...groups].sort((a, b) => {

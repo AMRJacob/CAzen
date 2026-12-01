@@ -28,7 +28,7 @@ export const CSI_DIVISIONS: [string, string][] = [
   ['27', 'Communications'],
   ['28', 'Electronic Safety and Security'],
   ['31', 'Earthwork'],
-  ['32', 'Site Improvements'],
+  ['32', 'Exterior Improvements'], // was "Site Improvements"; WBDG's MasterFormat page (checked 12/1) has Exterior Improvements
   ['33', 'Utilities'],
   ['34', 'Transportation'],
   ['35', 'Waterway and Marine Construction'],

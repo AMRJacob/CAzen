@@ -4360,3 +4360,8 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .ir-obs-n { width: 22px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ir-obs-t { flex: 1; min-width: 0; }
 .pe-arrange { align-self: center; }
+
+/* Trades under their CSI divisions (12/1). */
+.obs-div { margin: 2px 0 8px; }
+.obs-div-h { display: flex; align-items: baseline; gap: 6px; margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.obs-div-no { font-variant-numeric: tabular-nums; color: var(--ink); }

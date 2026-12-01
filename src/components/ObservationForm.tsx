@@ -1,3 +1,4 @@
+import { byDivision, divisionHeading } from '../lib/tradeDivisions'
 import { usePhoneActions, type PhoneAction } from '../lib/phoneActions'
 import { ObsFor } from './ObsPlaces'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -374,7 +375,8 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
               titleBox.current?.focus()
             }
             // Typed: every trade whose name has it, and every issue, of any trade, whose words have it.
-            const trades = q ? groups.filter((g) => has(g.trade, q)) : groups
+            // A division's name finds its trades too ("openings" → doors, glazing…).
+            const trades = q ? groups.filter((g) => has(`${g.trade} ${divisionHeading(g.trade)}`, q)) : groups
             const issues = q ? groups.flatMap((g) => g.tags.filter((t) => has(`${t.label} ${g.trade}`, q)).map((t) => ({ g, t }))) : []
             return (
               <div className="obs-tags">
@@ -389,13 +391,21 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
                     else if (trades[0]) { setTrade(trades[0].trade); setTagging(false) }
                     else if (issues[0]) pickIssue(issues[0].g, issues[0].t)
                   }} />
+                {/* Under their CSI divisions (Jacob, 12/1). */}
+                {byDivision(trades).map((d) => (
+                  <div key={d.title} className="obs-div">
+                    <div className="obs-div-h">{d.code ? <><span className="obs-div-no">{d.code}</span>{d.title}</> : d.title}</div>
+                    <div className="obs-tag-trades">
+                      {d.groups.map((g) => (
+                        <button key={g.trade} type="button" className={`chip${(tagTrade ?? trade) === g.trade && !q ? ' on' : ''}`}
+                          onClick={() => { if (q || (tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
+                          <TagMark mark={g.mark} size={18} />{g.trade}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
                 <div className="obs-tag-trades">
-                  {trades.map((g) => (
-                    <button key={g.trade} type="button" className={`chip${(tagTrade ?? trade) === g.trade && !q ? ' on' : ''}`}
-                      onClick={() => { if (q || (tagTrade ?? trade) === g.trade) { setTrade(g.trade); setTagging(false) } else setTagTrade(g.trade) }}>
-                      <TagMark mark={g.mark} size={18} />{g.trade}
-                    </button>
-                  ))}
                   {!q && trade && <button type="button" className="chip obs-building-none" onClick={() => { setTrade(''); setTagTrade(null); setTagging(false) }}>No trade</button>}
                   {q && !trades.length && !issues.length && <span className="muted small">Nothing matches “{q}”.</span>}
                 </div>
