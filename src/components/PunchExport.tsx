@@ -7,7 +7,7 @@ import { getDocument } from '../lib/pdf/pdfjs'
 import { usDate } from '../lib/dates'
 import { message } from '../lib/errors'
 import { photoUrl } from '../lib/photos'
-import { nameOf, type Observation, type ObservationType } from '../lib/observations'
+import type { Observation } from '../lib/observations'
 import { markOf, type Tag } from '../lib/tags'
 import { photoForPrint, sheetPainter, type Picture } from '../lib/punchImages'
 import { punchPdf, type RibbonItem } from '../lib/punchPdf'
@@ -32,11 +32,12 @@ const PREVIEW_PAGES = 20
  * PDF is made again a moment after each change. Photographs and drawing pieces are prepared once,
  * so a change only lays the pages out again.
  */
-export function PunchExport({ project, page, groups, types, custom, summary, onClose, onTrouble }: {
+export function PunchExport({ project, page, groups, numberOf, custom, summary, onClose, onTrouble }: {
   project: ProjectStore & { number?: string; name?: string; owner_name?: string | null; address?: string | null }
   page: SiteVisit
   groups: { name: string | null; items: Observation[] }[]
-  types: ObservationType[]
+  /** Each item's number on this punch list. */
+  numberOf: (o: Observation) => number | null
   custom: Tag[]
   /** How the list is ordered and narrowed, printed under its name. */
   summary: string
@@ -111,7 +112,7 @@ export function PunchExport({ project, page, groups, types, custom, summary, onC
       for (const o of g.items) {
         if (out.includes(o.id)) continue
         list.push({
-          name: nameOf(o, types, custom), room: o.room ?? null, title: o.title,
+          name: String(numberOf(o) ?? ''), room: o.room ?? null, title: o.title,
           detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,
           closed: o.status === 'closed', trade: o.trade, tags: o.tags ?? [],
           photos: o.photos.filter((p) => !isHidden(o, p)).map((p) => pics.current.get(p)).filter((p): p is Picture => !!p),
@@ -216,7 +217,7 @@ export function PunchExport({ project, page, groups, types, custom, summary, onC
                     <div key={o.id} className={`pe-item${off ? ' off' : ''}`}>
                       <label className="pe-item-top">
                         <input type="checkbox" checked={!off} onChange={() => flipOut(o)} aria-label={off ? `Put ${o.title} back` : `Leave ${o.title} off`} />
-                        <span className="pe-name">{mark && <TagMark mark={mark} size={14} />}{nameOf(o, types, custom)}</span>
+                        <span className="pe-name">{mark && <TagMark mark={mark} size={14} />}{numberOf(o) ?? ''}</span>
                         <span className="pe-item-title">{o.room ? <span className="pe-room">{o.room} · </span> : null}{o.title}</span>
                       </label>
                       {!off && (o.photos.length > 0 || (o.sheet_id && o.region)) && (

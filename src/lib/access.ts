@@ -42,6 +42,15 @@ export async function listProjectAccess(projectIds: string[]): Promise<Map<strin
   return out
 }
 
+/** Someone on a project, as anyone on it sees them (`project_people_on`, migration 0056). */
+export interface ProjectPerson { user_id: string; email: string; full_name: string | null; role: string; last_seen: string | null }
+
+export async function listProjectPeople(projectId: string): Promise<ProjectPerson[]> {
+  const { data, error } = await db().rpc('project_people_on', { p_project: projectId })
+  if (error) throw error
+  return (data ?? []) as ProjectPerson[]
+}
+
 export async function addToProject(projectId: string, userId: string, role: ProjectRole = 'architect'): Promise<void> {
   const { error } = await db().from('project_members').upsert({ project_id: projectId, user_id: userId, role }, { onConflict: 'project_id,user_id', ignoreDuplicates: true })
   if (error) throw error

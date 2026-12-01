@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BuildLine } from '../components/BuildNote'
+import { ProjectPeople } from '../components/ProjectPeople'
+import { useFirm } from '../lib/firm'
 import { Link } from 'react-router-dom'
 import { useProject } from '../lib/project'
 import { listContracts, loadContract } from '../lib/payappsDb'
@@ -19,7 +21,7 @@ import { benchmarks, type Benchmark } from '../lib/benchmarks'
  * Somewhere to arrive: choosing a project, or closing a notebook, lands here rather than on
  * whichever list happened to be first. It says what the job is, what it is worth, how far along
  * it is, and what was last seen and last issued — each a line that leads to the page it came
- * from. Nothing is entered here.
+ * from. The one thing entered here is people: anyone on the project can add someone to it.
  *
  * Every part is fetched on its own and fails on its own. A job with no contract set up still
  * shows its observations; with no signal it shows what the device holds and leaves the rest out.
@@ -32,6 +34,7 @@ interface Money_ { figures: Figures; application: Application; count: number }
 
 export default function Overview() {
   const { current } = useProject()
+  const { firm } = useFirm()
   const [money_, setMoney] = useState<Money_ | null | 'none'>(null)
   const [observations, setObservations] = useState<Observation[] | null>(null)
   const [types, setTypes] = useState<ObservationType[]>([])
@@ -178,6 +181,8 @@ export default function Overview() {
             </ul>
           )}
         </div>
+
+        {(current.firm_id ?? firm?.id) && <ProjectPeople projectId={current.id} firmId={(current.firm_id ?? firm?.id)!} />}
       </div>
       <p className="muted small ov-foot">Contract and progress are from the latest pay application; benchmarks are from the construction schedule; {NOTHING} means there is no figure.</p>
       <BuildLine />

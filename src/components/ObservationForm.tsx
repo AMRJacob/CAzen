@@ -46,7 +46,9 @@ const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectI
  * fills in are what it is and what kind of thing it is. Everything else is there when it
  * matters and out of the way when it doesn't.
  */
-export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted, initial, buildings: withBuildings = true }: {
+export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted, initial, label, buildings: withBuildings = true }: {
+  /** What the window is headed with in place of the observation's own number (an item's number on a punch list). */
+  label?: string
   /** Whether a building is offered — off from a punch list not kept by building (Jacob, 12/1). One already set still shows. */
   buildings?: boolean
   /** A new one's room and what was seen, as already typed (the punch list's quick add). */
@@ -237,7 +239,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
     <div className="card obs-form">
       {/* Which one it is, and the way out of it, above the four parts. */}
       <div className="obs-form-top">
-        <span className="obs-form-name">{existing ? nameOf(existing, types, custom) : 'New observation'}</span>
+        <span className="obs-form-name">{existing ? label ?? nameOf(existing, types, custom) : 'New observation'}</span>
         {kept > 0 && <span className="muted small" role="status">{kept} kept</span>}
       </div>
 

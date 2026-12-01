@@ -1,15 +1,18 @@
 // Put somebody on the firm and its projects, and hand back a link for them to get in with.
 //
-// Only a firm owner or admin may call this. The caller's own token is used to check that; the
-// service key is used only after the check passes, for the two things a browser cannot do:
-// make the account and its link, and add the firm and project memberships for someone who is
-// not the caller.
+// A firm owner or admin may put anyone on any of the firm's projects. Anyone else may put people
+// on projects they are on themselves, and no others (Jacob, 12/1: people add each other to the
+// projects they share; only admins take people off, which this function never does). The
+// caller's own token is used for those checks; the service key is used only after they pass,
+// for the two things a browser cannot do: make the account and its link, and add the firm and
+// project memberships for someone who is not the caller.
 //
 // Nothing is emailed from here. Version 1 sent Supabase's own invitation, which counts against
 // its mail limit; version 2 makes the link and returns it, for the admin to paste into an email
 // of their own. Someone who has not signed in yet gets a fresh link each time this is called.
 //
-// Deployed to production 2026-11-19 (version 2). This file is the source of record.
+// Version 2 deployed to production 2026-11-19; version 3 (members may invite to their own
+// projects) written 2026-12-01. This file is the source of record.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = {
@@ -41,9 +44,18 @@ Deno.serve(async (req: Request) => {
 
     const { data: isAdmin, error: adminError } = await asCaller.rpc('is_firm_admin', { p_firm: firmId })
     if (adminError) return json({ error: adminError.message }, 400)
-    if (!isAdmin) return json({ error: 'Only firm admins can invite people.' }, 403)
 
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+
+    // Not an admin: only onto projects the caller is on, and at least one of them — someone who is
+    // not an admin cannot bring a person into the firm without a project to put them on.
+    if (!isAdmin) {
+      if (!projectIds.length) return json({ error: 'Choose a project you are on to add them to.' }, 403)
+      const { data: theirs, error } = await admin.from('project_members').select('project_id')
+        .eq('user_id', who.user.id).in('project_id', projectIds)
+      if (error) return json({ error: error.message }, 400)
+      if ((theirs ?? []).length !== new Set(projectIds).size) return json({ error: 'You can only add people to projects you are on.' }, 403)
+    }
 
     // The projects must belong to this firm: an admin of one firm cannot hand out another's.
     if (projectIds.length) {

@@ -17,6 +17,8 @@ export interface Project {
   storage?: 'cloud' | 'folder' | 'r2' | null
   /** The chosen folder's name, to help people connect the same folder. */
   folder_name?: string | null
+  /** The firm the project belongs to. */
+  firm_id?: string
   created_at: string
 }
 

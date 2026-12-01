@@ -42,11 +42,15 @@ export function headingOf(o: Punchable, by: SortBy): string | null {
 }
 const EMPTY = new Set(['no room given', 'no building', 'no trade'])
 
-/** The order within a heading, and across the list when there are none: by number, then when made. */
-const byNumber = (a: Punchable, b: Punchable) =>
-  (a.ref ?? Number.MAX_SAFE_INTEGER) - (b.ref ?? Number.MAX_SAFE_INTEGER) || a.created_at.localeCompare(b.created_at)
+/** An item's number for ordering: its number on this punch list when given, else the project's. */
+export type NumberOf = (o: Punchable) => number | null | undefined
 
-export function sortPunch<T extends Punchable>(list: readonly T[], by: SortBy): T[] {
+/** The order within a heading, and across the list when there are none: by number, then when made. */
+const numbered = (numberOf: NumberOf) => (a: Punchable, b: Punchable) =>
+  (numberOf(a) ?? Number.MAX_SAFE_INTEGER) - (numberOf(b) ?? Number.MAX_SAFE_INTEGER) || a.created_at.localeCompare(b.created_at)
+
+export function sortPunch<T extends Punchable>(list: readonly T[], by: SortBy, numberOf: NumberOf = (o) => o.ref): T[] {
+  const byNumber = numbered(numberOf)
   const out = [...list]
   if (by === 'date') return out.sort((a, b) => a.observed_on.localeCompare(b.observed_on) || byNumber(a, b))
   if (by === 'number') return out.sort(byNumber)
@@ -60,8 +64,8 @@ export function sortPunch<T extends Punchable>(list: readonly T[], by: SortBy): 
 }
 
 /** The list under its headings, in order. One group with a null name when the sort has none. */
-export function groupPunch<T extends Punchable>(list: readonly T[], by: SortBy): { name: string | null; items: T[] }[] {
-  const sorted = sortPunch(list, by)
+export function groupPunch<T extends Punchable>(list: readonly T[], by: SortBy, numberOf?: NumberOf): { name: string | null; items: T[] }[] {
+  const sorted = sortPunch(list, by, numberOf)
   if (headingOf(sorted[0] ?? ({} as T), by) === null || !sorted.length) return [{ name: null, items: sorted }]
   const out: { name: string | null; items: T[] }[] = []
   for (const o of sorted) {
@@ -141,4 +145,45 @@ export function settleTag(typed: string, known: readonly string[]): string | nul
   const k = key(typed)
   if (!k) return null
   return known.find((t) => key(t) === k) ?? tidy(typed)
+}
+
+/**
+ * Item numbers on one punch list (Jacob, 12/1): each list counts its own items from 1, so a
+ * contractor's "number 7" means one thing on that list. The project-wide observation number stays
+ * internal. Kept on the list's page (`widgets._punch.numbers`, by observation id) so an item keeps
+ * its number when others are added, sorted or taken off, and a number is never handed out twice
+ * (`last`). An item on two lists has a number on each.
+ */
+export interface PunchNumbers { numbers: Record<string, number>; last: number }
+
+export function readNumbers(w: { numbers?: unknown; last?: unknown } | undefined | null): PunchNumbers {
+  const numbers: Record<string, number> = {}
+  const raw = w?.numbers
+  if (raw && typeof raw === 'object') for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (typeof v === 'number' && v > 0) numbers[k] = Math.floor(v)
+  const top = Math.max(0, ...Object.values(numbers))
+  return { numbers, last: Math.max(top, typeof w?.last === 'number' ? w.last : 0) }
+}
+
+/**
+ * Numbers for every item on the list: kept ones stay; new ones go on from the last, oldest first.
+ * If two items were given the same number (two people adding at once on different devices), the
+ * one made first keeps it and the other is numbered on.
+ */
+export function numberItems(items: { id: string; created_at: string }[], kept: PunchNumbers): PunchNumbers & { changed: boolean } {
+  const byAge = items.slice().sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1))
+  const numbers = { ...kept.numbers }
+  let last = kept.last
+  let changed = false
+  const taken = new Set<number>()
+  // Numbers of items no longer on the list are still taken: one put back gets its old number.
+  const here = new Set(items.map((i) => i.id))
+  for (const [id, n] of Object.entries(numbers)) if (!here.has(id)) taken.add(n)
+  const fresh: string[] = []
+  for (const i of byAge) {
+    const n = numbers[i.id]
+    if (n && !taken.has(n)) taken.add(n)
+    else fresh.push(i.id)
+  }
+  for (const id of fresh) { last += 1; numbers[id] = last; changed = true }
+  return { numbers, last, changed }
 }

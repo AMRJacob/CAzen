@@ -11,6 +11,34 @@ from it.
 
 ---
 
+## 2026-12-01 — People add each other to projects; punch list numbers per list; delete a punch list by right-click
+
+**People on a project.** Jacob: people can add each other to projects they are already on; no removal. The Overview
+now has *People on this project*: everyone on it (name, email, part, "not signed in yet"), and **Add someone** —
+email and part, then the same invitation email and one-time link Settings makes (`InviteMail`, moved to its own
+component). There is no remove there for anyone; an admin takes people off in Settings, as before.
+- `0056_project_people_on.sql`: `project_people_on(project)`, security definer, answers only to someone on that
+  project. Members could not see each other before (`project_members` select is own row or admin).
+- `invite-user` v3: a firm admin can still put anyone on any firm project. Anyone else must name at least one
+  project and be on every project named; otherwise 403. Firm membership is added as `member`; an existing
+  project membership is left as it was (`ignoreDuplicates`), so adding someone already on it does not change their part.
+- Not yet live: needs the migration applied and the function deployed.
+
+**Punch list numbers.** Each punch list counts its own items from 1 (oldest first) and keeps them on the list's page
+(`widgets._punch.numbers` by observation id, `last`), so a number holds when items are added, sorted or taken off,
+and is never handed out twice; an item taken off and put back gets its old number; an item on two lists has a
+number on each. Two items given the same number (two devices adding at once) — the older keeps it. The pill, the
+observation window's heading ("Item 2 · Second walk"), the export list and the PDF ribbons show the list number.
+The project-wide observation number is no longer shown on punch lists; it is still on the Observations list.
+Sorting "by number" on a punch list uses the list numbers. Turning buildings on or off keeps the numbers.
+
+**Delete a punch list from the contents.** Right-click a punch list (or hold a finger on it) → Open / Delete…, with
+the same warning as inside the list (its items stay on the Observations list).
+
+Checks: `t_projpeople.py`, `t_punchnum.py`, `punch.test.ts` (numbering), `t_punch.py` still passes.
+
+---
+
 # Checkpoint — 2026-12-01, 10:50 CST (photos, drawing tag and tags in the punch list's quick add; title blocks offline)
 
 - **Quick add takes photos, a drawing tag and tags** (Jacob, 10:27). Under the room and words:

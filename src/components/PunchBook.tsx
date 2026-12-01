@@ -10,12 +10,12 @@ import { SheetSpot, type Spot } from './SheetSpot'
 import { useFirm } from '../lib/firm'
 import { byTrade, glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
 import {
-  buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, nameOf, REMOVED_EVENT,
+  buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, REMOVED_EVENT,
   saveObservation, watchObservations, type Observation, type ObservationType,
 } from '../lib/observations'
 import { buildVisit, canHoldWidgets, listVisits, removeVisit, saveVisit, setVisit, shortDay, type SiteVisit } from '../lib/visits'
 import { buildingsOf, buildingKey } from '../lib/buildings'
-import { filterPunch, groupPunch, NO_FILTER, roomsOf, SORTS, tagsOf, titleSuggestions, type PunchFilter, type SortBy } from '../lib/punch'
+import { filterPunch, groupPunch, NO_FILTER, numberItems, readNumbers, roomsOf, SORTS, tagsOf, titleSuggestions, type PunchFilter, type SortBy } from '../lib/punch'
 import { readPref, writePref } from '../lib/prefs'
 import { today, usDate } from '../lib/dates'
 import { message } from '../lib/errors'
@@ -47,6 +47,8 @@ const onList = (o: Observation, id: string) => o.visit_id === id || (o.also_on ?
  */
 const PUNCH = '_punch'
 export const usesBuildings = (p: SiteVisit) => { const w = p.widgets?.[PUNCH]; return !!w && 'buildings' in w && !!w.buildings }
+/** The list's own settings, whatever is kept there (buildings, item numbers). */
+const punchOf = (p: SiteVisit) => { const w = p.widgets?.[PUNCH]; return w && 'buildings' in w ? w : { buildings: false } }
 
 export function PunchBook({ project }: { project: Project }) {
   const navigate = useNavigate()
@@ -113,18 +115,21 @@ export function PunchBook({ project }: { project: Project }) {
         : <Contents project={project} lists={lists} all={all}
             onOpen={goTo}
             onMade={(p) => { setLists((l) => [p, ...(l ?? [])]); goTo(p.id) }}
+            onGone={(id) => setLists((l) => (l ?? []).filter((x) => x.id !== id))}
             onClose={() => navigate('/project')} onTrouble={setTrouble} />}
     </>
   )
 }
 
 /** The book's first page: every punch list, newest first, and a new one. */
-function Contents({ project, lists, all, onOpen, onMade, onClose, onTrouble }: {
+function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrouble }: {
   project: Project
   lists: SiteVisit[] | null
   all: Observation[]
   onOpen: (id: string) => void
   onMade: (p: SiteVisit) => void
+  /** A punch list deleted from its right-click (or held) menu. */
+  onGone: (id: string) => void
   onClose: () => void
   onTrouble: (m: string) => void
 }) {
@@ -133,6 +138,8 @@ function Contents({ project, lists, all, onOpen, onMade, onClose, onTrouble }: {
   const [name, setName] = useState('')
   const [byBuilding, setByBuilding] = useState(false)
   const nameBox = useRef<HTMLInputElement>(null)
+  const [menu, setMenu] = useState<{ l: SiteVisit; x: number; y: number; at: number } | null>(null)
+  const [asking, setAsking] = useState<SiteVisit | null>(null)
   async function start() {
     try {
       const p: SiteVisit = { ...buildVisit(project.id, 'punch'), visited_on: day, title: name.trim() || 'Punch list',
@@ -166,20 +173,67 @@ function Contents({ project, lists, all, onOpen, onMade, onClose, onTrouble }: {
             const items = all.filter((o) => onList(o, l.id))
             const open = items.filter((o) => o.status !== 'closed').length
             return (
-              <li key={l.id}>
-                <button className="pb-list" onClick={() => onOpen(l.id)}>
-                  <span className="pb-list-day">{shortDay(l.visited_on)}</span>
-                  <span className="pb-list-name">{l.title || 'Punch list'}</span>
-                  <span className="pb-list-n">{items.length ? `${open} open · ${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'No items yet'}</span>
-                </button>
-              </li>
+              <ListRow key={l.id} onOpen={() => onOpen(l.id)} onMenu={(x, y) => setMenu({ l, x, y, at: Date.now() })}>
+                <span className="pb-list-day">{shortDay(l.visited_on)}</span>
+                <span className="pb-list-name">{l.title || 'Punch list'}</span>
+                <span className="pb-list-n">{items.length ? `${open} open · ${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'No items yet'}</span>
+              </ListRow>
             )
           })}
         </ul>
       )}
       <p className="small"><button className="link" onClick={() => navigate('/field-notes/observations')}>All observations</button></p>
       <BookMenu contents visit={false} newLabel="New punch list" onNew={() => nameBox.current?.focus()} onClose={onClose} />
+      {menu && (
+        // The finger that held the row lifts onto this shade: that lift is not a tap away.
+        <div className="pick-menu-shade" onClick={() => { if (Date.now() - menu.at > 450) setMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
+          <div className="pick-menu obs-menu" role="menu" onClick={(e) => e.stopPropagation()}
+            style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 115)) }}>
+            <div className="obs-menu-name">{menu.l.title || 'Punch list'} · {shortDay(menu.l.visited_on)}</div>
+            <button role="menuitem" onClick={() => { onOpen(menu.l.id); setMenu(null) }}>Open</button>
+            <button role="menuitem" className="obs-menu-delete" onClick={() => { setAsking(menu.l); setMenu(null) }}>Delete…</button>
+          </div>
+        </div>
+      )}
+      {asking && (() => {
+        const n = all.filter((o) => onList(o, asking.id)).length
+        return (
+          <div className="take-ask" role="alertdialog" aria-label="Delete this punch list" onClick={() => setAsking(null)}>
+            <div className="take-card" onClick={(e) => e.stopPropagation()}>
+              <h3>Delete {asking.title || 'this punch list'} · {usDate(asking.visited_on)}?</h3>
+              <p className="muted small">The punch list goes. Its {n} {n === 1 ? 'item stays' : 'items stay'} on the Observations list, and on anything else they are on. This can’t be undone.</p>
+              <div className="take-choices">
+                <button className="take-remove" onClick={async () => { try { await removeVisit(asking.id); onGone(asking.id); setAsking(null) } catch (e) { onTrouble(message(e)) } }}><strong>Delete the punch list</strong></button>
+              </div>
+              <button className="link" onClick={() => setAsking(null)}>Keep it</button>
+            </div>
+          </div>
+        )
+      })()}
     </section>
+  )
+}
+
+/** A punch list on the contents page: a tap opens it; right-click, or a finger held still, its menu. */
+function ListRow({ onOpen, onMenu, children }: { onOpen: () => void; onMenu: (x: number, y: number) => void; children: React.ReactNode }) {
+  const hold = useRef<{ t: number; x: number; y: number } | null>(null)
+  const held = useRef(false)
+  const stopHold = () => { if (hold.current) { window.clearTimeout(hold.current.t); hold.current = null } }
+  useEffect(() => stopHold, [])
+  return (
+    <li onContextMenu={(e) => { e.preventDefault(); stopHold(); onMenu(e.clientX, e.clientY) }}
+      onPointerDown={(e) => {
+        held.current = false
+        if (e.pointerType !== 'touch') return
+        const { clientX: x, clientY: y } = e
+        stopHold()
+        hold.current = { x, y, t: window.setTimeout(() => { hold.current = null; held.current = true; try { navigator.vibrate?.(12) } catch { /* not offered */ } onMenu(x, y) }, 500) }
+      }}
+      onPointerMove={(e) => { if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8) stopHold() }}
+      onPointerUp={stopHold} onPointerCancel={stopHold}
+      onClickCapture={(e) => { if (held.current) { held.current = false; e.preventDefault(); e.stopPropagation() } }}>
+      <button className="pb-list" onClick={onOpen}>{children}</button>
+    </li>
   )
 }
 
@@ -234,7 +288,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
   const withBuildings = usesBuildings(page)
   const setBuildings = (on: boolean) => {
-    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { buildings: on } } })
+    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), buildings: on } } })
     // Turned off, nothing is narrowed or sorted by a building any more.
     if (!on && (view.by === 'building' || view.filter.building)) keepView({ by: view.by === 'building' ? 'room' : view.by, filter: { ...view.filter, building: null } })
   }
@@ -242,7 +296,11 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const by: SortBy = !withBuildings && view.by === 'building' ? 'room' : view.by
   const filter = useMemo(() => (withBuildings ? view.filter : { ...view.filter, building: null }), [withBuildings, view.filter])
   const shown = useMemo(() => filterPunch(items, filter), [items, filter])
-  const groups = useMemo(() => groupPunch(shown, by), [shown, by])
+  // Numbers on this list (Jacob, 12/1), from 1; the project-wide number is not shown here.
+  const kept = useMemo(() => readNumbers(punchOf(page)), [page.widgets]) // eslint-disable-line react-hooks/exhaustive-deps
+  const numbering = useMemo(() => numberItems(items, kept), [items, kept])
+  const noOf = useCallback((o: { id: string }) => numbering.numbers[o.id] ?? null, [numbering])
+  const groups = useMemo(() => groupPunch(shown, by, noOf), [shown, by, noOf])
   const tags = useMemo(() => tagsOf(items), [items])
   const buildings = useMemo(() => buildingsOf(items), [items])
   const rooms = useMemo(() => roomsOf(all), [all])
@@ -279,12 +337,18 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     catch (e) { setAll((l) => l.map((x) => (x.id === o.id ? o : x))); onTrouble(message(e)) }
   }
   const rename = (patch: Partial<SiteVisit>) => { void setVisit(page.id, patch).catch((e) => onTrouble(message(e))); onPage({ ...page, ...patch }) }
+  // New items are given their numbers on the list's page once, so the numbers hold from then on.
+  useEffect(() => {
+    if (!numbering.changed || !canHoldWidgets()) return
+    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { ...punchOf(page), numbers: numbering.numbers, last: numbering.last } } })
+  }, [numbering]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (editing) {
     return (
       <section className="pb pb-form">
         <ObservationForm project={project} types={types} known={all} visitId={page.id} day={today()} buildings={withBuildings}
           existing={editing === 'new' ? undefined : editing}
+          label={editing === 'new' ? undefined : `Item ${noOf(editing) ?? ''} · ${page.title || 'Punch list'}`}
           initial={editing === 'new' ? { room, title } : undefined}
           onSaved={(o, another) => {
             setAll((l) => [o, ...l.filter((x) => x.id !== o.id)])
@@ -444,7 +508,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                             : mark ? <TagMark mark={mark} size={26} /> : <span className="pb-face-dot" />}
                         </span>
                         <span className="pb-item-text">
-                          <span className="pb-item-line"><span className="pb-item-no">{nameOf(o, types, custom)}</span><span className="pb-item-t">{o.title}</span></span>
+                          <span className="pb-item-line"><span className="pb-item-no">{noOf(o) ?? ''}</span><span className="pb-item-t">{o.title}</span></span>
                           {(sub.length > 0 || o.photos.length > 1 || o.sheet_id) && (
                             <span className="pb-item-sub">
                               {sub.join(' · ')}
@@ -479,7 +543,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           }} />
       )}
       {exporting && (
-        <PunchExport project={project} page={page} groups={groups} types={types} custom={custom} summary={summary}
+        <PunchExport project={project} page={page} groups={groups} numberOf={noOf} custom={custom} summary={summary}
           onClose={() => setExporting(false)} onTrouble={onTrouble} />
       )}
       {asking && (
