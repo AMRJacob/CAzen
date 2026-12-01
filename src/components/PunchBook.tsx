@@ -1,3 +1,4 @@
+import { usePhoneActionsShown } from '../lib/phoneActions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BookMenu } from './Notebook'
@@ -461,6 +462,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           }}
           onDeleted={() => setEditing(null)}
           onCancel={() => setEditing(null)} onTrouble={onTrouble} />
+        <ItemMenu onClose={() => setEditing(null)} />
       </section>
     )
   }
@@ -711,6 +713,15 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           { label: 'Contents', icon: 'contents', act: onContents },
         ]} />
     </section>
+  )
+}
+
+/** The circle menu on a punch item's page (Jacob, 12/1): the item window's Save and Cancel, where the thumb is. */
+function ItemMenu({ onClose }: { onClose: () => void }) {
+  const acts = usePhoneActionsShown() ?? []
+  return (
+    <BookMenu only visit={false} onNew={() => {}} onClose={onClose}
+      extra={acts.map((a) => ({ label: a.label, icon: a.icon === 'save' ? 'save' as const : a.icon === 'delete' ? 'delete' as const : 'cancel' as const, act: a.disabled ? undefined : a.act }))} />
   )
 }
 

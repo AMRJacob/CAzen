@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPhoto, photoUrl } from '../lib/photos'
-import { listVisits, shortDay, type SiteVisit } from '../lib/visits'
+import { listVisits, shortDay, takePhotosOff, type SiteVisit } from '../lib/visits'
 import { message } from '../lib/errors'
 import type { ProjectStore } from '../lib/files'
 
@@ -11,7 +11,8 @@ import type { ProjectStore } from '../lib/files'
  * photographs; any other page can be chosen.
  *
  * Each photograph chosen is copied into the observation as its own file. The page keeps its
- * photograph, and tearing the page out later does not take the observation's copy with it. Ink
+ * photograph unless "Remove from that page's Documentation photos" is ticked, and tearing the
+ * page out later does not take the observation's copy with it. Ink
  * drawn over a page's photograph is not carried: the copy is the photograph as taken.
  */
 export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble }: {
@@ -26,6 +27,8 @@ export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble
   const [pageId, setPageId] = useState<string | null>(null)
   const [picked, setPicked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  // Taken off the page's documentation photos once they are on the observation (Jacob, 12/1).
+  const [offPage, setOffPage] = useState(false)
 
   useEffect(() => {
     listVisits(project.id, 'visit').then((all) => {
@@ -53,7 +56,9 @@ export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble
           paths.push(await keepPhoto(project, blob, label(path) || 'Observation', n++))
         } finally { URL.revokeObjectURL(url) }
       }
-      onTaken({ paths, labels: picked.map(label).filter(Boolean) })
+      const labels = picked.map(label).filter(Boolean)
+      if (offPage) await takePhotosOff(page, picked)
+      onTaken({ paths, labels })
     } catch (e) { onTrouble(message(e)); setBusy(false) }
   }
 
@@ -81,6 +86,9 @@ export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble
               ))}
             </div>
           </>
+        )}
+        {pages && pages.length > 0 && (
+          <label className="ppp-off"><input type="checkbox" checked={offPage} onChange={(e) => setOffPage(e.target.checked)} /> Remove from that page’s Documentation photos</label>
         )}
         <div className="actions">
           <button className="primary" disabled={!picked.length || busy} onClick={() => void take()}>{busy ? 'Adding…' : `Add ${picked.length || ''}`}</button>

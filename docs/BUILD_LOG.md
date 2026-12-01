@@ -11,6 +11,25 @@ from it.
 
 ---
 
+## 2026-12-01 — Attendees per project; Save/Cancel on the circle menu; circle kept on screen; photos off a page
+
+- **Attendees are project specific.** The attendee picker lists this project's people and names from this
+  project's earlier pages. "From other projects" is gone; typing a new name offers a match from another project
+  as a chip that fills in the company, phone and email (it is then added to this project).
+- **Circle menu on a punch item's page**: Save (or Keep it) and Cancel, read from the item window
+  (`lib/phoneActions.ts`: a screen puts its actions on the circle menu while it shows). The phone's own circle
+  menu shows them too where an item window is open, with "Go to…" for the places.
+- **The circle stays on screen.** Both circle menus are lifted by how much of the screen a keyboard (or the
+  browser's bars) hides (`visualViewport`), so on an iPhone it sits above the keyboard instead of off screen.
+- **Remove from Documentation photos** when adding photos from field reports to an existing observation ("From
+  field reports…"): ticked, the chosen photos come off that page's documentation photos (with their labels, and the
+  cover if one was) after they are copied onto the observation; an open notebook shows the change at once.
+
+Checks: `t_names_project.py`, `t_phoneacts.py [phone]`, `t_fieldphoto.py` (remove from page).
+`t_notebook.py` was already failing before today (it waits for the shelf in `main`; the shelf is in the sidebar).
+
+---
+
 ## 2026-12-01 — Punch list: numbers top to bottom, drag locations, import pasted items, a menu, settings, header rows, PDF margins
 
 **Numbers run down the page.** (Jacob: "shouldn't the numbering go from the top of the page to the bottom?")

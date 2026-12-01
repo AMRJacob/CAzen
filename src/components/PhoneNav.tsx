@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { Mark } from './Logo'
+import { usePhoneActionsShown, useVisibleLift, type PhoneAction } from '../lib/phoneActions'
 
 /**
  * Getting around CAzen on a phone.
@@ -49,11 +50,25 @@ const MORE: Spot[] = [
   { to: '/settings', label: 'Settings', icon: I(<><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></>) },
 ]
 
+const ACTION_ICON: Record<PhoneAction['icon'], ReactElement> = {
+  save: I(<><path d="M5 12.5l4.5 4.5L19 7.5" /></>),
+  cancel: I(<><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>),
+  delete: I(<><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></>),
+}
+
 export function PhoneNav() {
   const [open, setOpen] = useState(false)
   const [more, setMore] = useState(false)
+  // A screen's own actions (Save, Cancel) come first while it shows them; "Go to" opens the places.
+  const actions = usePhoneActionsShown()
+  const [going, setGoing] = useState(false)
+  useEffect(() => { setGoing(false) }, [actions])
   const nav = useRef<HTMLElement>(null)
   const place = useLocation()
+  // Kept in the part of the screen that can be seen (Jacob, 12/1: it scrolled away on the punch
+  // item's page). On an iPhone the keyboard shrinks what is visible without moving "fixed"
+  // things, so the corner is measured from what is visible.
+  const lift = useVisibleLift()
 
   // Going somewhere is reason enough to put it away.
   useEffect(() => { setOpen(false); setMore(false) }, [place.pathname])
@@ -78,7 +93,7 @@ export function PhoneNav() {
       className={`phone-nav${open ? ' open' : ''}${open && more ? ' more' : ''}`}
       aria-label="Go to"
       ref={nav}
-      style={{ '--pn-h': `${height}px` } as React.CSSProperties}
+      style={{ '--pn-h': `${height}px`, ...(lift ? { transform: `translateY(${-lift}px)` } : {}) } as React.CSSProperties}
     >
       {/* One shape, not two. Closed it is the ensō; opening it grows the ring into the border
           around the whole menu and fades the CA out from inside it, so the menu costs no screen
@@ -87,24 +102,34 @@ export function PhoneNav() {
         className="pn-mark"
         aria-expanded={open}
         aria-label={open ? 'Hide the menu' : 'Show the menu'}
-        onClick={() => { setOpen(!open); setMore(false) }}
+        onClick={() => { setOpen(!open); setMore(false); setGoing(false) }}
       >
         <Mark size={30} />
       </button>
 
       <div className="pn-bar" {...(open ? {} : { inert: '' as unknown as boolean })}>
-        {(more ? MORE : SPOTS).map((s) => (
+        {actions && !going && !more ? <>
+          {actions.map((a) => (
+            <button key={a.label} className={`pn-spot pn-act${a.primary ? ' primary' : ''}${a.icon === 'delete' ? ' danger' : ''}`} disabled={a.disabled}
+              onClick={() => { setOpen(false); a.act() }}>
+              {ACTION_ICON[a.icon]}<span>{a.label}</span>
+            </button>
+          ))}
+          <button className="pn-spot" onClick={() => setGoing(true)}>
+            {I(<><path d="M4 12h14M13 7l5 5-5 5" /></>)}<span>Go to…</span>
+          </button>
+        </> : (more ? MORE : SPOTS).map((s) => (
           <NavLink key={s.to} to={s.to} end={s.end} className="pn-spot">
             {s.icon}
             <span>{s.label}</span>
           </NavLink>
         ))}
-        <button className={`pn-spot${more ? ' on' : ''}`} onClick={() => setMore(!more)}>
+        {(!actions || going || more) && <button className={`pn-spot${more ? ' on' : ''}`} onClick={() => setMore(!more)}>
           {more
             ? I(<><path d="M15 6l-6 6 6 6" /></>)
             : I(<><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></>)}
           <span>{more ? 'Back' : 'More'}</span>
-        </button>
+        </button>}
       </div>
     </nav>
   )

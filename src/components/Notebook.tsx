@@ -1,3 +1,4 @@
+import { useVisibleLift } from '../lib/phoneActions'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PhoneInput } from './PhoneInput'
 import { useNavigate } from 'react-router-dom'
@@ -29,6 +30,7 @@ import { canLinkPages, REMOVED_EVENT } from '../lib/observations'
 import {
   canHoldLocation, clockTime, coverOf, longDay, setVisit, shortDay, startVisit,
   canGroupPages, canHoldWidgets, type SiteVisit, type BookKind as VisitKind,
+  PAGE_CHANGED,
 } from '../lib/visits'
 import { addPerson, asLine, setPerson, linesOf, listPeople, listPeopleElsewhere, nameIn, type Person } from '../lib/people'
 import { metresBetween, placeAt, weatherAt } from '../lib/weather'
@@ -93,6 +95,18 @@ export function Notebook({ project, kind, pages, onPages }: {
   pages: SiteVisit[]
   onPages: (next: SiteVisit[]) => void
 }) {
+  // A page changed from elsewhere (its photographs moved onto an observation): shown at once.
+  const latest = useRef({ pages, onPages })
+  latest.current = { pages, onPages }
+  useEffect(() => {
+    const got = (e: Event) => {
+      const v = (e as CustomEvent<SiteVisit>).detail
+      const { pages: ps, onPages: set } = latest.current
+      if (ps.some((x) => x.id === v.id)) set(ps.map((x) => (x.id === v.id ? { ...x, ...v } : x)))
+    }
+    window.addEventListener(PAGE_CHANGED, got)
+    return () => window.removeEventListener(PAGE_CHANGED, got)
+  }, [])
   const navigate = useNavigate()
   /** null is the contents page. */
   // Opened at a page when the link says which (the Observations book's Field Notes tab does).
@@ -580,18 +594,22 @@ interface PageAdds {
   add?: (k: BlockKind) => void
 }
 
-const EXTRA_ICON: Record<'add' | 'export' | 'contents' | 'delete', React.ReactNode> = {
+const EXTRA_ICON: Record<'add' | 'export' | 'contents' | 'delete' | 'save' | 'cancel', React.ReactNode> = {
+  save: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  cancel: <><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>,
   add: <><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>,
   export: <><path d="M12 4v11M8 11l4 4 4-4" /><path d="M5 19h14" /></>,
   contents: <><path d="M5 6h14M5 12h14M5 18h9" /></>,
   delete: <><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /><path d="M10 11v6M14 11v6" /></>,
 }
 
-export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds, visit, contents, newLabel = 'New page', extra = [] }: {
+export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds, visit, contents, newLabel = 'New page', extra = [], only = false }: {
   /** What New makes: a page, or a punch list. */
   newLabel?: string
   /** Further items, after New: the punch list book's Add item, Export, Contents. */
-  extra?: { label: string; icon: 'add' | 'export' | 'contents' | 'delete'; act?: () => void }[]
+  extra?: { label: string; icon: 'add' | 'export' | 'contents' | 'delete' | 'save' | 'cancel'; act?: () => void }[]
+  /** Only the extras (and Close): a punch item's page has Save and Cancel, nothing to add or start. */
+  only?: boolean
   /** On a page: a copy of it. On the contents page: puts the list into choosing one to copy. */
   onDuplicate?: () => void
   /** On the contents page, when there is a page to delete: puts the list into choosing. */
@@ -609,6 +627,7 @@ export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds,
 }) {
 
   const [open, setOpen] = useState(false)
+  const lift = useVisibleLift()
   /** The list of blocks that can be put on this page, open above the bar. */
   const [adding, setAdding] = useState<BlockKind[] | null>(null)
   useEffect(() => { if (!open) setAdding(null) }, [open])
@@ -636,17 +655,18 @@ export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds,
   )
   return (
     <InFrame>
-    <nav ref={nav} className={`nb-menu${contents ? ' nb-menu-contents' : ''}${open ? ' open' : ''}`} aria-label="The book" onPointerDown={() => { if (open) rest(4200) }}>
+    <nav ref={nav} className={`nb-menu${contents || only ? ' nb-menu-contents' : ''}${open ? ' open' : ''}`} aria-label="The book" onPointerDown={() => { if (open) rest(4200) }}
+      style={lift ? { transform: `translateY(${-lift}px)` } : undefined}>
       <button className="nb-menu-mark" aria-expanded={open} aria-label={open ? 'Hide the menu' : 'Show the menu'} onClick={() => setOpen(!open)}>
         <Mark size={30} />
       </button>
       <div className="nb-menu-bar" {...(open ? {} : { inert: '' as unknown as boolean })}>
         {/* The same on every corner menu: a circle with a cross in it and the word Close, first
             in the bar — beside the mark, at the left. */}
-        {spot('Close', I(<><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>), onClose)}
+        {!only && spot('Close', I(<><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>), onClose)}
         {/* What can be added to this page, where the thumb already is. The parts a page does
             not have — a meeting has no photographs or observations — are not offered. */}
-        {!contents && <>
+        {!contents && !only && <>
         {spot('Note', I(<><path d="M5 5h14v10H9l-4 4V5Z" /><path d="M9 9h6M9 12h4" /></>), () => adds?.current?.note?.())}
         {spot('Sketch', I(<><path d="M4 20l4-1L19 8l-3-3L5 16l-1 4Z" /><path d="M14 7l3 3" /></>), () => adds?.current?.sketch?.())}
         {visit && spot('Photo', I(<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7l1.5-3h5L16 7" /><circle cx="12" cy="13.5" r="3.2" /></>), () => adds?.current?.photo?.())}
@@ -657,7 +677,7 @@ export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds,
         {/* Move, size, hide and add the page's blocks — this person's own arrangement, for this book on this kind of screen. */}
         {spot('Arrange', I(<><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="4" rx="1" /><rect x="13.5" y="10.5" width="7" height="10" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /></>), () => adds?.current?.arrange?.())}
         </>}
-        {spot(newLabel, I(<><path d="M6 3h9l4 4v14H6V3Z" /><path d="M12 10v7M8.5 13.5h7" /></>), onNew)}
+        {!only && spot(newLabel, I(<><path d="M6 3h9l4 4v14H6V3Z" /><path d="M12 10v7M8.5 13.5h7" /></>), onNew)}
         {extra.map((x) => <span key={x.label} style={{ display: 'contents' }}>{spot(x.label, I(EXTRA_ICON[x.icon]), x.act)}</span>)}
         {onDuplicate && spot(contents ? 'Duplicate a page' : 'Duplicate', I(<><rect x="8" y="8" width="11" height="12" rx="1.5" /><path d="M5 16V5.5A1.5 1.5 0 0 1 6.5 4H15" /></>), onDuplicate)}
         {contents && onGroup && spot('Group pages', I(<><rect x="4" y="7" width="12" height="13" rx="1.5" /><path d="M8 7V4h12v13h-4" /></>), onGroup)}

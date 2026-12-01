@@ -246,3 +246,23 @@ export function starterFor(kind: VisitKind): string {
     : fieldDef('field_report', 'fr.observations')?.starter) ?? '1. Notes\n  a. '
 }
 
+
+/** Said when photographs are taken off a page from somewhere else, so an open notebook shows it at once. */
+export const PAGE_CHANGED = 'cazen:page-changed'
+
+/**
+ * Photographs taken off a page's documentation photos (Jacob, 12/1: once one is on an
+ * observation, it can come off the page), with their labels and, if it was one, the cover.
+ */
+export async function takePhotosOff(page: SiteVisit, paths: string[]): Promise<SiteVisit> {
+  const labels = { ...(page.photo_labels ?? {}) }
+  for (const x of paths) delete labels[x]
+  const patch: Partial<SiteVisit> = {
+    photos: page.photos.filter((x) => !paths.includes(x)), photo_labels: labels,
+    ...(page.cover_photo && paths.includes(page.cover_photo) ? { cover_photo: null } : {}),
+  }
+  await setVisit(page.id, patch)
+  const next = { ...page, ...patch }
+  window.dispatchEvent(new CustomEvent(PAGE_CHANGED, { detail: next }))
+  return next
+}

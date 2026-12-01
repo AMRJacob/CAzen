@@ -1,3 +1,4 @@
+import { usePhoneActions, type PhoneAction } from '../lib/phoneActions'
 import { ObsFor } from './ObsPlaces'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { SheetSpot } from './SheetSpot'
@@ -504,6 +505,10 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
         alsoOn={places.alsoOn} onPunch={places.onPunch}
         onChange={(next) => { setPlaces({ alsoOn: next.alsoOn, onPunch: next.onPunch }); if (next.clearType) setTypeId(null) }} />
 
+      <PhoneActions actions={[
+        { label: existing ? 'Save' : 'Keep it', icon: 'save', primary: true, disabled: !title.trim() || busy, act: () => void save() },
+        { label: kept > 0 ? 'Done' : 'Cancel', icon: 'cancel', act: onCancel },
+      ]} />
       <div className="actions">
         <button className="primary" disabled={!title.trim() || busy} onClick={() => void save()}>
           {busy ? 'Keeping…' : existing ? 'Save' : 'Keep it'}
@@ -524,3 +529,6 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
     </div>
   )
 }
+
+/** Save and Cancel on the phone's circle menu too, while this window is open (Jacob, 12/1). */
+function PhoneActions({ actions }: { actions: PhoneAction[] }) { usePhoneActions(actions); return null }
