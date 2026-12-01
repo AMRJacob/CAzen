@@ -40,7 +40,7 @@ export async function saveIssued(project: ProjectStore, kind: FormKind, values: 
   const { data: u } = await client.auth.getUser()
   const id = crypto.randomUUID()
   const number = Object.entries(values).find(([k]) => k.endsWith('.number') && !k.startsWith('project.'))?.[1] ?? null
-  const title = ['sub.title', 'addendum.title', 'asi.title', 'rfi.subject', 'pr.title', 'ccd.title', 'fr.date'].map((k) => values[k]).find(Boolean) ?? null
+  const title = titleOf(values)
   // In a project folder: "06 ASIs\ASI-003 Revised Storefront.pdf". Dates use dashes, which Windows allows.
   const label = [number, title].filter(Boolean).join(' ').replace(/\//g, '-') || id
   // Saved in the project's folders under the same name it was downloaded with (12/1).
@@ -48,6 +48,27 @@ export async function saveIssued(project: ProjectStore, kind: FormKind, values: 
   const { error } = await client.from('issued_forms').insert({
     id, project_id: projectId, kind, number, title, values, file_path: path, issued_by: u.user?.id,
   })
+  if (error) throw error
+}
+
+const titleOf = (values: Record<string, string>) =>
+  ['sub.title', 'addendum.title', 'asi.title', 'rfi.subject', 'pr.title', 'ccd.title', 'fr.date'].map((k) => values[k]).find(Boolean) ?? null
+
+/**
+ * Issue a document again in place of one issued before (Jacob, 12/1: "I need to be able to replace
+ * a previously issued document"): the same entry in the log, with its number, now pointing at the
+ * new PDF and holding what it says now. The earlier PDF is not deleted — files never are — it is
+ * just no longer the one the log opens. When it was first issued and when it was replaced are kept.
+ */
+export async function replaceIssued(project: ProjectStore, row: IssuedForm, values: Record<string, string>, pdf: Uint8Array, fileName: string): Promise<void> {
+  const path = await putFile(project, pdf, `${project.id}/forms/${row.kind}/${row.id}-${Date.now().toString(36)}.pdf`, { dirs: [SECTION_FOR[row.kind]], name: fileName })
+  const number = Object.entries(values).find(([k]) => k.endsWith('.number') && !k.startsWith('project.'))?.[1] || row.number
+  const kept = {
+    ...values,
+    'doc.first_issued_at': row.values?.['doc.first_issued_at'] || row.issued_at,
+    'doc.replaced_at': new Date().toISOString(),
+  }
+  const { error } = await db().from('issued_forms').update({ values: kept, title: titleOf(values), number, file_path: path }).eq('id', row.id)
   if (error) throw error
 }
 

@@ -18,6 +18,7 @@ import { DIVISION_OPTIONS, divisionFor, nextInSection, normaliseSection, section
 import { db } from '../lib/supabase'
 import { defaultLayout } from '../lib/templates/defaults'
 import { exportName } from '../lib/exportName'
+import { replaceIssued } from '../lib/issued'
 import { FORM_LABELS, firmValues, headingsIn, inputFieldsFor, outlineOf, tradeSuggestions, usDate, withHeading, type FieldDef } from '../lib/templates/fields'
 import { momentOf, weatherAt } from '../lib/weather'
 import { prependTo, renderForm, tailWidth, type TailBlock } from '../lib/templates/render'
@@ -132,6 +133,8 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ bytes: Uint8Array; name: string } | null>(null)
+  // Issuing in place of one issued before (12/1): its number, its entry in the log.
+  const [replacing, setReplacing] = useState<IssuedForm | null>(null)
   const [weather, setWeather] = useState<string | null>(null)
   // As printed (the page itself, edited where it is read) or as a list of fields. Per device.
   const [printed, setPrinted] = useState<boolean>(() => remembered<boolean>('cazen.pref.formAsPrinted') ?? true)
@@ -266,11 +269,15 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       if (mode === 'preview') { setPreview({ bytes, name }); return }
       download(bytes, name)
       if (project && isConfigured) {
-        await saveIssued(project, kind, v, bytes, name)
+        if (replacing) await replaceIssued(project, replacing, v, bytes, name)
+        else await saveIssued(project, kind, v, bytes, name)
         setOverrides({})
         setAttachment(null)
         await loadLog()
-        setStatus(`${FORM_LABELS[kind]} ${num ?? ''} saved to ${project.name}. The next one is ready below.`)
+        setStatus(replacing
+          ? `${FORM_LABELS[kind]} ${replacing.number ?? ''} replaced in ${project.name}. The log opens the new one; the earlier PDF is kept in storage.`
+          : `${FORM_LABELS[kind]} ${num ?? ''} saved to ${project.name}. The next one is ready below.`)
+        setReplacing(null)
         onIssued?.()
       }
     } catch (e) {
@@ -292,6 +299,14 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
   }
 
   /** Start a new form from an earlier one (everything except its number and dates). */
+  /** Issue this in place of an earlier one: it takes that one's number. Null to issue a new one. */
+  function replaceWith(f: IssuedForm | null) {
+    setReplacing(f)
+    setStatus(f ? `Replacing ${f.number ?? 'an earlier one'}: issuing puts this in its place, with its number.` : null)
+    const numKey = fields.find((x) => x.auto === 'next')?.key
+    if (numKey) setOverrides((o) => { const n = { ...o }; if (f?.number) n[numKey] = f.number; else delete n[numKey]; return n })
+  }
+
   function startFrom(f: IssuedForm) {
     const o: Record<string, string> = {}
     for (const field of fields) {
@@ -353,8 +368,15 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       )}
       {tailState === 'failed' && <p className="small error-text">The observations could not be prepared for printing; the report would go without them.</p>}
       <div className="actions">
+        {project && isConfigured && log.length > 0 && (
+          <select className="ir-replace" value={replacing?.id ?? ''} aria-label="Issue as new or replace an earlier one"
+            onChange={(e) => replaceWith(log.find((f) => f.id === e.target.value) ?? null)}>
+            <option value="">Issue as a new {FORM_LABELS[kind].toLowerCase()}</option>
+            {log.map((f) => <option key={f.id} value={f.id}>Replace {[...new Set([f.number, f.title, usDate(new Date(f.issued_at))].filter(Boolean))].join(' · ')}</option>)}
+          </select>
+        )}
         <button className="primary" onClick={() => build('issue')} disabled={busy || tailState === 'making'}>
-          {busy ? 'Building…' : project ? 'Issue & download' : 'Download PDF'}
+          {busy ? 'Building…' : !project ? 'Download PDF' : replacing ? `Replace ${replacing.number ?? ''} & download` : 'Issue & download'}
         </button>
         <button onClick={() => build('preview')} disabled={busy}>Preview</button>
         {isConfigured && <Link to="/templates" className="small">Change this layout</Link>}
@@ -372,9 +394,10 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
                 <tr key={f.id}>
                   <td className="mono">{f.number ?? ''}</td>
                   <td>{f.title ?? ''}</td>
-                  <td>{usDate(new Date(f.issued_at))}</td>
+                  <td>{usDate(new Date(f.issued_at))}{f.values?.['doc.replaced_at'] && <span className="muted small"> · replaced {usDate(new Date(f.values['doc.replaced_at']))}</span>}</td>
                   <td className="right nowrap">
                     <button className="link" onClick={() => startFrom(f)}>Start new from this</button>{' '}
+                    <button className="link" onClick={() => { replaceWith(f); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Replace</button>{' '}
                     {f.file_path && <button onClick={() => openIssued(project!, f.file_path!).catch((e) => setError(e instanceof Error ? e.message : String(e)))}>Open</button>}
                   </td>
                 </tr>

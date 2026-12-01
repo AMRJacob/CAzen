@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-01 — Replace a previously issued document
+
+- Beside Issue & download, a choice: issue as a new one, or replace one already issued on this project (also a Replace link on each row of "Issued on this project"). Replacing gives the form that one's number, the button reads "Replace FR-001 & download", and issuing updates that entry in the log — what it says, its file — instead of adding a new one. The log shows "replaced <date>"; when it was first issued is kept with it. The earlier PDF stays in storage (files are never deleted); the log opens the new one.
+
+---
+
 ## 2026-12-01 — Export file names: project name - report type - date
 
 - Forms (field reports, meeting notes, RFIs, ASIs…), punch lists and agendas download as "Stand-in Office - Field report FR-001 - 2026-12-01.pdf": the project's name, the kind of report (with its number when it has one; a punch list with its name), and the report's own date as year-month-day. An issued form is kept in the project's folders under the same name. Drawing-set bundles keep their own name (number, name, date, set).
