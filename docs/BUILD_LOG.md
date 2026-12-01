@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-01 — Field report closing line after the observations
+
+- With photographs attached, the report now ends "END OF MEETING NOTES - SEE ATTACHMENT FOR DOCUMENTATION PHOTOGRAPHS", printed after the Observations (in the notes' type) rather than at the end of the notes. With no observations it stays at the end of the notes. Checked in the issued PDF: observations, then the line, then the photo pages with their captions.
+
+---
+
 ## 2026-12-01 — Progress bar for a field report's observations
 
 - Getting the observations ready (fetching each photo and drawing piece) shows a bar above the page preview: "… — 2 of 3", one step per photo or drawing piece. Issue & download waits for it as before.

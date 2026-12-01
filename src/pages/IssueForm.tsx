@@ -243,7 +243,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
 
   /** With the photographs going behind the report as a table, the report says so at its foot. */
   const closing = (): Record<string, string> =>
-    kind === 'field_report' && sheet.on && sheet.items.some((i) => i.use) ? { 'doc.closing': '------------SEE ATTACHMENT FOR PHOTOGRAPHS-----------' } : {}
+    kind === 'field_report' && sheet.on && sheet.items.some((i) => i.use) ? { 'doc.closing': 'END OF MEETING NOTES - SEE ATTACHMENT FOR DOCUMENTATION PHOTOGRAPHS' } : {}
 
   async function build(mode: 'issue' | 'preview') {
     setBusy(true)

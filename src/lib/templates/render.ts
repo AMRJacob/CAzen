@@ -454,7 +454,8 @@ export async function renderForm({ layout: given, letterhead, brand, values, tai
     // A line the document ends on, after its body — "see attachment for photographs" when the
     // field report's photographs go behind it. Added after pruning, which would take a lone
     // top-level line for an empty heading.
-    const closing = (values['doc.closing'] ?? '').trim()
+    // With blocks after the body (a field report's observations), it goes after them instead (12/1).
+    const closing = tail?.length ? '' : (values['doc.closing'] ?? '').trim()
     const end = (t: string) => (closing ? `${t.replace(/\s+$/, '')}\n\n${closing}` : t)
     const all = flow.rich
       ? richLines(end(pruneOutline(text, flow.headings ? 'heading' : 'line')), fonts, flow.size, vw, flow.serif, flow.spaced, flow.headings)
@@ -468,6 +469,18 @@ export async function renderForm({ layout: given, letterhead, brand, values, tai
   // Blocks after the body: where the body ends, then on down, onto pages of their own as needed.
   const placedTail: { page: number; y: number; block: TailBlock }[] = []
   let tailPages = 0
+  const closingLast = (values['doc.closing'] ?? '').trim()
+  if (flow && tail?.length && closingLast) {
+    // The closing line after the observations, in the body's type (Jacob, 12/1).
+    const cf = fontFor(fonts, flow.serif, flow.bold), size = flow.size
+    const lines = (w: number) => wrap(closingLast, cf, size, w)
+    tail = [...tail, {
+      measure: (_f, w) => 10 + lines(w).length * size * LINE_HEIGHT,
+      draw: async (pg, x, y, w) => {
+        lines(w).forEach((l, i) => pg.drawText(safe(l), { x, y: PAGE_H - (y + 10 + i * size * LINE_HEIGHT) - size, size, font: cf, color: colors.ink }))
+      },
+    }]
+  }
   if (flow && tail?.length) {
     const { vy, vw, vh } = fieldParts(flow)
     const lh = flow.size * LINE_HEIGHT
