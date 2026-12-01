@@ -11,6 +11,18 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 08:40 CST (Refresh app; Punch List in the phone's first row)
+
+- **Refresh app** (Jacob, 08:28) beside the version at the foot of Settings: asks the service
+  worker for the live release (up to 4 s, skipped with no signal), then reloads (`refreshApp` in
+  `src/lib/version.ts`). Shows *Refreshing…* meanwhile.
+- **Phone menu** (Jacob, 08:28: not seeing the punch list changes on the phone): Punch List was
+  only under More, and the first row still said Observations. The first row is now Drawings,
+  Project Manual, Field Notes, **Punch List**, More; Observations is under More.
+- `checks/t_phonemenu.py` (phone): both rows as above; the button shows *Refreshing…* and reloads.
+
+---
+
 # Checkpoint — 2026-12-01, 07:40 CST (the sheet laid out at its zoomed size when it stops)
 
 Jacob, 07:04 / 07:06: on the iPhone, with the new build loaded (Settings showed 3d89a90), A104

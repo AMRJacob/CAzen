@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react'
-import { BUILD, buildLabel, NEWER_EVENT } from '../lib/version'
+import { BUILD, buildLabel, NEWER_EVENT, refreshApp } from '../lib/version'
 
 /** The build this copy is: "CAzen · Nov 30, 2026, 5:20 PM · a85e6de" — at the foot of Settings and the project page. */
-export function BuildLine() {
-  return <p className="muted small build-line">CAzen version {buildLabel(BUILD)}</p>
+export function BuildLine({ refresh = false }: { refresh?: boolean }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <p className="muted small build-line">
+      CAzen version {buildLabel(BUILD)}
+      {/* A home-screen app has no reload button of its own (Jacob, 12/1). */}
+      {refresh && (
+        <button type="button" className="build-refresh" disabled={busy} onClick={() => { setBusy(true); void refreshApp() }}>
+          {busy ? 'Refreshing…' : 'Refresh app'}
+        </button>
+      )}
+    </p>
+  )
 }
 
 /**

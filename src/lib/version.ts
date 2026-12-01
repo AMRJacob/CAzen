@@ -45,3 +45,17 @@ export function watchForNewerBuild(): void {
   window.addEventListener('online', () => void look())
   window.setInterval(() => void look(), 30 * 60 * 1000)
 }
+
+/**
+ * Load the app again, newest copy first (Jacob, 12/1: a home-screen app has no reload of its
+ * own). The service worker is asked to fetch the live release before the page reloads, so the
+ * reload comes up on it; if that takes more than a few seconds, or there is no signal, it reloads
+ * anyway with what the device has.
+ */
+export async function refreshApp(): Promise<void> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration()
+    if (reg && navigator.onLine) await Promise.race([reg.update(), new Promise((done) => setTimeout(done, 4000))])
+  } catch { /* reload regardless */ }
+  window.location.reload()
+}

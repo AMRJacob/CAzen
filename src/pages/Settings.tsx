@@ -239,7 +239,7 @@ export default function Settings() {
       <Group id="requests" title="Requests and issues" hint="The wishlist and bug reports">
       <FeedbackList />
       </Group>
-      <BuildLine />
+      <BuildLine refresh />
     </section>
   )
 }

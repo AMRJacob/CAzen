@@ -4167,3 +4167,5 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 /* The sheet laid out at its zoomed size once it stops moving (src/lib/pdf/zoomPan.ts): the dots
    keep growing with the sheet, as they do while it is scaled as a picture. */
 .sv-page.laid .obs-dot { transform: scale(var(--sv-k, 1)); transform-origin: 15px 15px; }
+.build-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; }
+.build-refresh { font-size: 13px; padding: 5px 12px; border-radius: 8px; }
