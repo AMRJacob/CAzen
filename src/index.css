@@ -4445,3 +4445,9 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .register td.reg-typable, .register td.pr-cost { cursor: text; }
 .register td.reg-typable:hover, .register td.pr-cost:hover { background: var(--wash); }
 .register .reg-cell-input { width: 100%; min-width: 160px; }
+
+/* The status is a button: clicking it opens its choices. */
+.register td.reg-status-cell { cursor: pointer; }
+.register button.pr-status { font: inherit; font-size: 11.5px; line-height: 18px; padding: 1px 9px; min-height: 0; height: auto; cursor: pointer; }
+.register button.pr-status:hover { filter: brightness(0.95); box-shadow: 0 0 0 2px var(--moss-soft); }
+.pr-status-caret { font-size: 9px; opacity: 0.7; margin-left: 2px; }

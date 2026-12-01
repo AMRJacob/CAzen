@@ -547,11 +547,13 @@ function Row({ cols, row, project, loose, orders, inOrder, onNewOrder, onUpload,
               onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); else if (e.key === 'Escape') setSubjectTyped(null) }} />
           )}
         </td>,
-          status: <td className="col-status nowrap">
+          // Clicking the status opens its choices, as a right-click on the row does.
+          status: <td className={`col-status nowrap${decision ? ' reg-status-cell' : ''}`}
+            onClick={(e) => { if (!decision || statusMenu) return; e.stopPropagation(); setAskDelete(false); setStatusMenu({ x: e.clientX, y: e.clientY }) }}>
           {decision && (
-            <span className={`pr-status pr-${decision}`} title="Right-click, or press and hold, to change">
-              {decisionLabel(row.kind, decision)}
-            </span>
+            <button type="button" className={`pr-status pr-${decision}`} title="Change the status" aria-haspopup="menu">
+              {decisionLabel(row.kind, decision)} <span aria-hidden="true" className="pr-status-caret">▾</span>
+            </button>
           )}
         </td>,
           issued: <td className="col-date">{usDate(new Date(row.issued_at))}</td>,
