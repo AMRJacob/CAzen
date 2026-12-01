@@ -129,47 +129,88 @@ function streamText(doc: PDFDocument, contents: unknown): string {
  * drawn size falls out of that matrix. Walking the stream for `q`, `Q`, `cm` and `Do` is enough;
  * strings are stepped over so their contents can't be mistaken for operators.
  */
-function walk(
+/** Thrown when reading a sheet's images runs past the time it was given. */
+export class OutOfTime extends Error {}
+
+/** An image as a form (or the page) draws it: its largest drawn size in that form's own units. */
+interface Placed { img: Omit<PageImage, 'drawnWidth' | 'drawnHeight'>; w: number; h: number }
+
+// Character classes for the content-stream scanner, by char code: far quicker than a regex per
+// character on the multi-megabyte streams a dense CAD sheet carries.
+const SPACE = new Uint8Array(128), DELIM = new Uint8Array(128)
+for (const ch of ' \t\r\n\f\0') SPACE[ch.charCodeAt(0)] = 1
+for (const ch of ' \t\r\n\f\0/<>[](){}%') DELIM[ch.charCodeAt(0)] = 1
+const isSpaceOrBracket = (c: number) => c < 128 && (SPACE[c] === 1 || c === 91 || c === 93 || c === 123 || c === 125)
+const isDelim = (c: number) => c < 128 && DELIM[c] === 1
+
+/**
+ * The images a content stream draws, each at its largest drawn size, in the stream's own units.
+ *
+ * A form (a CAD block: a symbol, a detail, a whole sheet wrapped as one) is read **once** and its
+ * result reused every time it is drawn — scaled by how it is drawn there. Reading it again at each
+ * use was what froze the app on a dense electrical sheet (Jacob, 12/01, CAW PR 4): blocks drawn
+ * hundreds of times, with blocks inside them, multiplied into minutes of work on the page's own
+ * thread. `deadline` stops it outright (OutOfTime) when it is given one.
+ */
+function collect(
   doc: PDFDocument,
   src: string,
   resources: PDFDict | undefined,
-  start: Matrix,
-  found: Map<string, PageImage>,
+  forms: Map<string, Map<string, Placed>>,
   depth: number,
-) {
-  if (depth > 8) return                       // a form that refers to itself must not spin
+  deadline: number,
+): Map<string, Placed> {
+  const out = new Map<string, Placed>()
+  if (depth > 8) return out                     // a form that refers to itself must not spin
   const xobjects = resources?.lookup(PDFName.of('XObject'), PDFDict)
+  if (!xobjects) return out                     // nothing here can draw an image
   const stack: Matrix[] = []
-  let ctm: Matrix = start
+  let ctm: Matrix = IDENTITY
   let operands: (number | string)[] = []
+  const add = (key: string, img: Placed['img'], w: number, h: number) => {
+    const seen = out.get(key)
+    // The same image drawn more than once needs enough pixels for its largest appearance.
+    if (seen) { seen.w = Math.max(seen.w, w); seen.h = Math.max(seen.h, h) }
+    else out.set(key, { img, w, h })
+  }
 
+  let steps = 0
   for (let i = 0; i < src.length; i++) {
-    const c = src[i]
-    if (c === '(') {                                   // literal string: skip to its close
-      let depth = 1
-      while (++i < src.length && depth) {
-        if (src[i] === '\\') i++
-        else if (src[i] === '(') depth++
-        else if (src[i] === ')') depth--
+    if (deadline && (++steps & 0x3fff) === 0 && performance.now() > deadline) throw new OutOfTime()
+    const c = src.charCodeAt(i)
+    if (c === 40) {                                    // ( literal string: skip to its close
+      let d = 1
+      while (++i < src.length && d) {
+        const x = src.charCodeAt(i)
+        if (x === 92) i++
+        else if (x === 40) d++
+        else if (x === 41) d--
       }
       operands.push('')
       continue
     }
-    if (c === '<') { i = src.indexOf('>', i); if (i < 0) break; operands.push(''); continue }
-    if (c === '%') { while (i < src.length && src[i] !== '\n') i++; continue }
-    if (/\s|\[|\]|\{|\}/.test(c)) continue
-    if (c === '/') {
+    if (c === 60) { i = src.indexOf('>', i); if (i < 0) break; operands.push(''); continue }   // <hex> or <<
+    if (c === 37) { while (i < src.length && src.charCodeAt(i) !== 10) i++; continue }        // % comment
+    if (isSpaceOrBracket(c)) continue
+    if (c === 47) {                                    // /Name
       let j = i + 1
-      while (j < src.length && !/[\s/<>[\](){}%]/.test(src[j])) j++
+      while (j < src.length && !isDelim(src.charCodeAt(j))) j++
       operands.push(src.slice(i + 1, j))
       i = j - 1
       continue
     }
     let j = i
-    while (j < src.length && !/[\s/<>[\](){}%]/.test(src[j])) j++
+    while (j < src.length && !isDelim(src.charCodeAt(j))) j++
+    // A delimiter not dealt with above (the second '>' of a '>>', a stray ')' ): step over it.
+    // Leaving i where it was is what looped forever on CAW PR 4's sheets.
+    if (j === i) continue
     const token = src.slice(i, j)
     i = j - 1
-    if (/^[-+.\d]/.test(token)) { operands.push(parseFloat(token)); continue }
+    if ((c >= 48 && c <= 57) || c === 45 || c === 43 || c === 46) {    // a number
+      if (operands.length > 12) operands = operands.slice(-6)        // only cm and Do read operands
+      operands.push(parseFloat(token))
+      continue
+    }
 
     switch (token) {
       case 'q': stack.push(ctm); break
@@ -181,50 +222,51 @@ function walk(
       }
       case 'Do': {
         const name = operands[operands.length - 1]
-        if (typeof name !== 'string' || !name || !xobjects) break
+        if (typeof name !== 'string' || !name) break
         const ref = xobjects.get(PDFName.of(name))
         const stream = ref ? doc.context.lookup(ref) : undefined
         if (!(stream instanceof PDFRawStream)) break
         const dict = stream.dict
         const subtype = dict.lookup(PDFName.of('Subtype'))?.toString()
+        const key = String(ref)
+        const sx = Math.hypot(ctm[0], ctm[1]), sy = Math.hypot(ctm[2], ctm[3])
 
         if (subtype === '/Image') {
           const width = Number(dict.lookup(PDFName.of('Width'))?.toString() ?? 0)
           const height = Number(dict.lookup(PDFName.of('Height'))?.toString() ?? 0)
           if (!width || !height) break
-          const drawnWidth = Math.hypot(ctm[0], ctm[1])
-          const drawnHeight = Math.hypot(ctm[2], ctm[3])
-          const key = String(ref)
-          const seen = found.get(key)
-          // The same image drawn more than once needs enough pixels for its largest appearance.
-          if (seen) { seen.drawnWidth = Math.max(seen.drawnWidth, drawnWidth); seen.drawnHeight = Math.max(seen.drawnHeight, drawnHeight) }
-          else found.set(key, {
-            ref: ref as PDFRef, dict, raw: stream.contents, width, height,
-            filter: dict.lookup(PDFName.of('Filter'))?.toString() ?? null,
-            drawnWidth, drawnHeight,
-          })
+          add(key, { ref: ref as PDFRef, dict, raw: stream.contents, width, height, filter: dict.lookup(PDFName.of('Filter'))?.toString() ?? null }, sx, sy)
         } else if (subtype === '/Form') {
           // CAD exporters routinely wrap a sheet's content in a form, with the images in the
           // form's own resources. Looking only at the page's resources misses them entirely.
-          const matrix = dict.lookup(PDFName.of('Matrix'), PDFArray)
-          const m = matrix
-            ? (matrix.asArray().map((v) => Number(v.toString())) as Matrix)
-            : IDENTITY
-          walk(doc, streamText(doc, stream), dict.lookup(PDFName.of('Resources'), PDFDict), times(m, ctm), found, depth + 1)
+          let inner = forms.get(key)
+          if (!inner) {
+            forms.set(key, new Map())                  // a form drawn inside itself sees nothing
+            const matrix = dict.lookup(PDFName.of('Matrix'), PDFArray)
+            const m = matrix ? (matrix.asArray().map((v) => Number(v.toString())) as Matrix) : IDENTITY
+            const fm = { a: Math.hypot(m[0], m[1]), d: Math.hypot(m[2], m[3]) }
+            inner = new Map()
+            for (const [k, p] of collect(doc, streamText(doc, stream), dict.lookup(PDFName.of('Resources'), PDFDict), forms, depth + 1, deadline)) {
+              inner.set(k, { img: p.img, w: p.w * fm.a, h: p.h * fm.d })
+            }
+            forms.set(key, inner)
+          }
+          for (const [k, p] of inner) add(k, p.img, p.w * sx, p.h * sy)
         }
         break
       }
     }
     operands = []
   }
+  return out
 }
 
-/** Every image this sheet draws, with how large it is drawn. */
-export function imagesOnPage(doc: PDFDocument, pageIndex: number): PageImage[] {
+/** Every image this sheet draws, with how large it is drawn. `budgetMs` stops it (OutOfTime) on a sheet too slow to read. */
+export function imagesOnPage(doc: PDFDocument, pageIndex: number, budgetMs = 0): PageImage[] {
   const page = doc.getPage(pageIndex)
-  const found = new Map<string, PageImage>()
-  walk(doc, streamText(doc, page.node.Contents()), page.node.Resources(), IDENTITY, found, 0)
-  return [...found.values()]
+  const deadline = budgetMs ? performance.now() + budgetMs : 0
+  const placed = collect(doc, streamText(doc, page.node.Contents()), page.node.Resources(), new Map(), 0, deadline)
+  return [...placed.values()].map((p) => ({ ...p.img, drawnWidth: p.w, drawnHeight: p.h }))
 }
 
 /** Decode what the browser can open by itself. Scanner encodings (CCITT, JBIG2, JPEG 2000) can't be. */
