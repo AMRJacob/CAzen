@@ -68,8 +68,7 @@ export async function replaceIssued(project: ProjectStore, row: IssuedForm, valu
     'doc.first_issued_at': row.values?.['doc.first_issued_at'] || row.issued_at,
     'doc.replaced_at': new Date().toISOString(),
   }
-  const { error } = await db().from('issued_forms').update({ values: kept, title: titleOf(values), number, file_path: path }).eq('id', row.id)
-  if (error) throw error
+  await updateEntry(row.id, { values: kept, title: titleOf(values), number, file_path: path })
 }
 
 /**
@@ -116,8 +115,7 @@ export async function deleteIssued(project: ProjectStore, row: IssuedForm): Prom
 export async function attachIssuedFile(project: ProjectStore, row: IssuedForm, pdf: Uint8Array): Promise<string> {
   const label = [row.number, row.title].filter(Boolean).join(' ').replace(/\//g, '-') || row.id
   const path = await putFile(project, pdf, `${project.id}/forms/${row.kind}/${row.id}.pdf`, { dirs: [SECTION_FOR[row.kind]], name: `${label}.pdf` })
-  const { error } = await db().from('issued_forms').update({ file_path: path }).eq('id', row.id)
-  if (error) throw error
+  await updateEntry(row.id, { file_path: path })
   return path
 }
 
@@ -127,8 +125,7 @@ export async function attachIssuedFile(project: ProjectStore, row: IssuedForm, p
  * rewritten.
  */
 export async function setIssuedDetails(id: string, patch: { number: string | null; title: string | null; issued_at: string; values?: Record<string, string> }): Promise<void> {
-  const { error } = await db().from('issued_forms').update(patch).eq('id', id)
-  if (error) throw error
+  await updateEntry(id, patch)
 }
 
 export const openIssued = (project: ProjectStore, path: string) => openFile(project, path)
@@ -377,8 +374,7 @@ export const decisionLabel = (kind: string, d: PrDecision) =>
   d === 'pending' ? 'Pending' : d === 'rejected' ? 'Rejected' : kind === 'asi' ? 'Accepted' : 'Approved'
 export async function setDecision(row: IssuedForm, d: PrDecision): Promise<Record<string, string>> {
   const values = { ...(row.values ?? {}), [`${row.kind}.decision`]: d }
-  const { error } = await db().from('issued_forms').update({ values }).eq('id', row.id)
-  if (error) throw error
+  await updateEntry(row.id, { values })
   return values
 }
 
@@ -386,8 +382,7 @@ export async function setPrResponse(row: IssuedForm, patch: { price?: number | n
   const values = { ...(row.values ?? {}) }
   if ('price' in patch) { if (patch.price == null) delete values['pr.price']; else values['pr.price'] = String(patch.price) }
   if (patch.decision) values['pr.decision'] = patch.decision
-  const { error } = await db().from('issued_forms').update({ values }).eq('id', row.id)
-  if (error) throw error
+  await updateEntry(row.id, { values })
   return values
 }
 
@@ -454,6 +449,17 @@ export function changeTotals(rows: RegisterRow[]) {
     orders: sum(rows.filter((r) => r.kind === 'change_order')),
     loose: sum(rows.filter((r) => r.kind === 'pr' && !r.rolledInto && prDecision(r) !== 'rejected')),
   }
+}
+
+/**
+ * Change one register entry, and say so when nothing changed. The database answers an update it
+ * won't allow with no error and no row, which the page used to take for success — a typed cost then
+ * "disappeared" on the next reload. The row's id is asked back, so a refusal is told.
+ */
+async function updateEntry(id: string, patch: Record<string, unknown>): Promise<void> {
+  const { data, error } = await db().from('issued_forms').update(patch).eq('id', id).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('This change could not be saved: the database did not allow it. Nothing was changed.')
 }
 
 /* ---------- Submittals that have come in and not gone back yet ---------- */
