@@ -29,8 +29,11 @@ def post_visits(r):
     rows=json.loads(r.post_data); rows=rows if isinstance(rows,list) else [rows]
     for x in rows: state['visits']=[v for v in state['visits'] if v['id']!=x['id']]+[x]
     return []
+def patch_visits(r):
+    p_=json.loads(r.post_data); i=re.search(r'id=eq\.([0-9a-f-]+)',r.url).group(1)
+    state['visits']=[{**v,**p_} if v['id']==i else v for v in state['visits']]; return []
 extra=dict(sheets); extra.update({'observations':get_obs,'POST:observations':post_obs,'PATCH:observations':patch_obs,'observation_types':TYPES,
-  'site_visits':get_visits,'POST:site_visits':post_visits,'PATCH:site_visits':lambda r:[],'note_pads':[],'pad_marks':[],'project_people':[],'observation_tags':[],'doc_templates':[]})
+  'site_visits':get_visits,'POST:site_visits':post_visits,'PATCH:site_visits':patch_visits,'note_pads':[],'pad_marks':[],'project_people':[],'observation_tags':[],'doc_templates':[]})
 def files(route):
     body=route.request.post_data or ''
     name='ph1.jpg' if 'ph1' in body else 'ph2.jpg' if 'ph2' in body else 'sheet.pdf'
@@ -50,6 +53,7 @@ with sync_playwright() as p:
     pg.goto(BASE+'#/field-notes/punch'); pg.wait_for_selector('.pb-new'); pg.wait_for_timeout(300)
     pg.fill('.pb-new-row input[aria-label=Name]','Substantial completion walk'); tap('.pb-new-row button.primary'); pg.wait_for_selector('.pb-add'); pg.wait_for_timeout(300)
     lid=state['visits'][0]['id'] if state['visits'] else None
+    print('buildings off by default: sort options', pg.locator('.pb-bar select').first.locator('option').all_inner_texts(), '| building filter:', pg.locator('.pb-bar select[aria-label=Building]').count(), '| toggle:', pg.locator('.pb-head-opt input').is_checked())
     print('punch list made:', [(v['kind'],v['title']) for v in state['visits']], '| head:', pg.locator('.pb-name').input_value())
     # Quick add: room, a suggestion from an earlier title, then two typed.
     pg.fill('.pb-room','Room 104'); pg.locator('.pb-title').fill('pain'); pg.wait_for_timeout(150)
@@ -64,6 +68,11 @@ with sync_playwright() as p:
     pg.locator('.obs-picker-list label:has-text("Paint touch-up at door frame") input').check(); tap('.obs-picker .actions .primary'); pg.wait_for_timeout(1200)
     print('added existing:', [(i[:8],p.get('also_on')==[lid]) for i,p in state['patches']])
     pg.select_option('.pb-bar select', 'trade'); pg.wait_for_timeout(200); print('by trade:', heads())
+    print('pill sub-line without buildings:', pg.locator('.pb-item:has-text("Paint touch-up at door frame") .pb-item-sub').first.inner_text())
+    pg.locator('.pb-head-opt input').check(); pg.wait_for_timeout(600)
+    print('turned on: sort options', pg.locator('.pb-bar select').first.locator('option').all_inner_texts(), '| building filter:', pg.locator('.pb-bar select[aria-label=Building]').count(), '| saved:', [v.get('widgets') for v in state['visits']][-1:])
+    print('pill sub-line with buildings:', pg.locator('.pb-item:has-text("Paint touch-up at door frame") .pb-item-sub').first.inner_text())
+    pg.locator('.pb-head-opt input').uncheck(); pg.wait_for_timeout(300)
     pg.select_option('.pb-bar select', 'room'); pg.wait_for_timeout(200)
     # Close one with its tick.
     pg.locator('.pb-item:has-text("Outlet cover missing") .pb-tick').click(); pg.wait_for_timeout(600)
@@ -90,7 +99,8 @@ with sync_playwright() as p:
     tap('.pb-item-main:has-text("Paint touch-up at door frame")'); pg.wait_for_selector('.obs-quads')
     print('form parts:', pg.locator('.obs-quad').evaluate_all('els=>els.map(e=>e.getAttribute("aria-label"))'), '| type chips:', pg.locator('.obs-types').count(),
           '| room:', pg.locator('.obs-room').input_value(), '| tags:', pg.locator('.obs-tag-chip').all_inner_texts(), '| for:', pg.locator('.obs-for .obs-place').all_inner_texts())
-    tap('.obs-tag-add'); print('tag search focused:', pg.evaluate("document.activeElement.className"))
+    tap('.obs-tag-add'); print('building section in the window (list not by building):', pg.locator('.obs-buildings .obs-tags-h:has-text("Building")').count(), '| the observation already has one, so it shows:', pg.locator('.obs-building-open').count())
+    print('tag search focused:', pg.evaluate("document.activeElement.className"))
     print('offered with nothing typed:', pg.locator('.obs-buildings .obs-tag-trades').nth(1).locator('.chip').all_inner_texts())
     pg.locator('.obs-tag-search').fill('punch walk'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
     pg.locator('.obs-tag-search').fill('own'); pg.wait_for_timeout(100); print('typed "own":', pg.locator('.obs-buildings .obs-tag-trades .chip').all_inner_texts())

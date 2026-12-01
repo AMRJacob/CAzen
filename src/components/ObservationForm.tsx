@@ -46,7 +46,9 @@ const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectI
  * fills in are what it is and what kind of thing it is. Everything else is there when it
  * matters and out of the way when it doesn't.
  */
-export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted, initial }: {
+export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted, initial, buildings: withBuildings = true }: {
+  /** Whether a building is offered — off from a punch list not kept by building (Jacob, 12/1). One already set still shows. */
+  buildings?: boolean
   /** A new one's room and what was seen, as already typed (the punch list's quick add). */
   initial?: { room?: string; title?: string }
   /** It was deleted from here. Without it, the form simply closes as on Cancel. */
@@ -92,6 +94,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   // last chosen on this project today, on this device.
   const [area, setArea] = useState(() => {
     if (existing) return existing.area ?? ''
+    if (!withBuildings) return ''
     const last = readPref<{ day: string; name: string } | null>(LAST_BUILDING(project.id), null)
     return last && last.day === today() ? last.name : ''
   })
@@ -317,7 +320,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
               <div className="obs-tags obs-buildings">
                 {/* Search as it is typed; Enter takes the first tag found, or adds it as a new tag. */}
                 <input className="obs-tag-search" type="search" value={newTag} autoFocus enterKeyHint="done" autoCapitalize="words"
-                  placeholder={canHoldPunch() ? 'Search or add a tag or building' : 'Search or add a building'} aria-label="Search tags"
+                  placeholder={!canHoldPunch() ? 'Search or add a building' : withBuildings || area ? 'Search or add a tag or building' : 'Search or add a tag'} aria-label="Search tags"
                   onChange={(e) => setNewTag(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') { setPlacing(false); return }
@@ -326,8 +329,8 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
                     if (canHoldPunch()) { if (shownTags[0] && !exactTag) flipTag(shownTags[0]); else addTag(q); setNewTag('') }
                     else if (shownBuildings[0]) chooseBuilding(shownBuildings[0]); else chooseBuilding(q)
                   }} />
-                {(shownBuildings.length > 0 || !canHoldPunch()) && <div className="obs-tags-h">Building</div>}
-                <div className="obs-tag-trades">
+                {(withBuildings || area) && (shownBuildings.length > 0 || !canHoldPunch()) && <div className="obs-tags-h">Building</div>}
+                {(withBuildings || area) && <div className="obs-tag-trades">
                   {shownBuildings.map((b) => (
                     <button key={b} type="button" className={`chip${isOn(b) ? ' on' : ''}`} onClick={() => chooseBuilding(isOn(b) ? null : b)}>
                       <BuildingGlyph />{b}
@@ -336,7 +339,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
                   {q && !exactBuilding && (
                     <button type="button" className="chip obs-tag-new" onClick={() => chooseBuilding(q)}>+ Building “{q}”</button>
                   )}
-                </div>
+                </div>}
                 {canHoldPunch() && (
                   <>
                     <div className="obs-tags-h">Tags</div>

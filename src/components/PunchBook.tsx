@@ -12,7 +12,7 @@ import {
   buildObservation, canHoldPunch, editObservation, listObservations, listTypes, lookForPunch, nameOf, REMOVED_EVENT,
   saveObservation, watchObservations, type Observation, type ObservationType,
 } from '../lib/observations'
-import { buildVisit, listVisits, removeVisit, saveVisit, setVisit, shortDay, type SiteVisit } from '../lib/visits'
+import { buildVisit, canHoldWidgets, listVisits, removeVisit, saveVisit, setVisit, shortDay, type SiteVisit } from '../lib/visits'
 import { buildingsOf, buildingKey } from '../lib/buildings'
 import { filterPunch, groupPunch, NO_FILTER, roomsOf, SORTS, tagsOf, titleSuggestions, type PunchFilter, type SortBy } from '../lib/punch'
 import { readPref, writePref } from '../lib/prefs'
@@ -38,6 +38,14 @@ const ROOM = (pageId: string) => `cazen.pref.punchRoom.${pageId}`
 const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectId}`
 
 const onList = (o: Observation, id: string) => o.visit_id === id || (o.also_on ?? []).includes(id)
+
+/**
+ * Whether a punch list is kept by building (Jacob, 12/1): chosen when it is started, and can be
+ * turned on later. Most projects are one building, so it is off unless asked for — and with it
+ * off nothing on the list, its items or its PDF speaks of buildings (no "No building" heading).
+ */
+const PUNCH = '_punch'
+export const usesBuildings = (p: SiteVisit) => { const w = p.widgets?.[PUNCH]; return !!w && 'buildings' in w && !!w.buildings }
 
 export function PunchBook({ project }: { project: Project }) {
   const navigate = useNavigate()
@@ -122,10 +130,12 @@ function Contents({ project, lists, all, onOpen, onMade, onClose, onTrouble }: {
   const navigate = useNavigate()
   const [day, setDay] = useState(today())
   const [name, setName] = useState('')
+  const [byBuilding, setByBuilding] = useState(false)
   const nameBox = useRef<HTMLInputElement>(null)
   async function start() {
     try {
-      const p = { ...buildVisit(project.id, 'punch'), visited_on: day, title: name.trim() || 'Punch list' }
+      const p: SiteVisit = { ...buildVisit(project.id, 'punch'), visited_on: day, title: name.trim() || 'Punch list',
+        ...(byBuilding && canHoldWidgets() ? { widgets: { [PUNCH]: { buildings: true } } } : {}) }
       await saveVisit(p)
       setName('')
       onMade(p)
@@ -145,6 +155,9 @@ function Contents({ project, lists, all, onOpen, onMade, onClose, onTrouble }: {
             aria-label="Name" onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void start() }} />
           <button className="primary" onClick={() => void start()}>Start it</button>
         </div>
+        {canHoldWidgets() && (
+          <label className="small pb-new-opt"><input type="checkbox" checked={byBuilding} onChange={(e) => setByBuilding(e.target.checked)} /> This punch list covers more than one building</label>
+        )}
       </div>
       {lists === null ? <p className="muted">Looking…</p> : !lists.length ? <p className="muted">No punch lists yet.</p> : (
         <ul className="pb-lists">
@@ -195,15 +208,24 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const titleBox = useRef<HTMLInputElement>(null)
 
   const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
-  const shown = useMemo(() => filterPunch(items, view.filter), [items, view.filter])
-  const groups = useMemo(() => groupPunch(shown, view.by), [shown, view.by])
+  const withBuildings = usesBuildings(page)
+  const setBuildings = (on: boolean) => {
+    rename({ widgets: { ...(page.widgets ?? {}), [PUNCH]: { buildings: on } } })
+    // Turned off, nothing is narrowed or sorted by a building any more.
+    if (!on && (view.by === 'building' || view.filter.building)) keepView({ by: view.by === 'building' ? 'room' : view.by, filter: { ...view.filter, building: null } })
+  }
+  // Off, a building left in the stored view is ignored rather than narrowing the list unseen.
+  const by: SortBy = !withBuildings && view.by === 'building' ? 'room' : view.by
+  const filter = useMemo(() => (withBuildings ? view.filter : { ...view.filter, building: null }), [withBuildings, view.filter])
+  const shown = useMemo(() => filterPunch(items, filter), [items, filter])
+  const groups = useMemo(() => groupPunch(shown, by), [shown, by])
   const tags = useMemo(() => tagsOf(items), [items])
   const buildings = useMemo(() => buildingsOf(items), [items])
   const rooms = useMemo(() => roomsOf(all), [all])
   const offered = useMemo(() => titleSuggestions(title, all), [title, all])
   const open = items.filter((o) => o.status !== 'closed').length
-  const sortLabel = SORTS.find((s) => s.key === view.by)!.label
-  const summary = [`sorted by ${sortLabel.toLowerCase()}`, view.filter.open ? 'open items' : '', view.filter.building ? buildings.find((b) => buildingKey(b) === view.filter.building) ?? '' : '', ...view.filter.tags.map((t) => `# ${t}`)].filter(Boolean).join(' · ')
+  const sortLabel = SORTS.find((s) => s.key === by)!.label
+  const summary = [`sorted by ${sortLabel.toLowerCase()}`, filter.open ? 'open items' : '', filter.building ? buildings.find((b) => buildingKey(b) === filter.building) ?? '' : '', ...filter.tags.map((t) => `# ${t}`)].filter(Boolean).join(' · ')
 
   /** Quick add: a room, what is wrong, Enter — kept at once, and the box is ready for the next. */
   async function add(text = title) {
@@ -213,7 +235,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
       const last = readPref<{ day: string; name: string } | null>(LAST_BUILDING(project.id), null)
       const row = buildObservation({
         projectId: project.id, typeId: null, title: t, room: room.trim() || null, visitId: page.id,
-        area: last && last.day === today() ? last.name : null,
+        area: withBuildings && last && last.day === today() ? last.name : null,
       })
       setAll((l) => [row, ...l])
       setTitle(''); setSuggest(false)
@@ -234,7 +256,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   if (editing) {
     return (
       <section className="pb pb-form">
-        <ObservationForm project={project} types={types} known={all} visitId={page.id} day={today()}
+        <ObservationForm project={project} types={types} known={all} visitId={page.id} day={today()} buildings={withBuildings}
           existing={editing === 'new' ? undefined : editing}
           initial={editing === 'new' ? { room, title } : undefined}
           onSaved={(o, another) => {
@@ -255,6 +277,11 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         <input className="pb-name" defaultValue={page.title ?? ''} placeholder="Punch list" aria-label="Name"
           onBlur={(e) => { if (e.target.value.trim() !== (page.title ?? '')) rename({ title: e.target.value.trim() || null }) }} />
         <span className="pb-count">{open} open · {items.length} {items.length === 1 ? 'item' : 'items'}</span>
+        {canHoldWidgets() && (
+          <label className="small pb-head-opt" title="Sort, filter and head the list by building">
+            <input type="checkbox" checked={withBuildings} onChange={(e) => setBuildings(e.target.checked)} /> By building
+          </label>
+        )}
       </header>
 
       {/* Quick add (Jacob, 11/30: rapid creation). Room stays for the next one. */}
@@ -280,12 +307,12 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
 
       <div className="pb-bar">
         <label className="inline-field">Sort by
-          <select value={view.by} onChange={(e) => keepView({ ...view, by: e.target.value as SortBy })}>
-            {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          <select value={by} onChange={(e) => keepView({ ...view, by: e.target.value as SortBy })}>
+            {SORTS.filter((s) => withBuildings || s.key !== 'building').map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
         <label className="small pb-openonly"><input type="checkbox" checked={view.filter.open} onChange={(e) => keepView({ ...view, filter: { ...view.filter, open: e.target.checked } })} /> Open only</label>
-        {buildings.length > 0 && (
+        {withBuildings && buildings.length > 0 && (
           <select value={view.filter.building ?? ''} aria-label="Building" onChange={(e) => keepView({ ...view, filter: { ...view.filter, building: e.target.value || null } })}>
             <option value="">All buildings</option>
             {buildings.map((b) => <option key={b} value={buildingKey(b)}>{b}</option>)}
@@ -311,7 +338,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
                 {g.items.map((o) => {
                   const mark = markOf(o.trade, o.title, custom)
                   const done = o.status === 'closed'
-                  const sub = [view.by !== 'room' ? o.room : null, view.by !== 'building' ? o.area : null, view.by !== 'trade' ? o.trade : null, ...(o.tags ?? [])].filter(Boolean)
+                  const sub = [by !== 'room' ? o.room : null, withBuildings && by !== 'building' ? o.area : null, by !== 'trade' ? o.trade : null, ...(o.tags ?? [])].filter(Boolean)
                   return (
                     // A pill, as observations are on a field-notes page (Jacob, 12/1): the first
                     // photograph in a circle, or the trade's mark in one when there is none.

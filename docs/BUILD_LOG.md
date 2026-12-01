@@ -11,6 +11,25 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-01, 10:20 CST (buildings are a choice per punch list)
+
+Jacob, 09:54: buildings as an option when a punch list is started, which can be turned on later;
+most projects won't need it, and it keeps "No building" off the export.
+
+- *New punch list* has **This punch list covers more than one building** (off). An open list has
+  **By building** beside its counts, to turn it on or off later. Kept on the page as
+  `widgets._punch.buildings` — `site_visits.widgets` already exists, so no migration.
+- **Off**: no *Building* sort or building filter (a stored building sort or filter is set aside, and
+  turning it off resets them); pills don't name the building; quick add doesn't fill one in; the
+  observation window opened from the list offers no Building (`buildings={false}`) unless the item
+  already has one, which still shows. So the export never has a "No building" heading.
+- **On**: as before.
+- Observations elsewhere (the list, field-notes pages, sheets) still offer buildings as before.
+- `t_punch.py`: off by default — four sort choices, no building filter, the pill without the
+  building; turned on — Building sort and filter back, the setting saved on the page, building on the pill.
+
+---
+
 # Checkpoint — 2026-12-01, 10:05 CST (punch items as pills; search in the trade and tag panels; no old types as tags)
 
 - **Punch list items are pills** (Jacob, 09:47), as observations are on a field-notes page: white,

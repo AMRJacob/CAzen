@@ -204,6 +204,8 @@ export type Widget = { title?: string; text: string } | { title?: string; items:
   | { title?: string; on: string[] }
   /** `spread`: where the notes were laid out on the full-screen spread. */
   | { title?: string; spread: Record<string, Spot> }
+  /** `_punch`: a punch list's own settings — whether it is kept by building (Jacob, 12/1). */
+  | { title?: string; buildings: boolean }
 export type Widgets = Record<string, Widget>
 
 /** The page's own list of shown blocks, kept with what it holds; none on a page from before. */
