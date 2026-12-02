@@ -96,7 +96,14 @@ type TitleMenu = (id: string, x: number, y: number) => void
 function titleMenu(id: string, open: TitleMenu | undefined, only?: string) {
   if (!open) return {}
   let timer = 0, from: { x: number; y: number } | null = null
-  const ours = (t: EventTarget) => !only || !!(t as HTMLElement).closest?.(only)
+  // The heading, or anywhere along its row that is not a button or a box (12/2: a right-click just
+  // beside the heading's words did nothing).
+  const ours = (t: EventTarget) => {
+    const el = t as HTMLElement
+    if (!only) return true
+    if (el.closest?.(only)) return true
+    return !!el.closest?.('.nb-z-top, .nb-agenda-top') && !el.closest?.('button, input, textarea, select, a, label')
+  }
   return {
     // Marks the block as one whose heading opens a menu, for the heading's look (12/2).
     'data-title-menu': '',

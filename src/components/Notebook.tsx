@@ -594,6 +594,18 @@ function GroupExport({ kind, group, all, observations, onBack }: {
  * few seconds of not being used.
  */
 /** What a page offers to add to itself; the corner menu calls these. Absent where a page has no such part. */
+interface BlockMenuAt { id: string; x: number; y: number }
+
+/** Holds a page block's menu by itself, so opening it draws only the menu. */
+function BlockMenuHost({ opener, content }: {
+  opener: React.MutableRefObject<((m: BlockMenuAt | null) => void) | null>
+  content: React.MutableRefObject<(m: BlockMenuAt, close: () => void) => React.ReactNode>
+}) {
+  const [at, setAt] = useState<BlockMenuAt | null>(null)
+  useEffect(() => { opener.current = setAt; return () => { opener.current = null } }, [opener])
+  return at ? <>{content.current(at, () => setAt(null))}</> : null
+}
+
 interface PageAdds {
   note?: () => void; sketch?: () => void; photo?: () => void; observation?: () => void; arrange?: () => void
   /** Undo and redo of the work on this page (12/2), and whether there is anything to take back or put back. */
@@ -867,7 +879,10 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
     widgetsNow.current = next
     changeNow.current({ widgets: next })
   }
-  const [blockMenu, setBlockMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  // A block heading's menu, opened and closed in a small host of its own (12/2: right-click on a
+  // heading was sometimes slow): only the menu is drawn, not the whole page again.
+  const openBlockMenu = useRef<((m: BlockMenuAt | null) => void) | null>(null)
+  const blockMenuOf = useRef<(m: BlockMenuAt, close: () => void) => React.ReactNode>(() => null)
   /**
    * Arranging done: this person's arrangement keeps where everything on this page now is, and
    * where the blocks not on it were; this page shows what was left on it.
@@ -1256,11 +1271,11 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
         ? 'Arranging this book’s page for a phone: ↑ ↓ to reorder, × to take off this page.'
         : `Arranging this book’s page for a ${screen}: drag a block to move it, its corner to size it, × to take it off this page.`}</p>}
       <PageGrid key={rev} blocks={shown} screen={screen} arranging={arranging} render={part} onArrange={(next) => arrange(next)}
-        tab={tab} onTab={setTab} onTitleMenu={(id, x, y) => { if (id !== 'head') setBlockMenu({ id, x, y }) }} />
-      {blockMenu && (() => {
+        tab={tab} onTab={setTab} onTitleMenu={(id, x, y) => { if (id !== 'head') openBlockMenu.current?.({ id, x, y }) }} />
+      <BlockMenuHost opener={openBlockMenu} content={blockMenuOf} />
+      {(() => { blockMenuOf.current = (blockMenu, close) => {
         const b = shown.find((x) => x.id === blockMenu.id)
         if (!b) return null
-        const close = () => setBlockMenu(null)
         const added = ADDED.includes(b.kind)
         const w = page.widgets?.[b.id]
         const name = b.title || w?.title || LABEL[b.kind]
@@ -1286,7 +1301,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             </div>
           </InFrame>
         )
-      })()}
+      }; return null })()}
       {/* Kept outside the photographs' block, so the corner menu's Photo works with that block hidden. */}
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void taken(e.target.files)} />
       <input ref={library} type="file" accept="image/*" multiple hidden onChange={(e) => void taken(e.target.files)} />

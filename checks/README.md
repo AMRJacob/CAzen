@@ -28,6 +28,7 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_sketchpdf.py                          # field report: the page's sketch offered in the photographs, prints when chosen
     python3 t_arrange.py                            # arrange an observation's photos (move, size, crop, hide); the window is the ribbon at its printed width; the preview redraws
     node --experimental-strip-types exportname.test.ts  # export file names: project name - report type - date
+    python3 t_headmenu.py                           # a block heading's right-click menu opens at once, on or beside the words
     python3 t_undo.py [phone]                       # undo / redo on a notebook page: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, the circle menu
     node --experimental-strip-types pagehistory.test.ts  # what is a step, undo, redo
     python3 t_plusn.py [phone]                      # + on category headings types a note in; a note dragged onto another makes a subcategory; heading hover/right-click

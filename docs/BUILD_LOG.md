@@ -11,6 +11,13 @@ from it.
 
 ---
 
+## 2026-12-02 — Right-click on a page's block headings: at once, and along the whole row
+
+- Opening a block heading's menu drew the whole page again (notes board, photos, observations), which on a full page could lag; the menu now lives in a small host of its own and only it is drawn (≈11 ms → ≈1 ms on a test page; more on a heavy one).
+- A right-click just beside a heading's words (along its row) did nothing; anywhere on the heading's row that is not a button or a box now opens the menu, and the arrow cursor shows across the row.
+
+---
+
 ## 2026-12-02 — One + on a category: a note into it
 
 - +n / +c are now a single **+** on each category and subcategory heading (board and spread): it opens a box at the top of that category to type notes straight in. A subcategory is made by dragging a note onto the middle of another note — that note becomes the subcategory, holding it (as the board already did). **+ Category** at the bottom still adds a top-level category.
