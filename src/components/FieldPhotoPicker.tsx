@@ -17,13 +17,15 @@ import type { ProjectStore } from '../lib/files'
  * page out later does not take the observation's copy with it. Ink
  * drawn over a page's photograph is not carried: the copy is the photograph as taken.
  */
-export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble }: {
+export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble, onRecover }: {
   project: ProjectStore
   /** The field-notes page to open on: the one the observation was made on. */
   startOn: string | null
   onTaken: (got: { paths: string[]; labels: string[]; named: Record<string, string> }) => void
   onClose: () => void
   onTrouble: (m: string) => void
+  /** Photos kept for the project that no page shows any more (Recover), out of the way (12/2). */
+  onRecover?: () => void
 }) {
   const [pages, setPages] = useState<SiteVisit[] | null>(null)
   const [pageId, setPageId] = useState<string | null>(null)
@@ -101,6 +103,7 @@ export function FieldPhotoPicker({ project, startOn, onTaken, onClose, onTrouble
         <div className="actions">
           <button className="primary" disabled={!picked.length || busy} onClick={() => void take()}>{busy ? 'Adding…' : `Add ${picked.length || ''}`}</button>
           <button className="link" disabled={busy} onClick={onClose}>Cancel</button>
+          {onRecover && <button className="link muted small fpp-recover" disabled={busy} onClick={onRecover} title="Photos stored for this project that no page or observation shows any more">Can’t find a photo?</button>}
         </div>
       </div>
     </div>

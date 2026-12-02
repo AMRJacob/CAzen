@@ -272,6 +272,9 @@ export function Notebook({ project, kind, pages, onPages }: {
       if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable]')) return
       // While a page is being arranged, Escape and the arrows belong to that; the book stays on the page.
       if (document.querySelector('.nb-arranging')) return
+      // With a dialog open over the page — an observation being written, a photo picker — keys
+      // belong to it: Escape must never close the page and lose what is being written (12/2).
+      if (document.querySelector('[role="dialog"], .take-ask, .nb-sheet, .padview')) return
       if (e.key === 'Escape') { if (sel.size || choosing) { setSel(new Set()); setChoosing(null); return } if (groupReport) { setGroupReport(null); return } if (at) go(null, 'back'); else navigate('/project') }
       if (!page) return
       // Pages run newest first, so "next" in the book is the older one.
@@ -1243,7 +1246,9 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           skip={(o) => own.includes(o)} onAdd={(list) => void addHere(list)} onClose={() => setPicking(false)} />
       )}
       {observing && (
-        <div className="nb-light nb-sheet" role="dialog" aria-label="Observation" onClick={() => setObserving(null)}>
+        // A click outside does not close it (Jacob, 12/2: "I accidentally clicked outside the window
+        // and lost everything – that can't happen"); Cancel and Keep it are the ways out.
+        <div className="nb-light nb-sheet" role="dialog" aria-label="Observation">
           <div className="nb-sheet-in" onClick={(e) => e.stopPropagation()}>
             <ObservationForm project={project} types={types} known={observations} day={page.visited_on} visitId={page.id}
               fromPage={observing === 'new' ? {

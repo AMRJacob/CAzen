@@ -4544,3 +4544,11 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .scan-unsure { background: #fde7b0; color: inherit; border-radius: 3px; padding: 0 2px; }
 .scan-unsure-n { color: #8a5a00; }
 .scan-say { margin: 4px 0 0; }
+
+/* Where else an observation's photo can come from, as small buttons (12/2). */
+.obs-photo-from { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.obs-src { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper, #fff);
+  font: inherit; font-size: 12.5px; color: var(--ink); cursor: pointer; line-height: 1.2; }
+.obs-src:hover { border-color: var(--moss); background: var(--wash); }
+.obs-src svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.fpp-recover { margin-left: auto; }

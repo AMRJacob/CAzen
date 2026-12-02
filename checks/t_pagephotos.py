@@ -26,7 +26,7 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.locator('td.p-name, .p-card').first.click(); pg.wait_for_timeout(500)
     pg.goto(BASE+'#/field-notes/reports'); pg.wait_for_selector('.nb-toc li'); pg.click('.nb-toc li button'); pg.wait_for_selector('.nb-cell'); pg.wait_for_timeout(1000)
     pg.click('.nb-z-seen button:has-text("New observation")'); pg.wait_for_selector('.obs-form')
-    pg.click('button:has-text("From this page’s photos")'); pg.wait_for_selector('.ppp-tile'); pg.wait_for_timeout(900)
+    pg.click('button:has-text("This page’s photos")'); pg.wait_for_selector('.ppp-tile'); pg.wait_for_timeout(900)
     print('offered:', [t.replace('\n',' ') for t in pg.locator('.ppp-label').all_inner_texts()], '| ink drawn on B in the picker:', pg.locator(f'.ppp-tile[data-path="{B}"] .nb-light-ink svg').count())
     print('SVG:', pg.locator(f'.ppp-tile[data-path="{B}"] .nb-light-ink svg').evaluate('e=>e.outerHTML.slice(0,900)'))
     print('svg box:', pg.locator(f'.ppp-tile[data-path="{B}"] .nb-light-ink svg').bounding_box())

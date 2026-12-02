@@ -144,6 +144,17 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
   const [photoLabels, setPhotoLabels] = useState<Record<string, string>>(existing?.photo_labels ?? {})
   const addLabels = (got: Record<string, string>) => setPhotoLabels((l) => ({ ...l, ...Object.fromEntries(Object.entries(got).filter(([, t]) => t.trim())) }))
   const [fromPagePicking, setFromPagePicking] = useState(false)
+  // Anything typed or added that has not been kept yet; leaving then asks first (12/2).
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  const unkept = existing
+    ? !(same(title, existing.title) && same(detail, splitDetail(existing.detail).detail) && same(photos, existing.photos) && same(tags, existing.tags ?? [])
+      && same(trade, existing.trade ?? '') && same(room, existing.room ?? '') && same(status, existing.status) && same(dueOn, existing.due_on ?? '')
+      && same(photoLabels, existing.photo_labels ?? {}))
+    : !!(title.trim() && title.trim() !== (initial?.title ?? '').trim()) || !!detail.trim() || photos.length > 0 || tags.length > 0 || !!trade
+  const leave = () => {
+    if (unkept && !window.confirm(existing ? 'Leave without keeping your changes to this observation?' : 'Leave without keeping this observation? What you have typed and added will be lost.')) return
+    onCancel()
+  }
   const [recovering, setRecovering] = useState(false)
   const [fieldPicking, setFieldPicking] = useState(false)
   // Where on the drawings it is: given by the sheet it was raised from, already on the
@@ -482,14 +493,19 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           <Photos project={project} paths={photos} about={title.trim() || 'Observation'}
             editable onChange={setPhotos} onTrouble={onTrouble}
             labels={photoLabels} onLabels={setPhotoLabels} day={observedOn} />
+          {/* Where else a photo can come from, as small buttons (Jacob, 12/2). */}
           <span className="obs-photo-from">
             {fromPage && fromPage.photos.length > 0 && (
-              <button type="button" className="link obs-from-page" onClick={() => setFromPagePicking(true)}>From this page’s photos</button>
+              <button type="button" className="obs-src obs-from-page" onClick={() => setFromPagePicking(true)} title="This page’s documentation photos">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" /><rect x="7" y="7" width="10" height="7" rx="1" /><path d="M7 17h7" /></svg>
+                This page’s photos
+              </button>
             )}
             {/* Any field report's documentation photos, at any time (Jacob, 12/1). */}
-            <button type="button" className="link obs-from-field" onClick={() => setFieldPicking(true)}>From field reports…</button>
-            {/* Photos stored for the project that nothing shows any more (Jacob, 12/1). */}
-            <button type="button" className="link obs-recover" onClick={() => setRecovering(true)}>Recover…</button>
+            <button type="button" className="obs-src obs-from-field" onClick={() => setFieldPicking(true)} title="Documentation photos from any field report on this project">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5Z" /><path d="M14 4v5h5" /><path d="M8 13h8M8 16h5" /></svg>
+              Field reports…
+            </button>
           </span>
           {recovering && (
             <RecoverPhotos project={project} where="this observation" onClose={() => setRecovering(false)}
@@ -497,6 +513,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           )}
           {fieldPicking && (
             <FieldPhotoPicker project={project} startOn={existing?.visit_id ?? visitId ?? null} onTrouble={onTrouble}
+              onRecover={() => { setFieldPicking(false); setRecovering(true) }}
               onClose={() => setFieldPicking(false)}
               onTaken={({ paths, labels, named }) => {
                 setFieldPicking(false)
@@ -557,7 +574,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
 
       <PhoneActions actions={[
         { label: existing ? 'Save' : 'Keep it', icon: 'save', primary: true, disabled: !title.trim() || busy, act: () => void save() },
-        { label: kept > 0 ? 'Done' : 'Cancel', icon: 'cancel', act: onCancel },
+        { label: kept > 0 ? 'Done' : 'Cancel', icon: 'cancel', act: leave },
       ]} />
       <div className="actions">
         <button className="primary" disabled={!title.trim() || busy} onClick={() => void save()}>
@@ -566,7 +583,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
         {!existing && !pin && (
           <button disabled={!title.trim() || busy} onClick={() => void save(true)}>Keep and add another</button>
         )}
-        <button className="link" onClick={onCancel}>{kept > 0 ? 'Done' : 'Cancel'}</button>
+        <button className="link" onClick={leave}>{kept > 0 ? 'Done' : 'Cancel'}</button>
         {/* At the far right, away from Save and Cancel (Jacob, 11/30); it asks first. */}
         {existing && (
           <button type="button" className="obs-delete-btn" disabled={busy} onClick={() => setDeleting(true)}>Delete</button>

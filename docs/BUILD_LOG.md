@@ -11,6 +11,14 @@ from it.
 
 ---
 
+## 2026-12-02 — An observation being written can't be lost by a stray click
+
+- On a field-notes page, a click outside the observation window no longer closes it (it did, and everything typed was gone). Escape no longer closes the page under it either: while a dialog is open over a page, the page's keys stand down.
+- Cancel (and the circle menu's Cancel) asks first when anything has been typed or added — or, for an existing one, changed — and not kept.
+- The other places a photo can come from are small buttons with icons: **This page's photos**, **Field reports…**. **Recover** is no longer in the form; it is a quiet "Can't find a photo?" link at the foot of the Field reports photo picker.
+
+---
+
 ## 2026-12-02 — Changing a note's words: all of them in view; double-click works
 
 - On the notes board and the spread, the box for changing a note's (or category's) words is now a box that wraps and grows to hold every word, instead of a one-line field (`EditWords`). Enter keeps the change, Escape leaves it — and no longer also closes the spread.
