@@ -121,13 +121,15 @@ export default function CaLogs() {
   const { current } = useProject()
   const { firm } = useFirm()
   const [writing, setWriting] = useState<FormKind | null>(null)
+  /** What to do once the cover sheet being written is issued: the PRs it takes in, and whether its sheets come next. */
+  const [afterWrite, setAfterWrite] = useState<{ prIds: string[]; sheets: boolean } | null>(null)
+  /** The new-document panel is open. */
+  const [creating, setCreating] = useState(false)
   const [rows, setRows] = useState<RegisterRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sort, setSort] = useState<SortBy>('date')
   const [only, setOnly] = useState<'changes' | FormKind>('changes')
   const [attaching, setAttaching] = useState<string | null>(null)
-  /** A document received (not written here) being added to the register. */
-  const [receiving, setReceiving] = useState<FormKind | null>(null)
   // Uploads that were issued as change documents before CAzen filed them here.
   const [missing, setMissing] = useState<MissingChangeDocument[]>([])
   const [filing, setFiling] = useState(false)
@@ -194,6 +196,18 @@ export default function CaLogs() {
       setViewing({ title: [r.number, r.title].filter(Boolean).join(' · ') || FORM_LABELS[r.kind], bytes, path: r.file_path })
     } catch (e) { setError(message(e)) }
   }
+  /** A cover sheet just issued from here: put the chosen PRs in it, then open its sheets' upload if asked. */
+  async function afterIssued(kind: FormKind) {
+    const then = afterWrite
+    if (!current || !then) return
+    try {
+      const mine = (await listRegister(current.id, [kind])).sort((a, b) => b.issued_at.localeCompare(a.issued_at))[0]
+      if (!mine) return
+      if (then.prIds.length) await coverWith(current.id, mine.id, then.prIds)
+      setAfterWrite(null)
+      if (then.sheets) { setWriting(null); void load(); void uploadFor(mine) }
+    } catch (e) { setError(message(e)) }
+  }
   const uploads = useUploads()
   /**
    * Sheets for a change document, from here: the upload screen opens set to this document, and the
@@ -242,9 +256,9 @@ export default function CaLogs() {
             <PageTitle>New {FORM_LABELS[writing]}</PageTitle>
             <p className="lead">On your firm’s template. It fills itself in, numbers itself and is kept with the project.</p>
           </div>
-          <button onClick={() => { setWriting(null); load() }}>Back to the register</button>
+          <button onClick={() => { setWriting(null); setAfterWrite(null); load() }}>Back to the register</button>
         </div>
-        <IssueForm key={writing} kind={writing} />
+        <IssueForm key={writing} kind={writing} onIssued={() => void afterIssued(writing)} />
       </section>
     )
   }
@@ -266,26 +280,18 @@ export default function CaLogs() {
       </div>
 
       <div className="card new-doc">
-        <span className="small">Write a new</span>
-        <div className="new-doc-kinds">
-          {ALL_KINDS.map((k) => (
-            <button key={k} className="chip" onClick={() => setWriting(k)}>{FORM_LABELS[k]}</button>
-          ))}
-        </div>
-        <span className="small">Add one received, or with its sheets</span>
-        <div className="new-doc-kinds">
-          {RECEIVED_KINDS.map((k) => (
-            <button key={k} className={`chip${receiving === k ? ' on' : ''}`} onClick={() => setReceiving(receiving === k ? null : k)}>{FORM_LABELS[k]}</button>
-          ))}
-        </div>
-        {receiving && current && (
-          <Received key={receiving} kind={receiving} project={current} rows={rows ?? []} loose={loose}
-            onDone={(saved, withSheets) => {
-              setReceiving(null)
+        {!creating ? (
+          <button className="primary" onClick={() => setCreating(true)}>Create new document</button>
+        ) : current && (
+          <NewDocument project={current} rows={rows ?? []} loose={loose}
+            onCancel={() => setCreating(false)}
+            onAdded={(saved, withSheets) => {
+              setCreating(false)
               void load()
               // Then its sheets, the way a set's are added: the upload screen, set to this document.
               if (withSheets) void uploadFor(saved as RegisterRow)
-            }} onCancel={() => setReceiving(null)} />
+            }}
+            onWrite={(kind, prIds, sheets) => { setCreating(false); setAfterWrite({ prIds, sheets }); setWriting(kind) }} />
         )}
       </div>
 
@@ -788,6 +794,7 @@ function Received({ kind, project, rows, loose, onDone, onCancel }: {
   const [file, setFile] = useState<File | null>(null)
   const [prs, setPrs] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  const [withSheets, setWithSheets] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const isCo = kind === 'change_order'
   const fromPrs = loose.filter((p) => prs.includes(p.id)).reduce((n, p) => n + (changeCost(p) ?? 0), 0)
@@ -810,7 +817,6 @@ function Received({ kind, project, rows, loose, onDone, onCancel }: {
   return (
     <div className="received" onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); const f = [...e.dataTransfer.files].find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name)); if (f) setFile(f) }}>
-      <p className="small muted">Logged as it is — no cover sheet is made. Its own PDF is optional; its sheets can be uploaded with it.</p>
       <div className="received-fields">
         <label>Number<input className="mono" value={number} onChange={(e) => setNumber(e.target.value)} /></label>
         <label>Date<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
@@ -822,31 +828,96 @@ function Received({ kind, project, rows, loose, onDone, onCancel }: {
           : <>Drop the PDF here, or <span className="link">choose it</span> (optional)</>}
         <input type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setFile(f) }} />
       </label>
-      {isCo && (
-        <div className="received-prs">
-          <p className="small"><strong>Proposal requests it takes in</strong>{prs.length ? <> · {prs.length} · {asMoney(fromPrs)}</> : null}</p>
-          {loose.length ? (
-            <div className="pr-pick">
-              {loose.map((p) => (
-                <label key={p.id} className="check small">
-                  <input type="checkbox" checked={prs.includes(p.id)} onChange={(e) => setPrs((v) => e.target.checked ? [...v, p.id] : v.filter((x) => x !== p.id))} />
-                  {p.number ?? '—'}{p.title ? ` · ${p.title}` : ''}{changeCost(p) != null ? ` · ${asMoney(changeCost(p)!)}` : ''}
-                  {decisionOf(p) && decisionOf(p) !== 'approved' ? <span className="muted"> ({decisionLabel(p.kind, decisionOf(p)!).toLowerCase()})</span> : null}
-                </label>
-              ))}
-            </div>
-          ) : <p className="muted small">Every proposal request on this project is already in a change order.</p>}
-          {cost.trim() === '' && prs.length > 0 && <p className="muted small">With no cost typed, its cost is its proposal requests' total.</p>}
-        </div>
+      {isCo && <PrPicker loose={loose} prs={prs} setPrs={setPrs} note={cost.trim() === '' && prs.length > 0 ? "With no cost typed, its cost is its proposal requests' total." : null} />}
+      {ISSUANCE_FOR[kind] && (
+        <label className="check small received-sheets"><input type="checkbox" checked={withSheets} onChange={(e) => setWithSheets(e.target.checked)} /> Upload its sheets next (as a set, the way sets are uploaded)</label>
       )}
       {error && <p className="edit-error" role="alert">{error}</p>}
       <div className="folder-actions">
-        <button className="primary" disabled={saving} onClick={() => void save()}>{saving ? 'Adding…' : `Add ${number.trim() || FORM_LABELS[kind]}`}</button>
-        {ISSUANCE_FOR[kind] && (
-          <button disabled={saving} onClick={() => void save(true)} title="Add it, then upload its sheets as a set, the way a set is uploaded — no cover sheet made">Add and upload sheets…</button>
-        )}
+        <button className="primary" disabled={saving} onClick={() => void save(withSheets)}>{saving ? 'Adding…' : `Add ${number.trim() || FORM_LABELS[kind]}${withSheets ? ' and upload its sheets' : ''}`}</button>
         <button className="link" disabled={saving} onClick={onCancel}>Cancel</button>
       </div>
+    </div>
+  )
+}
+
+/** The proposal requests in no change order yet, to tick into one, with their costs and total. */
+function PrPicker({ loose, prs, setPrs, note }: { loose: RegisterRow[]; prs: string[]; setPrs: (f: (v: string[]) => string[]) => void; note?: string | null }) {
+  const total = loose.filter((p) => prs.includes(p.id)).reduce((n, p) => n + (changeCost(p) ?? 0), 0)
+  return (
+    <div className="received-prs">
+      <p className="small"><strong>Proposal requests it includes</strong>{prs.length ? <> · {prs.length} · {asMoney(total)}</> : null}</p>
+      {loose.length ? (
+        <div className="pr-pick">
+          {loose.map((p) => (
+            <label key={p.id} className="check small">
+              <input type="checkbox" checked={prs.includes(p.id)} onChange={(e) => setPrs((v) => e.target.checked ? [...v, p.id] : v.filter((x) => x !== p.id))} />
+              {p.number ?? '—'}{p.title ? ` · ${p.title}` : ''}{changeCost(p) != null ? ` · ${asMoney(changeCost(p)!)}` : ''}
+              {decisionOf(p) && decisionOf(p) !== 'approved' ? <span className="muted"> ({decisionLabel(p.kind, decisionOf(p)!).toLowerCase()})</span> : null}
+            </label>
+          ))}
+        </div>
+      ) : <p className="muted small">Every proposal request on this project is already in a change order.</p>}
+      {note && <p className="muted small">{note}</p>}
+    </div>
+  )
+}
+
+/**
+ * Create new document: what kind, then how — from a document already in hand (logged as it is,
+ * no cover sheet) or by writing a new cover sheet on the firm's form. Either way its sheets can be
+ * uploaded next as a set, and a change order can take in proposal requests.
+ */
+function NewDocument({ project, rows, loose, onCancel, onAdded, onWrite }: {
+  project: ProjectStore & { id: string }
+  rows: RegisterRow[]
+  loose: RegisterRow[]
+  onCancel: () => void
+  onAdded: (saved: IssuedForm, withSheets: boolean) => void
+  onWrite: (kind: FormKind, prIds: string[], sheets: boolean) => void
+}) {
+  const [kind, setKind] = useState<FormKind>('change_order')
+  const [how, setHow] = useState<'existing' | 'write' | null>(null)
+  const [prs, setPrs] = useState<string[]>([])
+  const [sheets, setSheets] = useState(false)
+  return (
+    <div className="newdoc">
+      <div className="newdoc-head">
+        <strong>Create new document</strong>
+        <button className="link" onClick={onCancel}>Cancel</button>
+      </div>
+      <div className="newdoc-step">
+        <span className="small muted">Type</span>
+        <div className="new-doc-kinds">
+          {RECEIVED_KINDS.map((k) => (
+            <button key={k} className={`chip${kind === k ? ' on' : ''}`} aria-pressed={kind === k} onClick={() => { setKind(k); setPrs([]) }}>{FORM_LABELS[k]}</button>
+          ))}
+        </div>
+      </div>
+      <div className="newdoc-how">
+        <button className={`newdoc-choice${how === 'existing' ? ' on' : ''}`} aria-pressed={how === 'existing'} onClick={() => setHow('existing')}>
+          <strong>From an existing document</strong>
+          <span className="small muted">One you have — a contractor's change order, a consultant's ASI. Logged as it is, with its PDF; no cover sheet made.</span>
+        </button>
+        <button className={`newdoc-choice${how === 'write' ? ' on' : ''}`} aria-pressed={how === 'write'} onClick={() => setHow('write')}>
+          <strong>Write a new cover sheet</strong>
+          <span className="small muted">On the firm's {FORM_LABELS[kind].toLowerCase()} form, numbered and issued as a PDF.</span>
+        </button>
+      </div>
+      {how === 'existing' && (
+        <Received key={kind} kind={kind} project={project} rows={rows} loose={loose} onDone={onAdded} onCancel={onCancel} />
+      )}
+      {how === 'write' && (
+        <div className="received">
+          {kind === 'change_order' && <PrPicker loose={loose} prs={prs} setPrs={setPrs} />}
+          {ISSUANCE_FOR[kind] && (
+            <label className="check small received-sheets"><input type="checkbox" checked={sheets} onChange={(e) => setSheets(e.target.checked)} /> Upload its sheets after it is issued (as a set)</label>
+          )}
+          <div className="folder-actions">
+            <button className="primary" onClick={() => onWrite(kind, kind === 'change_order' ? prs : [], sheets)}>Write the {FORM_LABELS[kind].toLowerCase()} cover sheet</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -4512,3 +4512,14 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .received-file.has { border-style: solid; color: inherit; text-align: left; }
 .received-prs .pr-pick { max-height: 220px; overflow-y: auto; }
 .new-doc .received { flex-basis: 100%; }
+
+/* Create new document: type, then how. */
+.newdoc { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.newdoc-head { display: flex; justify-content: space-between; align-items: center; }
+.newdoc-step { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.new-doc-kinds .chip.on { background: var(--ink, #2b2b2b); color: #fff; border-color: var(--ink, #2b2b2b); }
+.newdoc-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.newdoc-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper, #fff); text-align: left; white-space: normal; height: auto; }
+.newdoc-choice.on { border-color: var(--moss); box-shadow: 0 0 0 2px var(--moss-soft); }
+.newdoc .received { margin-top: 0; }
+.received-sheets { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
