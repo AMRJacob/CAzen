@@ -159,6 +159,25 @@ export function PunchBook({ project }: { project: Project }) {
             onMade={(p) => { setLists((l) => [p, ...(l ?? [])]); goTo(p.id) }}
             onGone={(id) => setLists((l) => (l ?? []).filter((x) => x.id !== id))}
             onClose={() => navigate('/project')} onTrouble={setTrouble} />}
+      {/* From the in-app notice: lost items recovered from their photos onto a chosen punch list. */}
+      {!open && params.get('recover') && lists && (
+        <RecoverItems project={project} where="a punch list" pages={lists.map((l) => ({ id: l.id, title: `${l.title || 'Punch list'} · ${shortDay(l.visited_on)}` }))}
+          onClose={() => setParams({}, { replace: true })}
+          onMake={async (list, pageId) => {
+            if (!pageId) return
+            const base = Date.now()
+            const rows = list.map((it, k) => ({
+              ...buildObservation({
+                projectId: project.id, typeId: null, title: it.title, room: null, visitId: pageId, photos: it.photos, trade: null, tags: [],
+                observedOn: it.observedOn, detail: 'Recovered from its photos; anything else typed into it was lost before it reached the server.',
+              }),
+              created_at: new Date(base + k).toISOString(),
+            }))
+            setAll((l) => [...rows.slice().reverse(), ...l])
+            for (const row of rows) { try { await saveObservation(row) } catch (e) { setTrouble(message(e)); break } }
+            goTo(pageId)
+          }} />
+      )}
     </>
   )
 }

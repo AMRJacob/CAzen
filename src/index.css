@@ -4532,3 +4532,4 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .ri-pics { display: flex; gap: 4px; }
 .ri-pics img, .ri-pic-wait { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; background: #eee; display: block; }
 @media (max-width: 560px) { .ri-row { grid-template-columns: auto 1fr; } .ri-pics { grid-column: 2; } }
+.ri-page { display: block; margin: 6px 0 2px; } .ri-page select { margin-left: 6px; max-width: 100%; }

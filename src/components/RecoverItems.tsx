@@ -40,12 +40,15 @@ function localDay(t: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-export function RecoverItems({ project, where, onMake, onClose }: {
+export function RecoverItems({ project, where, pages, onMake, onClose }: {
   project: ProjectStore
   where: string
-  onMake: (items: Recovered[]) => void
+  /** Punch lists to choose from, when opened from outside one (the in-app notice). */
+  pages?: { id: string; title: string }[]
+  onMake: (items: Recovered[], pageId?: string) => void
   onClose: () => void
 }) {
+  const [pageId, setPageId] = useState(pages?.[0]?.id ?? '')
   const [list, setList] = useState<{ path: string; modified: string | null }[] | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
@@ -60,7 +63,7 @@ export function RecoverItems({ project, where, onMake, onClose }: {
         <h3>Recover lost items</h3>
         <p className="muted small">
           Photos stored for this project that no item shows, grouped by the item title they were taken under. Each one ticked
-          becomes an item on {where}, with its photos and that title. Rooms, notes and tags were not kept in the photos.
+          becomes an item on {pages ? 'the punch list chosen below' : where}, with its photos and that title. Rooms, notes and tags were not kept in the photos.
         </p>
         {trouble && <p className="small error-text">{trouble}</p>}
         {list === null ? <p className="muted">Looking through the project’s photos…</p> : !groups.length ? <p className="muted">Every stored photo is on a page or an item.</p> : (
@@ -74,8 +77,15 @@ export function RecoverItems({ project, where, onMake, onClose }: {
             ))}
           </div>
         )}
+        {pages && (
+          <label className="ri-page">Put them on{' '}
+            <select value={pageId} onChange={(e) => setPageId(e.target.value)}>
+              {pages.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            </select>
+          </label>
+        )}
         <div className="actions">
-          <button className="primary" disabled={!chosen.length} onClick={() => onMake(chosen.map(({ at: _a, ...g }) => g))}>
+          <button className="primary" disabled={!chosen.length || (!!pages && !pageId)} onClick={() => onMake(chosen.map(({ at: _a, ...g }) => g), pages ? pageId : undefined)}>
             Make {chosen.length || ''} {chosen.length === 1 ? 'item' : 'items'}
           </button>
           {groups.length > 0 && <button className="link" onClick={() => setPicked(picked.size === groups.length ? new Set() : new Set(groups.map((_g, i) => i)))}>{picked.size === groups.length ? 'Tick none' : 'Tick all'}</button>}

@@ -14,6 +14,7 @@ import Home from './pages/Home'
 import { useFullscreen } from './lib/fullscreen'
 import { UploadHost } from './lib/uploadHost'
 import { NewerBuildBar } from './components/BuildNote'
+import { UserNotice } from './components/UserNotice'
 import { TourHost } from './help/Tour'
 
 /**
@@ -121,6 +122,7 @@ function Shell({ offline = false }: { offline?: boolean }) {
       {!offline && <PhoneNav />}
       {!offline && <OfflineNotice />}
       <NewerBuildBar />
+      {!offline && <UserNotice />}
       <PhotoHover />
       <aside className="sidebar">
         {/* The wordmark is the way home, as it is on every site. */}
