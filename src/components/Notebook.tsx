@@ -29,6 +29,7 @@ import { AgendaBlock } from './AgendaBlock'
 import { PhotoInk, PhotoViewer, usePhotoPads } from './PhotoViewer'
 import { AiCheck } from './AiCheck'
 import { ScanNotes } from './ScanNotes'
+import { canRedo, canUndo, onHistory, record, recordDo, redo as redoStep, undo as undoStep, type Patch } from '../lib/pageHistory'
 import { readOutline } from '../lib/aiRevise'
 import { canLinkPages, REMOVED_EVENT } from '../lib/observations'
 import {
@@ -595,6 +596,8 @@ function GroupExport({ kind, group, all, observations, onBack }: {
 /** What a page offers to add to itself; the corner menu calls these. Absent where a page has no such part. */
 interface PageAdds {
   note?: () => void; sketch?: () => void; photo?: () => void; observation?: () => void; arrange?: () => void
+  /** Undo and redo of the work on this page (12/2), and whether there is anything to take back or put back. */
+  undo?: () => void; redo?: () => void; canUndo?: () => boolean; canRedo?: () => boolean
   /** Blocks not on this page that can be put on it, and putting one on (Jacob, 11/24). */
   addable?: () => BlockKind[]
   add?: (k: BlockKind) => void
@@ -636,6 +639,9 @@ export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds,
   const lift = useVisibleLift()
   /** The list of blocks that can be put on this page, open above the bar. */
   const [adding, setAdding] = useState<BlockKind[] | null>(null)
+  // Drawn again when the page's undo history changes, so Undo and Redo are offered when they can be.
+  const [, seeHistory] = useState(0)
+  useEffect(() => onHistory(() => seeHistory((n) => n + 1)), [])
   useEffect(() => { if (!open) setAdding(null) }, [open])
   const timer = useRef<number | null>(null)
   const rest = useCallback((ms: number) => {
@@ -682,6 +688,9 @@ export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds,
           adds?.current?.addable?.().length ? () => setAdding(adding ? null : adds.current!.addable!()) : undefined, true)}
         {/* Move, size, hide and add the page's blocks — this person's own arrangement, for this book on this kind of screen. */}
         {spot('Arrange', I(<><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="4" rx="1" /><rect x="13.5" y="10.5" width="7" height="10" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /></>), () => adds?.current?.arrange?.())}
+        {/* Undo and redo of the work on this page (Jacob, 12/2); they stay open for another tap. */}
+        {spot('Undo', I(<><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>), adds?.current?.canUndo?.() ? adds.current.undo : undefined, true)}
+        {spot('Redo', I(<><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></>), adds?.current?.canRedo?.() ? adds.current.redo : undefined, true)}
         </>}
         {!only && spot(newLabel, I(<><path d="M6 3h9l4 4v14H6V3Z" /><path d="M12 10v7M8.5 13.5h7" /></>), onNew)}
         {extra.map((x) => <span key={x.label} style={{ display: 'contents' }}>{spot(x.label, I(EXTRA_ICON[x.icon]), x.act)}</span>)}
@@ -788,7 +797,10 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const camera = useRef<HTMLInputElement | null>(null)
   const library = useRef<HTMLInputElement | null>(null)
 
+  // Every change to the page is kept for undo and redo (12/2), except undo's and redo's own.
+  const replaying = useRef(false)
   const change = useCallback((patch: Partial<SiteVisit>) => {
+    if (!replaying.current) record(page.id, page as unknown as Patch, patch as Patch)
     onChanged({ ...page, ...patch })
     setVisit(page.id, patch).catch((e) => onTrouble(message(e)))
   }, [page, onChanged, onTrouble])
@@ -797,6 +809,41 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const changeNow = useRef(change)
   const widgetsNow = useRef<Widgets>(page.widgets ?? {})
   useEffect(() => { changeNow.current = change; widgetsNow.current = page.widgets ?? {} })
+  /** Drawn afresh after an undo or redo, so blocks holding their own copy of what they show read it again. */
+  const [rev, setRev] = useState(0)
+  const replay = (patch: Patch) => {
+    replaying.current = true
+    try {
+      if ('notes' in patch) setNotes((patch.notes as string | null) ?? '')
+      if ('widgets' in patch) widgetsNow.current = (patch.widgets as Widgets | null) ?? {}
+      changeNow.current(patch as Partial<SiteVisit>)
+    } finally { replaying.current = false }
+    setRev((r) => r + 1)
+  }
+  const stepBack = async () => {
+    // What is being typed is kept first, so undo takes back the latest work.
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    await new Promise((r) => setTimeout(r, 0))
+    try { await undoStep(page.id, replay) } catch (e) { onTrouble(message(e)) }
+  }
+  const stepOn = async () => {
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    try { await redoStep(page.id, replay) } catch (e) { onTrouble(message(e)) }
+  }
+  // Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y). In a box being typed in, the box's own undo goes first.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const k = e.key.toLowerCase()
+      if (k !== 'z' && k !== 'y') return
+      if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable]')) return
+      if (document.querySelector('[role="dialog"], .take-ask, .nb-sheet, .padview, .nsp')) return
+      e.preventDefault()
+      if (k === 'y' || e.shiftKey) void stepOn(); else void stepBack()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
   const setWidget = (id: string, w: Widget) => {
     const next = { ...widgetsNow.current, [id]: w }
     widgetsNow.current = next
@@ -916,6 +963,10 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
       sketch: () => { if (!showing('sketch') && canChoose) putOn('sketch'); void draw() },
       photo: visit ? () => { if (!showing('photos') && canChoose) putOn('photos'); camera.current?.click() } : undefined,
       observation: visit ? () => { if (!showing('seen') && canChoose) putOn('seen'); setObserving('new') } : undefined,
+      undo: () => void stepBack(),
+      redo: () => void stepOn(),
+      canUndo: () => canUndo(page.id),
+      canRedo: () => canRedo(page.id),
     }
   })
   useEffect(() => () => { adds.current = {} }, [adds])
@@ -971,14 +1022,22 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const [checking, setChecking] = useState(false)
   /** Notes written on paper, scanned and read by an AI, brought in (ScanNotes, 12/2). */
   const [scanning, setScanning] = useState(false)
+  const alsoOn = async (o: Observation, on: boolean) => {
+    const was = observations.find((x) => x.id === o.id) ?? o
+    const next = on ? [...new Set([...(was.also_on ?? []), page.id])] : (was.also_on ?? []).filter((x) => x !== page.id)
+    onObserved(await editObservation(was, { also_on: next }))
+  }
   const addHere = async (list: Observation[]) => {
     setPicking(false)
     for (const o of list) {
-      try { onObserved(await editObservation(o, { also_on: [...(o.also_on ?? []), page.id] })) } catch (e) { onTrouble(message(e)) }
+      try { await alsoOn(o, true) } catch (e) { onTrouble(message(e)) }
     }
+    // Undo takes them off this page again (12/2).
+    recordDo(page.id, 'Add existing observations', async () => { for (const o of list) await alsoOn(o, false) }, async () => { for (const o of list) await alsoOn(o, true) })
   }
   const takeOff = async (o: Observation) => {
-    try { onObserved(await editObservation(o, { also_on: (o.also_on ?? []).filter((x) => x !== page.id) })) } catch (e) { onTrouble(message(e)) }
+    try { await alsoOn(o, false) } catch (e) { onTrouble(message(e)); return }
+    recordDo(page.id, 'Take an observation off', () => alsoOn(o, true), () => alsoOn(o, false))
   }
   const before = visit ? observations.filter((o) => madeAt(o) < began && o.status !== 'closed' && !own.includes(o)).sort((a, b) => madeAt(b) - madeAt(a)) : []
   const cover = visit ? coverOf(page, photosOf(own)) : null
@@ -1196,7 +1255,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
       {arranging && <p className="nb-arr-say">{screen === 'phone'
         ? 'Arranging this book’s page for a phone: ↑ ↓ to reorder, × to take off this page.'
         : `Arranging this book’s page for a ${screen}: drag a block to move it, its corner to size it, × to take it off this page.`}</p>}
-      <PageGrid blocks={shown} screen={screen} arranging={arranging} render={part} onArrange={(next) => arrange(next)}
+      <PageGrid key={rev} blocks={shown} screen={screen} arranging={arranging} render={part} onArrange={(next) => arrange(next)}
         tab={tab} onTab={setTab} onTitleMenu={(id, x, y) => { if (id !== 'head') setBlockMenu({ id, x, y }) }} />
       {blockMenu && (() => {
         const b = shown.find((x) => x.id === blockMenu.id)

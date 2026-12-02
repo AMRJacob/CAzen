@@ -11,6 +11,14 @@ from it.
 
 ---
 
+## 2026-12-02 — Undo and redo on notebook pages; +n / +c on categories; block headings
+
+- **Undo / redo** (`src/lib/pageHistory.ts`): every change to a page — notes added, moved, renamed or removed on the board or the spread, attendees, photos and their labels, text boxes, checklists, agenda, blocks put on or taken off, notes from a scan or Check with AI — is a step; an observation put on the page or taken off is one too. Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y) when not typing in a box (a box being typed in keeps its own undo), and **Undo** / **Redo** on the book's circle menu (they stay open for another tap). Typing in a text box runs together as one step; each change to the notes is its own. Kept per page while the app is open. Sketches keep their own undo on the pad.
+- **+n / +c** on every category and subcategory heading, on the board and the spread: +n opens a box at the top of that category to type notes straight into it (Enter adds and stays open for the next); +c adds a subcategory, as + did.
+- **Block headings with a menu** (Notes, Photos…): an arrow cursor rather than the text cursor, not selectable, and a soft lift on hover; right-click anywhere on the heading.
+
+---
+
 ## 2026-12-02 — An observation being written can't be lost by a stray click
 
 - On a field-notes page, a click outside the observation window no longer closes it (it did, and everything typed was gone). Escape no longer closes the page under it either: while a dialog is open over a page, the page's keys stand down.

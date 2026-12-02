@@ -98,6 +98,8 @@ function titleMenu(id: string, open: TitleMenu | undefined, only?: string) {
   let timer = 0, from: { x: number; y: number } | null = null
   const ours = (t: EventTarget) => !only || !!(t as HTMLElement).closest?.(only)
   return {
+    // Marks the block as one whose heading opens a menu, for the heading's look (12/2).
+    'data-title-menu': '',
     onContextMenu: (e: React.MouseEvent) => { if (!ours(e.target)) return; e.preventDefault(); open(id, e.clientX, e.clientY) },
     onPointerDown: (e: React.PointerEvent) => {
       if (e.pointerType !== 'touch' || !ours(e.target)) return
@@ -227,7 +229,7 @@ export function PageGrid({ blocks, screen, arranging, render, onArrange, tab, on
           className={`nb-cell nb-cell-${b.kind}${b.x === 0 ? ' at-left' : ''}${b.y === 0 ? ' at-top' : ''}${lifted === b.id ? ' lifted' : ''}`}
           style={phone ? undefined : { gridColumn: `${b.x + 1} / span ${b.w}`, gridRow: `${b.y + 1} / span ${b.h}` }}>
           {/* While arranging, what is in a block cannot be touched — the block is something to move. */}
-          <div className="nb-cell-in" {...(arranging ? { inert: '' as unknown as boolean } : titleMenu(b.id, onTitleMenu, HEADING))}>{render(b)}</div>
+          <div className="nb-cell-in" {...(arranging ? { inert: '' as unknown as boolean } : titleMenu(b.id, b.id === 'head' ? undefined : onTitleMenu, HEADING))}>{render(b)}</div>
           {arranging && (
             <div className="nb-arr" onPointerDown={(e) => grab(e, b, 'move')} onPointerMove={follow} onPointerUp={drop} onPointerCancel={drop}>
               <div className="nb-arr-head" onPointerDown={(e) => { if ((e.target as HTMLElement).closest('input, button')) e.stopPropagation() }}>
@@ -305,7 +307,7 @@ function PhoneTabs({ blocks, render, tab, onTab, onTitleMenu }: {
       <div className="nb-tab-body" onTouchStart={down} onTouchEnd={up}>
         {blocks.map((b) => (
           <div key={b.id} data-block={b.id} className={`nb-cell nb-cell-${b.kind} nb-tab-cell`} role="tabpanel" hidden={b.id !== on.id}>
-            <div className="nb-cell-in" {...titleMenu(b.id, onTitleMenu, HEADING)}>{render(b)}</div>
+            <div className="nb-cell-in" {...titleMenu(b.id, b.id === 'head' ? undefined : onTitleMenu, HEADING)}>{render(b)}</div>
           </div>
         ))}
       </div>

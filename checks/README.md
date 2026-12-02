@@ -28,6 +28,9 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_sketchpdf.py                          # field report: the page's sketch offered in the photographs, prints when chosen
     python3 t_arrange.py                            # arrange an observation's photos (move, size, crop, hide); the window is the ribbon at its printed width; the preview redraws
     node --experimental-strip-types exportname.test.ts  # export file names: project name - report type - date
+    python3 t_undo.py [phone]                       # undo / redo on a notebook page: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, the circle menu
+    node --experimental-strip-types pagehistory.test.ts  # what is a step, undo, redo
+    python3 t_plusn.py [phone]                      # +n / +c on category headings, board and spread; block heading hover and right-click
     python3 t_obsleave.py                           # a new observation survives a click outside and Escape; Cancel asks first; photo sources as buttons
     python3 t_editwords.py                          # changing a note's words shows all of them, board and spread; double-click, right-click, hold
     python3 t_scannotes.py                          # notes from a scan: copy the request, paste the AI's reply, preview, add under the page's headings (phone)

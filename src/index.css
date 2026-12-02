@@ -4552,3 +4552,23 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .obs-src:hover { border-color: var(--moss); background: var(--wash); }
 .obs-src svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .fpp-recover { margin-left: auto; }
+
+/* +n and +c on a category's heading (12/2): a note into it, a subcategory under it. */
+.nbd .nbd-x.nbd-plus { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; padding: 1px 6px; color: var(--moss); border: 1px solid transparent; }
+.nbd .nbd-x.nbd-plus:hover { border-color: var(--line); background: var(--wash); color: var(--ink); }
+@media (pointer: coarse) { .nbd .nbd-x.nbd-plus { font-size: 13px; padding: 4px 8px; } }
+.nbd-add-in { margin: 0 0 6px; }
+.nbd-add-in input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 9px; border: 1px solid var(--moss); border-radius: 8px; background: #fff; }
+
+/* A block heading that opens a menu (12/2): an arrow, not the text cursor, and a soft lift on hover
+   to say it can be right-clicked. */
+[data-title-menu] :is(.nb-z-top h2, .nb-z > h2, .nb-agenda-top h2) {
+  cursor: context-menu; user-select: none; -webkit-user-select: none;
+  padding: 3px 8px; border-radius: 7px;
+  transition: box-shadow .15s ease, background-color .15s ease;
+}
+@media (hover: hover) {
+  [data-title-menu] :is(.nb-z-top h2, .nb-z > h2, .nb-agenda-top h2):hover {
+    background: var(--paper, #fff); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.10);
+  }
+}

@@ -70,6 +70,14 @@ export function addBox(board: Note[], parent: Path, text: string): Note[] {
   return next
 }
 
+/** A note typed straight into a category or subcategory (Jacob, 12/2: "+n" on its heading). */
+export function addNote(board: Note[], parent: Path, text: string): Note[] {
+  if (!text.trim()) return board
+  const next = copy(board)
+  kidsAt(next, parent)?.push({ text: text.trim(), kids: [] })
+  return next
+}
+
 export function rename(board: Note[], path: Path, text: string): Note[] {
   const next = copy(board)
   const n = at(next, path)

@@ -1,6 +1,7 @@
 import { EditWords } from './EditWords'
+import { AddInto } from './AddInto'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { addBox, addLoose, combine, LOOSE, looseAt, move, nodeAt, readBoard, remove, rename, spreadKeys, writeBoard, type Note, type Path } from '../lib/noteBoard'
+import { addBox, addNote as noteInto, addLoose, combine, LOOSE, looseAt, move, nodeAt, readBoard, remove, rename, spreadKeys, writeBoard, type Note, type Path } from '../lib/noteBoard'
 import type { Spot } from '../lib/pageLayout'
 
 /**
@@ -33,6 +34,8 @@ export function NoteSpread({ notes, spots, onSave, onClose }: {
   // On a phone the spread starts a little smaller, so a column of loose notes and one of categories both show.
   const [zoom, setZoom] = useState(() => (window.innerWidth < 760 ? 0.75 : 1))
   const [text, setText] = useState('')
+  /** The category a note is being typed straight into (+n). */
+  const [addingTo, setAddingTo] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -267,12 +270,14 @@ export function NoteSpread({ notes, spots, onSave, onClose }: {
         <div key={k} className={`nbd-box d${Math.min(depth, 2)}${over(k)}${holding(path) ? ' holding' : ''}`} data-drop={k} data-box="1" style={lift(path)}>
           <div className="nbd-box-head" {...grab(path, true)}>
             {words(path, node, 'nbd-box-name')}
-            <button className="nbd-x" title="Add a subcategory" aria-label={`Add a subcategory to ${node.text}`}
-              onClick={() => { const at = key([...path, node.kids.length]); set(addBox(board, path, 'New category')); setEditing(at) }}>+</button>
+            <button className="nbd-x nbd-plus" aria-label={`Add a note to ${node.text}`} title="Add a note (+n)" onClick={() => setAddingTo(key(path))}>+n</button>
+            <button className="nbd-x nbd-plus" title="Add a subcategory (+c)" aria-label={`Add a subcategory to ${node.text}`}
+              onClick={() => { const at = key([...path, node.kids.length]); set(addBox(board, path, 'New category')); setEditing(at) }}>+c</button>
             <button className="nbd-x" aria-label={`Remove ${node.text}`} title={node.kids.length ? 'Remove this and what is in it' : 'Remove'}
               onClick={() => { if (!node.kids.length || window.confirm(`Remove “${node.text}” and the ${node.kids.length} under it?`)) set(remove(board, path)) }}>×</button>
           </div>
           <div className="nbd-box-in">
+            {addingTo === key(path) && <AddInto into={node.text} onClose={() => setAddingTo(null)} onAdd={(t) => set(noteInto(board, path, t))} />}
             {node.kids.map((kid, i) => item(kid, [...path, i], depth + 1, kid.kids.length > 0)).reverse()}
             {!node.kids.length && <span className="nbd-empty">Drop notes here</span>}
           </div>

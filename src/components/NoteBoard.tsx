@@ -1,6 +1,7 @@
 import { EditWords } from './EditWords'
+import { AddInto } from './AddInto'
 import { useEffect, useRef, useState } from 'react'
-import { addBox, addLoose, LOOSE, looseAt, move, placeBeside, readBoard, remove, rename, writeBoard, type Note, type Path } from '../lib/noteBoard'
+import { addBox, addNote, addLoose, LOOSE, looseAt, move, placeBeside, readBoard, remove, rename, writeBoard, type Note, type Path } from '../lib/noteBoard'
 
 /**
  * A page's notes, as things to be picked up and put somewhere.
@@ -22,6 +23,8 @@ export function NoteBoard({ notes, onChange }: { notes: string; onChange: (next:
   const board = readBoard(notes)
   const set = (next: Note[]) => { if (next !== board) onChange(writeBoard(next)) }
   const [text, setText] = useState('')
+  /** The category a note is being typed straight into (+n). */
+  const [addingTo, setAddingTo] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   /** Subcategories made just now and still empty: shown as boxes although nothing is in them yet. */
   const [fresh, setFresh] = useState<string[]>([])
@@ -216,11 +219,13 @@ export function NoteBoard({ notes, onChange }: { notes: string; onChange: (next:
         <div key={k} className={`nbd-box d${Math.min(depth, 2)}${held?.over === k ? ' over' : ''}${held?.over === `before:${k}` ? ' over-before' : ''}${held?.over === `after:${k}` ? ' over-after' : ''}${lifted ? ' lifted' : ''}`} data-drop={k} data-box={k}>
           <div className="nbd-box-head" {...grab(path, node.text)}>
             {words(path, node, "nbd-box-name")}
-            <button className="nbd-x" aria-label={`Add a subcategory to ${node.text}`} title="Add a subcategory" onClick={() => { const at = key([...path, node.kids.length]); set(addBox(board, path, 'New category')); setFresh((f) => [...f, `${at}:`]); setEditing(at) }}>+</button>
+            <button className="nbd-x nbd-plus" aria-label={`Add a note to ${node.text}`} title="Add a note (+n)" onClick={() => setAddingTo(key(path))}>+n</button>
+            <button className="nbd-x nbd-plus" aria-label={`Add a subcategory to ${node.text}`} title="Add a subcategory (+c)" onClick={() => { const at = key([...path, node.kids.length]); set(addBox(board, path, 'New category')); setFresh((f) => [...f, `${at}:`]); setEditing(at) }}>+c</button>
             <button className="nbd-x" aria-label={`Remove ${node.text}`} title={node.kids.length ? 'Remove this and what is in it' : 'Remove'}
               onClick={() => { if (!node.kids.length || window.confirm(`Remove “${node.text}” and the ${node.kids.length} under it?`)) set(remove(board, path)) }}>×</button>
           </div>
           <div className="nbd-box-in">
+            {addingTo === key(path) && <AddInto into={node.text} onClose={() => setAddingTo(null)} onAdd={(t) => set(addNote(board, path, t))} />}
             {/* Newest first (Jacob, 11/24): what was just typed or dropped in is at the top. Only the
                 showing is turned round; the outline, and so the report, keeps the order typed. */}
             {node.kids.map((kid, i) => item(kid, [...path, i], depth + 1)).reverse()}

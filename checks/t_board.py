@@ -48,7 +48,7 @@ def run(name,kw,touch):
     pg.locator('.nbd').scroll_into_view_if_needed(); pg.screenshot(path='board_%s_b.png'%name)
     print('  dragged into Structure and Envelope → saved outline:',repr(saved[-1]) if saved else None, '| tray now:',pg.locator('.nbd-tray .nbd-card').count()); pg.screenshot(path='board_%s.png'%name)
     if not touch:
-        pg.click('.nbd-box.d0:has(> .nbd-box-head :text("Envelope")) > .nbd-box-head button[title="Add a subcategory"]'); pg.keyboard.type('Storefront'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
+        pg.click('.nbd-box.d0:has(> .nbd-box-head :text("Envelope")) > .nbd-box-head button[title^="Add a subcategory"]'); pg.keyboard.type('Storefront'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
         drag('.nbd-card:has-text("Sealant")','.nbd-box.d1:has(> .nbd-box-head :text("Storefront"))')
         print('  subcategory made, card dragged into it:',repr(saved[-1].split('\n')[3:]))
         drag('.nbd-box.d1:has(> .nbd-box-head :text("Storefront")) > .nbd-box-head','.nbd-box.d0:has(> .nbd-box-head :text("Interior")) .nbd-box-in'); print('  the subcategory dragged to Interior, with its card:',repr(saved[-1].split('\n')[3:]))
