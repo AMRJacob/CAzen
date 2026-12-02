@@ -161,7 +161,7 @@ export function PunchBook({ project }: { project: Project }) {
             onClose={() => navigate('/project')} onTrouble={setTrouble} />}
       {/* From the in-app notice: lost items recovered from their photos onto a chosen punch list. */}
       {!open && params.get('recover') && lists && (
-        <RecoverItems project={project} where="a punch list" pages={lists.map((l) => ({ id: l.id, title: `${l.title || 'Punch list'} · ${shortDay(l.visited_on)}` }))}
+        <RecoverItems project={project} where="a punch list" from={params.get('from')} to={params.get('to')} pages={lists.map((l) => ({ id: l.id, title: `${l.title || 'Punch list'} · ${shortDay(l.visited_on)}` }))}
           onClose={() => setParams({}, { replace: true })}
           onMake={async (list, pageId) => {
             if (!pageId) return

@@ -9,7 +9,7 @@ import { useProject } from '../lib/project'
  * Devil's Den punch items). A notice of kind 'recover-punch' opens that project's punch list
  * with Recover lost items.
  */
-interface Notice { id: string; project_id: string | null; kind: string; message: string }
+interface Notice { id: string; project_id: string | null; kind: string; message: string; since?: string | null; until?: string | null }
 
 export function UserNotice() {
   const [list, setList] = useState<Notice[]>([])
@@ -20,7 +20,7 @@ export function UserNotice() {
     let gone = false
     const look = () => {
       if (!navigator.onLine) return
-      db().from('user_notices').select('id, project_id, kind, message').is('done_at', null).order('created_at')
+      db().from('user_notices').select('*').is('done_at', null).order('created_at')
         .then(({ data, error }) => { if (!gone && !error) setList((data ?? []) as Notice[]) }, () => {})
     }
     look()
@@ -39,7 +39,7 @@ export function UserNotice() {
     <div className="newer-build" role="status">
       <span>{n.message}</span>
       {canOpen && (
-        <button className="primary-lite" onClick={() => { select(n.project_id); navigate('/field-notes/punch?recover=1') }}>
+        <button className="primary-lite" onClick={() => { select(n.project_id); navigate(`/field-notes/punch?recover=1${n.since ? `&from=${encodeURIComponent(n.since)}` : ''}${n.until ? `&to=${encodeURIComponent(n.until)}` : ''}`) }}>
           Recover lost items
         </button>
       )}

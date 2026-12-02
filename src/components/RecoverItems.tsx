@@ -40,9 +40,12 @@ function localDay(t: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-export function RecoverItems({ project, where, pages, onMake, onClose }: {
+export function RecoverItems({ project, where, pages, from, to, onMake, onClose }: {
   project: ProjectStore
   where: string
+  /** Photos taken in this stretch only, until "Show all" (a notice naming when one person's items were lost). */
+  from?: string | null
+  to?: string | null
   /** Punch lists to choose from, when opened from outside one (the in-app notice). */
   pages?: { id: string; title: string }[]
   onMake: (items: Recovered[], pageId?: string) => void
@@ -53,7 +56,13 @@ export function RecoverItems({ project, where, pages, onMake, onClose }: {
   const [trouble, setTrouble] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
   useEffect(() => { strayPhotos(project).then(setList).catch((e) => { setList([]); setTrouble(message(e)) }) }, [project])
-  const groups = useMemo(() => (list ? groupStray(list) : []), [list])
+  const [all, setAll] = useState(false)
+  const lo = from ? Date.parse(from) : NaN, hi = to ? Date.parse(to) : NaN
+  const windowed = !all && (!Number.isNaN(lo) || !Number.isNaN(hi))
+  const every = useMemo(() => (list ? groupStray(list) : []), [list])
+  const groups = useMemo(() => (windowed ? every.filter((g) => (Number.isNaN(lo) || g.at >= lo) && (Number.isNaN(hi) || g.at <= hi)) : every), [every, windowed, lo, hi])
+  useEffect(() => setPicked(new Set()), [windowed])
+  const hm = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
   const flip = (i: number) => setPicked((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n })
   const when = (t: number) => (t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
   const chosen = groups.filter((_g, i) => picked.has(i))
@@ -65,6 +74,14 @@ export function RecoverItems({ project, where, pages, onMake, onClose }: {
           Photos stored for this project that no item shows, grouped by the item title they were taken under. Each one ticked
           becomes an item on {pages ? 'the punch list chosen below' : where}, with its photos and that title. Rooms, notes and tags were not kept in the photos.
         </p>
+        {(windowed || (all && every.length !== groups.length) || (!Number.isNaN(lo) || !Number.isNaN(hi))) && list && (
+          <p className="small muted">
+            {windowed
+              ? <>Showing photos taken {!Number.isNaN(lo) ? `from ${hm(lo)}` : ''}{!Number.isNaN(hi) ? ` to ${hm(hi)}` : ''} ({groups.length} of {every.length} groups). </>
+              : <>Showing all {every.length} groups. </>}
+            <button className="link" onClick={() => setAll((a) => !a)}>{windowed ? 'Show all' : 'Show only that time'}</button>
+          </p>
+        )}
         {trouble && <p className="small error-text">{trouble}</p>}
         {list === null ? <p className="muted">Looking through the project’s photos…</p> : !groups.length ? <p className="muted">Every stored photo is on a page or an item.</p> : (
           <div className="ri-list">
