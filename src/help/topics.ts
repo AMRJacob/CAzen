@@ -179,7 +179,7 @@ export const TOPICS: HelpTopic[] = [
     keywords: ['field notes', 'site visit', 'notes', 'attendees', 'weather', 'photos', 'sketch', 'categories', 'drag'],
     steps: [
       { text: 'The top of the page holds the date, time and weather (↻ looks the weather up from where the phone is) and the location.', route: '/field-notes/reports', setup: [OPEN_FIELD_PAGE], target: '.nb-weather', missing: 'Open or start a page first.' },
-      { text: 'Add name picks attendees from the project’s people; someone new is added once and offered on every page after.', target: '[data-help="nb-add-name"]' },
+      { text: 'Click a name to edit it in place; Add name starts a new line, and typing offers people already known.', target: '[data-help="nb-add-name"]' },
       { text: 'Type a note and press Enter, then drag it into the category it belongs in. + on a category adds a subcategory; + Category adds a category.', target: '.nbd-type' },
       { text: 'Sketch opens a full-screen pad for drawing or writing by hand.', target: '.nb-pad' },
       { text: 'Take a photo or choose from the Library; a photo can be labelled after it is taken.', target: '[data-help="nb-photo"]' },

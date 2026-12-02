@@ -4572,3 +4572,16 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
     background: var(--paper, #fff); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.10);
   }
 }
+
+/* Attendees edited in place (12/2) */
+.nb-names .nb-name-text { all: unset; cursor: text; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; padding: 0 4px; margin-left: -4px; }
+.nb-names .nb-name-text:hover { background: rgba(0,0,0,.04); }
+.nb-names .nb-name-text:focus-visible { outline: 2px solid var(--accent, #2a6); }
+.nb-names.editing { columns: 1; }
+.nb-names li.nb-name-edit { display: block; line-height: normal; padding: 4px 0 6px; }
+.nb-name-fields { display: grid; grid-template-columns: 1.3fr 1.2fr 1fr 1.4fr; gap: 6px; }
+.nb-name-fields input { border: 1px solid var(--hair); border-radius: 6px; padding: 5px 8px; background: #fff; font-size: 14px; min-width: 0; }
+.nb-name-fields input:first-child { font-weight: 600; }
+.nb-name-match { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.nb-name-match .chip { font-size: 12.5px; }
+@media (max-width: 760px) { .nb-name-fields { grid-template-columns: 1fr 1fr; } }

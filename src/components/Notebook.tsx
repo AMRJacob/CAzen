@@ -1352,12 +1352,14 @@ function startOf(v: SiteVisit): number {
 // ---------- Who was there ----------
 
 /**
- * The attendees on a page, picked rather than typed. "Add name" lists the people on this
- * project, then anyone written on one of its earlier pages — this project's only (Jacob, 12/1:
- * names are project specific). People from the firm's other projects are not listed; typing a
- * new name offers a match from them to fill in the company and email. "Add name to list" takes somebody new — name, company, phone, email, what a sign-in
- * sheet asks — who is then there to pick on every page after.
+ * The attendees on a page, edited where they are (Jacob, 12/2: no separate window). Clicking a
+ * name opens its line in place — name, company, phone, email — and clicking away keeps it.
+ * "Add name" puts an empty line at the end to type into; typing a name offers people already
+ * known (this project's list, earlier pages, other projects, and whoever is signed in), and
+ * choosing one fills the rest. What is kept goes on the project's list too, so later pages
+ * offer it. Earlier pages keep what they recorded.
  */
+type Draft = { key: string; line: string | null; name: string; company: string; phone: string; email: string }
 function Names({ projectId, names, earlier, onChange, onTrouble }: {
   projectId: string
   names: string | null
@@ -1368,42 +1370,11 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
 }) {
   const [people, setPeople] = useState<Person[]>([])
   const [elsewhere, setElsewhere] = useState<Person[]>([])
-  const [picking, setPicking] = useState(false)
-  // Whoever is signed in is the one person certain to have been there, so they are always
-  // offered — before anybody has been put on the project's list at all.
   const { session } = useAuth()
   const { firm } = useFirm()
   const myName = ((session?.user.user_metadata?.full_name as string | undefined) ?? '').trim() || (session?.user.email ?? '').split('@')[0]
-  const me = myName ? { name: myName, company: firm?.name ?? null, phone: firm?.phone ?? null, email: session?.user.email ?? null } : null
-  const [adding, setAdding] = useState(false)
-  const [fresh, setFresh] = useState({ name: '', company: '', phone: '', email: '' })
-  /** An attendee's details being corrected: the line on this page, and the project's own entry for them if there is one. */
-  const [fixing, setFixing] = useState<{ line: string; person: Person | null; name: string; company: string; phone: string; email: string } | null>(null)
-  const fix = (line: string) => {
-    const [name, company = '', email = ''] = line.split('|').map((x) => x.trim())
-    const person = people.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? null
-    setFixing({ line, person, name: person?.name ?? name, company: person?.company ?? company, phone: person?.phone ?? '', email: person?.email ?? email })
-  }
-  const saveFix = async () => {
-    const f = fixing
-    if (!f || !f.name.trim()) return
-    setFixing(null)
-    try {
-      const details = { name: f.name.trim(), company: f.company, phone: f.phone, email: f.email }
-      // On the project's list from now on, as corrected — added to it if they were only typed onto pages.
-      const kept = f.person ? await setPerson(f.person.id, details) : await addPerson(projectId, details)
-      if (kept) setPeople((all) => [...all.filter((p) => p.id !== kept.id), kept].sort((a, b) => a.name.localeCompare(b.name)))
-      write(lines.map((l) => (l === f.line ? asLine({ name: details.name, company: details.company || null, email: details.email || null }) : l)))
-    } catch (e) { onTrouble(message(e)) }
-  }
-  // A long press by touch opens the same editor a right-click does at a desk.
-  const holdTimer = useRef<number | null>(null)
-  const holdFor = (line: string) => ({
-    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); fix(line) },
-    onTouchStart: () => { if (holdTimer.current) clearTimeout(holdTimer.current); holdTimer.current = window.setTimeout(() => { holdTimer.current = null; fix(line) }, 550) },
-    onTouchMove: () => { if (holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null } },
-    onTouchEnd: () => { if (holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null } },
-  })
+  const me: Person | null = myName ? { id: 'me', project_id: projectId, name: myName, company: firm?.name ?? null, phone: firm?.phone ?? null, email: session?.user.email ?? null } as Person : null
+  const [draft, setDraft] = useState<Draft | null>(null)
   useEffect(() => {
     listPeople(projectId).then(setPeople).catch(() => setPeople([]))
     listPeopleElsewhere(projectId).then(setElsewhere).catch(() => setElsewhere([]))
@@ -1411,125 +1382,108 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
 
   const lines = linesOf(names)
   const here = new Set(lines.map((l) => nameIn(l).toLowerCase()))
-  const onProject = new Set(people.map((p) => p.name.toLowerCase()))
   const write = (next: string[]) => onChange(next.length ? next.join('\n') : null)
-  const toggleLine = (line: string) => write(here.has(nameIn(line).toLowerCase())
-    ? lines.filter((l) => nameIn(l).toLowerCase() !== nameIn(line).toLowerCase())
-    : [...lines, line])
+  const fromLine = (l: string) => { const [name, company = '', email = ''] = l.split('|').map((x) => x.trim()); return { name, company, email } }
+  const known = (name: string) => people.find((p) => p.name.toLowerCase() === name.trim().toLowerCase()) ?? null
 
-  // Written on an earlier page but never put on the project's list.
-  const typed = [...new Map(earlier.filter((l) => !onProject.has(nameIn(l).toLowerCase())).map((l) => [nameIn(l).toLowerCase(), l])).values()]
-  // Typing a new name: someone by that name on another project, to fill in rather than retype.
-  const typing = fresh.name.trim().toLowerCase()
-  const matches = typing.length >= 2
-    ? elsewhere.filter((p) => {
-      if (onProject.has(p.name.toLowerCase())) return false
+  const open = (line: string) => {
+    if (draft) void keep(draft)
+    const l = fromLine(line), p = known(l.name)
+    setDraft({ key: line, line, name: p?.name ?? l.name, company: p?.company ?? l.company, phone: p?.phone ?? '', email: p?.email ?? l.email })
+  }
+  const addNew = () => {
+    if (draft) void keep(draft)
+    setDraft({ key: `new-${Date.now()}`, line: null, name: '', company: '', phone: '', email: '' })
+  }
+
+  /** Keep a line as typed: on this page, and on the project's list. An empty new line just goes. */
+  async function keep(d: Draft) {
+    setDraft((x) => (x?.key === d.key ? null : x))
+    const name = d.name.trim()
+    if (!name) { if (d.line) write(lines.filter((l) => l !== d.line)); return }
+    const details = { name, company: d.company.trim(), phone: d.phone.trim(), email: d.email.trim() }
+    const line = asLine({ name, company: details.company || null, email: details.email || null })
+    const before = d.line ? fromLine(d.line) : null
+    const p = known(before?.name ?? name) ?? known(name)
+    const same = p && p.name === name && (p.company ?? '') === details.company && (p.phone ?? '') === details.phone && (p.email ?? '') === details.email
+    if (d.line) write(lines.map((l) => (l === d.line ? line : l)))
+    else if (!here.has(name.toLowerCase())) write([...lines, line])
+    if (same) return
+    try {
+      const kept = p ? await setPerson(p.id, details) : await addPerson(projectId, details)
+      if (kept) setPeople((all) => [...all.filter((x) => x.id !== kept.id), kept].sort((a, b) => a.name.localeCompare(b.name)))
+    } catch (e) { onTrouble(message(e)) }
+  }
+
+  // Offered while a name is typed: everyone known, not already on this page.
+  const typing = draft?.name.trim().toLowerCase() ?? ''
+  const pool: Person[] = []
+  const seen = new Set<string>()
+  const offer = (p: Person) => { const k = p.name.toLowerCase(); if (!seen.has(k) && (!here.has(k) || k === nameIn(draft?.line ?? '').toLowerCase())) { seen.add(k); pool.push(p) } }
+  if (me) offer(me)
+  people.forEach(offer)
+  earlier.forEach((l) => { const x = fromLine(l); offer({ id: `e-${x.name}`, project_id: projectId, name: x.name, company: x.company || null, phone: null, email: x.email || null } as Person) })
+  elsewhere.forEach(offer)
+  const matches = typing.length >= 1 && draft
+    ? pool.filter((p) => {
+      if (p.name.toLowerCase() === typing) return false
       const words = p.name.toLowerCase().split(/\s+/)
       return typing.split(/\s+/).every((t) => words.some((w) => w.startsWith(t)))
-    }).slice(0, 4)
+    }).slice(0, 5)
     : []
 
-  async function keepPerson(p: { name: string; company?: string | null; phone?: string | null; email?: string | null }) {
-    try {
-      const made = await addPerson(projectId, { name: p.name, company: p.company ?? '', phone: p.phone ?? '', email: p.email ?? '' })
-      setPeople((all) => [...all, made].sort((a, b) => a.name.localeCompare(b.name)))
-      if (!here.has(made.name.toLowerCase())) write([...lines, asLine(made)])
-      return true
-    } catch (e) { onTrouble(message(e)); return false }
-  }
-  const set = (k: keyof typeof fresh) => (e: React.ChangeEvent<HTMLInputElement>) => setFresh({ ...fresh, [k]: e.target.value })
-  /** Closing the list keeps a name that was typed and not yet added: typing it was the asking. */
-  async function done() {
-    if (adding && fresh.name.trim()) {
-      if (!(await keepPerson(fresh))) return
-      setFresh({ name: '', company: '', phone: '', email: '' })
+  const editor = (d: Draft) => {
+    const set = (k: 'name' | 'company' | 'phone' | 'email') => (e: React.ChangeEvent<HTMLInputElement>) => setDraft({ ...d, [k]: e.target.value })
+    const keys = (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter') { e.preventDefault(); void keep(d) }
+      else if (e.key === 'Escape') { e.preventDefault(); setDraft(null) }
     }
-    setAdding(false)
-    setPicking(false)
+    return (
+      <li key={d.key} className="nb-name-edit"
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void keep(d) }}>
+        <div className="nb-name-fields">
+          <input autoFocus value={d.name} onChange={set('name')} onKeyDown={keys} placeholder="Name" aria-label="Name" autoComplete="off" />
+          <input value={d.company} onChange={set('company')} onKeyDown={keys} placeholder="Company" aria-label="Company" autoComplete="off" />
+          <PhoneInput value={d.phone} onChange={set('phone')} onKeyDown={keys} placeholder="Phone" aria-label="Phone" autoComplete="off" />
+          <input value={d.email} onChange={set('email')} onKeyDown={keys} placeholder="Email" aria-label="Email" inputMode="email" autoComplete="off" />
+        </div>
+        {matches.length > 0 && (
+          <div className="nb-name-match">
+            {matches.map((p) => (
+              <button key={p.id} type="button" className="chip"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void keep({ ...d, name: p.name, company: p.company ?? '', phone: p.phone ?? '', email: p.email ?? '' })}>
+                {p.name}{p.id === 'me' ? ' (you)' : ''}{p.company ? ` · ${p.company}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
+      </li>
+    )
   }
-  const row = (key: string, on: boolean, act: () => void, name: string, rest: (string | null | undefined)[]) => (
-    <label key={key} className="nb-person">
-      <input type="checkbox" checked={on} onChange={act} />
-      <span className="nb-person-name">{name}</span>
-      <span className="muted small">{rest.filter(Boolean).join(' · ')}</span>
-    </label>
-  )
 
   return (
     <section className="nb-z nb-z-names">
       <div className="nb-z-top">
         <h2>Attendees{lines.length ? ` · ${lines.length}` : ''}</h2>
-        <button className="primary-lite" data-help="nb-add-name" onClick={() => setPicking(true)}>Add name</button>
+        <button className="primary-lite" data-help="nb-add-name" onClick={addNew}>Add name</button>
       </div>
-      {/* Its own sheet over the page: the corner of the page the attendees live in is too small
-          to choose from, and a button that scrolls out of sight is a button nobody presses. */}
-      {picking && (
-        <div className="nb-light nb-sheet" role="dialog" aria-label="Attendees" onClick={() => void done()}>
-          <div className="nb-sheet-in nb-people-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="pad-head"><h3>Attendees</h3><button className="primary" onClick={() => void done()}>Done</button></div>
-            <div className="nb-people">
-              {me && !onProject.has(me.name.toLowerCase()) && row('me', here.has(me.name.toLowerCase()), () => { if (here.has(me.name.toLowerCase())) toggleLine(asLine(me)); else void keepPerson(me) }, me.name, ['you', me.company, me.email])}
-              {people.length > 0 && <h4>On this project</h4>}
-              {people.map((p) => row(p.id, here.has(p.name.toLowerCase()), () => toggleLine(asLine(p)), p.name, [p.company, p.phone, p.email]))}
-              {typed.length > 0 && <h4>On earlier pages</h4>}
-              {typed.map((l) => row(l, here.has(nameIn(l).toLowerCase()), () => toggleLine(l), nameIn(l), l.split('|').slice(1).map((x) => x.trim())))}
-            </div>
-            {adding ? (
-              <form className="nb-person-new" onSubmit={async (e) => {
-                e.preventDefault()
-                if (fresh.name.trim() && await keepPerson(fresh)) setFresh({ name: '', company: '', phone: '', email: '' })
-              }}>
-                <input autoFocus value={fresh.name} onChange={set('name')} placeholder="Name" aria-label="Name" autoComplete="off" />
-                {matches.length > 0 && (
-                  <div className="nb-person-match">
-                    <span className="muted small">On another project — fill in from:</span>
-                    {matches.map((p) => (
-                      <button key={p.id} type="button" className="chip" onClick={() => setFresh({ name: p.name, company: p.company ?? '', phone: p.phone ?? '', email: p.email ?? '' })}>
-                        {p.name}{p.company ? ` · ${p.company}` : ''}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <input value={fresh.company} onChange={set('company')} placeholder="Company" aria-label="Company" autoComplete="off" />
-                <PhoneInput value={fresh.phone} onChange={set('phone')} placeholder="Phone" aria-label="Phone" autoComplete="off" />
-                <input value={fresh.email} onChange={set('email')} placeholder="Email" aria-label="Email" inputMode="email" autoComplete="off" />
-                <button className="primary-lite" disabled={!fresh.name.trim()}>Add to the list</button>
-                <span className="muted small">Done keeps it too.</span>
-              </form>
-            ) : (
-              <button className="link nb-person-add" onClick={() => setAdding(true)}>+ Add name to list</button>
-            )}
-          </div>
-        </div>
-      )}
-      {!lines.length ? <p className="nb-none">Nobody yet.</p> : (
-        <ul className="nb-names">
+      {!lines.length && !draft ? <p className="nb-none">Nobody yet.</p> : (
+        <ul className={`nb-names${draft ? ' editing' : ''}`}>
           {lines.map((l) => {
-            const [name, company] = l.split('|').map((x) => x.trim())
+            if (draft?.line === l) return editor(draft)
+            const { name, company } = fromLine(l)
             return (
-              <li key={l} {...holdFor(l)} title="Right-click (or hold) to edit their details">
-                <span><strong>{name}</strong>{company ? <span className="muted"> · {company}</span> : null}</span>
+              <li key={l}>
+                <button type="button" className="nb-name-text" title="Click to edit" onClick={() => open(l)}>
+                  <strong>{name}</strong>{company ? <span className="muted"> · {company}</span> : null}
+                </button>
                 <button className="link" aria-label={`Take ${name} off this page`} onClick={() => write(lines.filter((x) => x !== l))}>×</button>
               </li>
             )
           })}
+          {draft && !draft.line && editor(draft)}
         </ul>
-      )}
-      {fixing && (
-        <div className="take-ask" onClick={() => setFixing(null)}>
-          <div className="take-card nb-fix" role="dialog" aria-label="Edit contact" onClick={(e) => e.stopPropagation()}>
-            <h3>Edit {fixing.name || 'contact'}</h3>
-            <p className="muted small">Changed on this page and on the project’s list, so every page from now on has it this way. Earlier pages keep what they recorded.</p>
-            <label>Name<input value={fixing.name} autoFocus onChange={(e) => setFixing({ ...fixing, name: e.target.value })} /></label>
-            <label>Company<input value={fixing.company} onChange={(e) => setFixing({ ...fixing, company: e.target.value })} /></label>
-            <label>Phone<PhoneInput value={fixing.phone} onChange={(e) => setFixing({ ...fixing, phone: e.target.value })} /></label>
-            <label>Email<input type="email" value={fixing.email} onChange={(e) => setFixing({ ...fixing, email: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') void saveFix() }} /></label>
-            <div className="actions">
-              <button className="primary" disabled={!fixing.name.trim()} onClick={() => void saveFix()}>Save</button>
-              <button className="link" onClick={() => setFixing(null)}>Cancel</button>
-            </div>
-          </div>
-        </div>
       )}
     </section>
   )
