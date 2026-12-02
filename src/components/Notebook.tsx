@@ -28,6 +28,8 @@ import { ObsPicker } from './ObsPlaces'
 import { AgendaBlock } from './AgendaBlock'
 import { PhotoInk, PhotoViewer, usePhotoPads } from './PhotoViewer'
 import { AiCheck } from './AiCheck'
+import { ScanNotes } from './ScanNotes'
+import { readOutline } from '../lib/aiRevise'
 import { canLinkPages, REMOVED_EVENT } from '../lib/observations'
 import {
   canHoldLocation, clockTime, coverOf, longDay, setVisit, shortDay, startVisit,
@@ -964,6 +966,8 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const [picking, setPicking] = useState(false)
   /** The notes out to an AI and its suggestions back (AiCheck). */
   const [checking, setChecking] = useState(false)
+  /** Notes written on paper, scanned and read by an AI, brought in (ScanNotes, 12/2). */
+  const [scanning, setScanning] = useState(false)
   const addHere = async (list: Observation[]) => {
     setPicking(false)
     for (const o of list) {
@@ -1079,6 +1083,13 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           <div className="nb-z-top"><h2 title="Right-click, or hold, for Spread out and Check with AI">Notes</h2></div>
           {/* Typed, then dragged where it belongs. The numbered outline is on the report's page. */}
           <NoteBoard notes={notes} onChange={(next) => { setNotes(next); change({ notes: next }) }} />
+          {scanning && <ScanNotes notes={notes} onClose={() => setScanning(false)}
+            context={{
+              kind, project: [project.number, project.name].filter(Boolean).join(' '), date: page.visited_on,
+              people: (page.names ?? '').split(/\n|;|,(?![^(]*\))/).map((x) => x.replace(/\(.*?\)/g, '').trim()).filter(Boolean),
+              headings: readOutline(notes).filter((l) => l.level === 0).map((l) => l.text),
+            }}
+            onApply={(next) => { setScanning(false); setNotes(next); change({ notes: next }) }} />}
           {checking && <AiCheck notes={notes} kind={kind} onClose={() => setChecking(false)}
             onApply={(next) => { setChecking(false); setNotes(next); change({ notes: next }) }} />}
         </section>
@@ -1200,6 +1211,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
                 {b.kind === 'notes' && <>
                   <button role="menuitem" onClick={() => { close(); setSpreading(true) }}>Spread out</button>
                   <button role="menuitem" disabled={!notes.trim()} onClick={() => { close(); setChecking(true) }}>Check with AI</button>
+                  <button role="menuitem" onClick={() => { close(); setScanning(true) }}>Notes from a scan…</button>
                 </>}
                 <button role="menuitem" disabled={!canChoose} onClick={() => { close(); hideBlock(b.id) }}
                   title={canChoose ? 'What is in it stays with the page and in its report' : 'Needs the database update for added blocks'}>Hide on this page</button>

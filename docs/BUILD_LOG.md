@@ -11,6 +11,13 @@ from it.
 
 ---
 
+## 2026-12-02 — Notes from a scan
+
+- Notes block menu (the Notes heading's menu, next to Check with AI): **Notes from a scan…**. 1) Copy the request — it names the project, the page's date, the people on the page and the headings the notes already have, and asks for the handwriting as draft notes in the page's outline (1. category, a. note, i. detail), unreadable words marked [?], action items starting "Action:". 2) In an AI chat, attach the scanned pages and paste it. 3) Paste the reply back: it is shown as the outline it will become (headings and notes nested as the AI put them, [?] highlighted, counted), then **Add to the notes** (each heading's notes join the page's heading of the same name; new headings at the end) or **Replace the notes**. After that they are ordinary notes on the board.
+- `src/lib/scanNotes.ts` (request, merge, counts) with `checks/scannotes.test.ts`; the reply is read by the same reader as Check with AI, so Markdown headings and bullets work too.
+
+---
+
 ## 2026-12-01 — Circle menus on a phone; the pad's Done; finger and contrast defaults
 
 - **One circle at a time.** On a punch list the app's circle and the book's circle were both drawn in the corner, one over the other — the "cut off" look. Where a book's own menu shows, the app's is hidden (as in the field notes); over the photo viewer the app's shows and the book's is hidden.

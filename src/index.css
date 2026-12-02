@@ -4533,3 +4533,12 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .ri-pics img, .ri-pic-wait { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; background: #eee; display: block; }
 @media (max-width: 560px) { .ri-row { grid-template-columns: auto 1fr; } .ri-pics { grid-column: 2; } }
 .ri-page { display: block; margin: 6px 0 2px; } .ri-page select { margin-left: 6px; max-width: 100%; }
+
+/* Notes from a scan (12/2): the reply shown as the outline it will become. */
+.scan-preview { list-style: none; margin: 6px 0 10px; padding: 8px 10px; max-height: 38vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--paper, #fff); font-size: 13.5px; line-height: 1.4; }
+.scan-preview li { padding-top: 2px; padding-bottom: 2px; }
+.scan-preview .scan-head { font-weight: 600; margin-top: 6px; }
+.scan-preview .scan-head:first-child { margin-top: 0; }
+.scan-unsure { background: #fde7b0; color: inherit; border-radius: 3px; padding: 0 2px; }
+.scan-unsure-n { color: #8a5a00; }
+.scan-say { margin: 4px 0 0; }
