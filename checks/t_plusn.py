@@ -1,4 +1,5 @@
-"""+n and +c on a category heading (12/2): a note typed straight into it, a subcategory under it; on the board and the spread."""
+"""+ on a category heading (12/2): a note typed straight into it, on the board and the spread; a note dragged onto another makes
+a subcategory of it; block headings show they have a menu."""
 from common import *
 import json, sys
 phone=len(sys.argv)>1
@@ -24,19 +25,28 @@ with sync_playwright() as p:
     last=lambda: [s_['notes'] for s_ in saved if 'notes' in s_][-1:]
     head=pg.locator('.nbd-box-head:has-text("Envelope")').first
     print('heading buttons:', [t for t in head.locator('button').all_inner_texts()])
-    head.locator('button:has-text("+n")').click() if not phone else head.locator('button:has-text("+n")').tap(); pg.wait_for_timeout(300)
+    head.locator('button.nbd-plus').click() if not phone else head.locator('button.nbd-plus').tap(); pg.wait_for_timeout(300)
     print('typing box in Envelope:', pg.locator('.nbd-add-in input').get_attribute('placeholder'))
     pg.keyboard.type('Brick chipped at sill'); pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
     pg.keyboard.type('Weep holes blocked'); pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
     print('saved:', repr(last()), '| box open:', pg.locator('.nbd-add-in').count())
-    (head.locator('button:has-text("+c")').tap() if phone else head.locator('button:has-text("+c")').click()); pg.wait_for_timeout(300)
-    pg.keyboard.press('Control+a'); pg.keyboard.type('Masonry'); pg.keyboard.press('Enter'); pg.wait_for_timeout(700)
-    print('+c then named:', repr(last()))
+    # Drag "Weep holes blocked" onto the middle of "Brick chipped at sill": Brick becomes a subcategory holding it.
+    src=pg.locator('.nbd-card:has-text("Weep holes blocked")').first; dst=pg.locator('.nbd-card:has-text("Brick chipped at sill")').first
+    s0=src.bounding_box(); d0=dst.bounding_box(); x0,y0=s0['x']+40,s0['y']+s0['height']/2; x1,y1=d0['x']+d0['width']/2,d0['y']+d0['height']/2
+    if phone:
+        cdp=ctx.new_cdp_session(pg); T=lambda k,x,y: cdp.send('Input.dispatchTouchEvent',{'type':k,'touchPoints':[] if k=='touchEnd' else [{'x':x,'y':y,'id':1,'radiusX':10,'radiusY':10}]})
+        T('touchStart',x0,y0); pg.wait_for_timeout(520)
+        for i in range(1,11): T('touchMove',x0+(x1-x0)*i/10,y0+(y1-y0)*i/10); pg.wait_for_timeout(25)
+        T('touchEnd',0,0)
+    else:
+        pg.mouse.move(x0,y0); pg.mouse.down(); pg.mouse.move((x0+x1)/2,(y0+y1)/2,steps=6); pg.mouse.move(x1,y1,steps=6); pg.wait_for_timeout(150); pg.mouse.up()
+    pg.wait_for_timeout(900)
+    print('dragged onto a note:', repr(last()), '| subcategory boxes:', pg.locator('.nbd-box.d1 .nbd-box-name').all_inner_texts())
     pg.screenshot(path='plusn_board.png')
     heading_menu(pg, ctx, '.nb-z-notes .nb-z-top h2', 'Spread out', touch=phone); pg.wait_for_selector('.nsp'); pg.wait_for_timeout(500)
     sh=pg.locator('.nsp .nbd-box-head:has-text("Envelope")').first
-    (sh.locator('button:has-text("+n")').tap() if phone else sh.locator('button:has-text("+n")').click()); pg.wait_for_timeout(300)
+    (sh.locator('button.nbd-plus').tap() if phone else sh.locator('button.nbd-plus').click()); pg.wait_for_timeout(300)
     pg.keyboard.type('Mortar joints cracked'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     print('spread +n into Envelope, spread still open:', pg.locator('.nsp').count()==1)
     (pg.tap if phone else pg.click)('.nsp-bar button:has-text("Done")'); pg.wait_for_timeout(800)

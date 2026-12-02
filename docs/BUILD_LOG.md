@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-02 — One + on a category: a note into it
+
+- +n / +c are now a single **+** on each category and subcategory heading (board and spread): it opens a box at the top of that category to type notes straight in. A subcategory is made by dragging a note onto the middle of another note — that note becomes the subcategory, holding it (as the board already did). **+ Category** at the bottom still adds a top-level category.
+
+---
+
 ## 2026-12-02 — Undo and redo on notebook pages; +n / +c on categories; block headings
 
 - **Undo / redo** (`src/lib/pageHistory.ts`): every change to a page — notes added, moved, renamed or removed on the board or the spread, attendees, photos and their labels, text boxes, checklists, agenda, blocks put on or taken off, notes from a scan or Check with AI — is a step; an observation put on the page or taken off is one too. Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y) when not typing in a box (a box being typed in keeps its own undo), and **Undo** / **Redo** on the book's circle menu (they stay open for another tap). Typing in a text box runs together as one step; each change to the notes is its own. Kept per page while the app is open. Sketches keep their own undo on the pad.

@@ -4553,10 +4553,10 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .obs-src svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .fpp-recover { margin-left: auto; }
 
-/* +n and +c on a category's heading (12/2): a note into it, a subcategory under it. */
-.nbd .nbd-x.nbd-plus { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; padding: 1px 6px; color: var(--moss); border: 1px solid transparent; }
+/* + on a category's heading (12/2): a note typed straight into it. A note dragged onto another makes a subcategory. */
+.nbd .nbd-x.nbd-plus { font-size: 17px; font-weight: 500; padding: 0 7px; color: var(--moss); border: 1px solid transparent; }
 .nbd .nbd-x.nbd-plus:hover { border-color: var(--line); background: var(--wash); color: var(--ink); }
-@media (pointer: coarse) { .nbd .nbd-x.nbd-plus { font-size: 13px; padding: 4px 8px; } }
+@media (pointer: coarse) { .nbd .nbd-x.nbd-plus { font-size: 19px; padding: 3px 10px; } }
 .nbd-add-in { margin: 0 0 6px; }
 .nbd-add-in input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 9px; border: 1px solid var(--moss); border-radius: 8px; background: #fff; }
 

@@ -270,9 +270,7 @@ export function NoteSpread({ notes, spots, onSave, onClose }: {
         <div key={k} className={`nbd-box d${Math.min(depth, 2)}${over(k)}${holding(path) ? ' holding' : ''}`} data-drop={k} data-box="1" style={lift(path)}>
           <div className="nbd-box-head" {...grab(path, true)}>
             {words(path, node, 'nbd-box-name')}
-            <button className="nbd-x nbd-plus" aria-label={`Add a note to ${node.text}`} title="Add a note (+n)" onClick={() => setAddingTo(key(path))}>+n</button>
-            <button className="nbd-x nbd-plus" title="Add a subcategory (+c)" aria-label={`Add a subcategory to ${node.text}`}
-              onClick={() => { const at = key([...path, node.kids.length]); set(addBox(board, path, 'New category')); setEditing(at) }}>+c</button>
+            <button className="nbd-x nbd-plus" aria-label={`Add a note to ${node.text}`} title="Add a note here — drag a note onto another to make a subcategory" onClick={() => setAddingTo(key(path))}>+</button>
             <button className="nbd-x" aria-label={`Remove ${node.text}`} title={node.kids.length ? 'Remove this and what is in it' : 'Remove'}
               onClick={() => { if (!node.kids.length || window.confirm(`Remove “${node.text}” and the ${node.kids.length} under it?`)) set(remove(board, path)) }}>×</button>
           </div>
