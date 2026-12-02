@@ -4521,3 +4521,9 @@ Jacob, 16:23, with "CAW - PR4 - Elec Service Marina Ramp Parking Gravel.pdf" (17
 
 ## 2026-12-01 — Change register: click the status to change it
 Jacob, 17:01: change a change's status by just clicking it. A PR's or ASI's status pill is now a button (with ▾); clicking it, or its cell, opens the same menu as right-click — Pending / Approved (Accepted) / Rejected, the change order choice for an approved PR, Upload sheets, Edit, Delete. Kinds without a status show nothing there. `checks/t_statusclick.py`. Test browser only.
+
+## 2026-12-02 — Add a received change document (no cover sheet), with its sheets
+Jacob, 09:35: many change documents need no cover sheet — e.g. a change order received from the contractor; add it, maybe upload the contractor's document, and add the PRs it includes. 09:36: easy from the Change Documents window; every kind of change document, with its sheets uploaded the way a set's are, no cover sheet.
+- Under *Write a new*, **Add one received, or with its sheets** — a chip per kind, change order first. A short form: number (the kind's next, changeable), date, subject, an own cost (optional), the document's PDF (dropped or chosen, optional), and for a change order a tick list of the PRs in no change order yet, with their costs and status and their total. **Add** logs it (`logReceived`: the entry, its PDF via `attachIssuedFile`, the PRs via `coverWith`); no cover sheet is made. **Add and upload sheets…** adds it and then opens the app's upload screen set to it (kind, number, date, subject) — the same as a set's upload — with the set filed under the new entry (`forEntry`, 12/01).
+- A change order with no own cost shows its PRs' total, as before.
+- `checks/t_received.py`: CO-002 offered and logged with the contractor's PDF and PR #01 + #03 under it ($5,750); an ASI added with sheets opens the upload set to ASI / ASI-001 / its subject. Test browser only.

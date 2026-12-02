@@ -4501,3 +4501,14 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
   body:has(.photo-viewer) .nb-menu { display: none; }
   body:has(.photo-viewer) .phone-nav { display: flex; }
 }
+
+/* Adding a received document (a contractor's change order) to the change register. */
+.received { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper, #fff); grid-column: 1 / -1; }
+.received-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.received-fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.received-fields label.grow { flex: 1; min-width: 220px; }
+.received-fields input { min-width: 120px; }
+.received-file { display: block; margin: 10px 0; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; text-align: center; font-size: 13px; cursor: pointer; color: var(--muted); }
+.received-file.has { border-style: solid; color: inherit; text-align: left; }
+.received-prs .pr-pick { max-height: 220px; overflow-y: auto; }
+.new-doc .received { flex-basis: 100%; }

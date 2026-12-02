@@ -92,6 +92,34 @@ export async function startChangeOrder(projectId: string, prIds: string[], lastN
 }
 
 /**
+ * A document received rather than written here — a contractor's change order, say — put on the
+ * register with no cover sheet made for it: its number, date and subject as given, its PDF if there
+ * is one, an own cost if it has one, and (for a change order) the proposal requests it takes in.
+ */
+export async function logReceived(project: ProjectStore & { id: string }, o: {
+  kind: FormKind; number: string; issuedOn: string; title: string | null; cost: number | null; pdf: Uint8Array | null; prIds: string[]
+}): Promise<IssuedForm> {
+  const client = db()
+  const { data: u } = await client.auth.getSession()
+  const prefix = o.kind.split('_')[0] === 'change' ? 'co' : o.kind.split('_')[0]
+  const values: Record<string, string> = { [`${prefix}.number`]: o.number }
+  if (o.title) values[`${prefix}.title`] = o.title
+  if (o.cost != null) values['chg.cost'] = String(o.cost)
+  const row = {
+    id: crypto.randomUUID(), project_id: project.id, kind: o.kind, number: o.number, title: o.title,
+    values, file_path: null as string | null, issued_by: u.session?.user.id ?? null,
+    // Noon in Arkansas, as the register's other dates are kept, so the day never slips.
+    issued_at: `${o.issuedOn}T18:00:00Z`,
+  }
+  const { data, error } = await client.from('issued_forms').insert(row).select('*').single()
+  if (error) throw error
+  const saved = data as IssuedForm
+  if (o.pdf) saved.file_path = await attachIssuedFile(project, saved, o.pdf)
+  if (o.prIds.length) await coverWith(project.id, saved.id, o.prIds)
+  return saved
+}
+
+/**
  * Take a document off the change register. Its links to other documents go with it (a PR leaves
  * the change order it was in; a change order's PRs become loose again), and its own PDF is deleted
  * unless another entry points at the same file. The drawings and manual sections that came with it

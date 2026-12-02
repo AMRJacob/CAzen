@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { usePref } from '../lib/prefs'
 import IssueForm from './IssueForm'
 import { FORM_LABELS, usDate } from '../lib/templates/fields'
-import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, deleteIssued, ISSUANCE_FOR, uncover, withChange, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
+import { CHANGE_KINDS, coverWith, fileMissingChangeDocuments, listRegister, missingChangeDocuments, decisionLabel, decisionOf, setDecision, prStanding, changeCost, changeDays, changeTotals, costIsOwn, daysAreOwn, setIssuedDetails, setPrResponse, startChangeOrder, attachIssuedFile, deleteIssued, logReceived, nextNumber, ISSUANCE_FOR, uncover, withChange, type IssuedForm, type MissingChangeDocument, type PrDecision, type RegisterRow } from '../lib/issued'
 import { UPLOADED, useUploads } from '../lib/uploadHost'
 import { listCurrentSheets } from '../lib/sheets'
 import { money as asMoney, NOTHING } from '../lib/money'
@@ -35,6 +35,8 @@ import type { FormKind } from '../lib/templates/types'
  */
 
 const ALL_KINDS: FormKind[] = [...CHANGE_KINDS]
+/** What arrives from someone else and is logged rather than written: a contractor's change order first. */
+const RECEIVED_KINDS: FormKind[] = ['change_order', ...CHANGE_KINDS.filter((k) => k !== 'change_order')]
 
 type SortBy = 'date' | 'type' | 'number'
 
@@ -124,6 +126,8 @@ export default function CaLogs() {
   const [sort, setSort] = useState<SortBy>('date')
   const [only, setOnly] = useState<'changes' | FormKind>('changes')
   const [attaching, setAttaching] = useState<string | null>(null)
+  /** A document received (not written here) being added to the register. */
+  const [receiving, setReceiving] = useState<FormKind | null>(null)
   // Uploads that were issued as change documents before CAzen filed them here.
   const [missing, setMissing] = useState<MissingChangeDocument[]>([])
   const [filing, setFiling] = useState(false)
@@ -268,6 +272,21 @@ export default function CaLogs() {
             <button key={k} className="chip" onClick={() => setWriting(k)}>{FORM_LABELS[k]}</button>
           ))}
         </div>
+        <span className="small">Add one received, or with its sheets</span>
+        <div className="new-doc-kinds">
+          {RECEIVED_KINDS.map((k) => (
+            <button key={k} className={`chip${receiving === k ? ' on' : ''}`} onClick={() => setReceiving(receiving === k ? null : k)}>{FORM_LABELS[k]}</button>
+          ))}
+        </div>
+        {receiving && current && (
+          <Received key={receiving} kind={receiving} project={current} rows={rows ?? []} loose={loose}
+            onDone={(saved, withSheets) => {
+              setReceiving(null)
+              void load()
+              // Then its sheets, the way a set's are added: the upload screen, set to this document.
+              if (withSheets) void uploadFor(saved as RegisterRow)
+            }} onCancel={() => setReceiving(null)} />
+        )}
       </div>
 
       <div className="set-actions">
@@ -744,3 +763,90 @@ function IssuedSheets({ issuanceId, project, onError }: {
 }
 
 
+
+/**
+ * A document received rather than written here — most often a contractor's change order: its
+ * number (the next one, to be changed), date, subject, an own cost if it has one, its PDF if there
+ * is one, and for a change order the proposal requests it takes in. No cover sheet is made.
+ */
+function Received({ kind, project, rows, loose, onDone, onCancel }: {
+  kind: FormKind
+  project: ProjectStore & { id: string }
+  rows: RegisterRow[]
+  /** Proposal requests in no change order yet. */
+  loose: RegisterRow[]
+  /** Added; `withSheets` when its sheets are to be uploaded next. */
+  onDone: (saved: IssuedForm, withSheets: boolean) => void
+  onCancel: () => void
+}) {
+  const last = rows.filter((r) => r.kind === kind).map((r) => r.number).filter(Boolean)
+    .sort((a, b) => a!.localeCompare(b!, undefined, { numeric: true })).pop() ?? null
+  const [number, setNumber] = useState(() => nextNumber(kind, last))
+  const [day, setDay] = useState(() => new Date().toLocaleDateString('en-CA'))
+  const [title, setTitle] = useState('')
+  const [cost, setCost] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [prs, setPrs] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const isCo = kind === 'change_order'
+  const fromPrs = loose.filter((p) => prs.includes(p.id)).reduce((n, p) => n + (changeCost(p) ?? 0), 0)
+
+  async function save(withSheets = false) {
+    if (saving) return
+    const c = cost.trim() ? readMoney(cost) : null
+    if (cost.trim() && c == null) { setError('That cost is not a figure.'); return }
+    if (!number.trim()) { setError('It needs a number.'); return }
+    setSaving(true); setError(null)
+    try {
+      const saved = await logReceived(project, {
+        kind, number: number.trim(), issuedOn: day, title: title.trim() || null, cost: c,
+        pdf: file ? new Uint8Array(await file.arrayBuffer()) : null, prIds: isCo ? prs : [],
+      })
+      onDone(saved, withSheets)
+    } catch (e) { setError(message(e)) } finally { setSaving(false) }
+  }
+
+  return (
+    <div className="received" onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => { e.preventDefault(); const f = [...e.dataTransfer.files].find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name)); if (f) setFile(f) }}>
+      <p className="small muted">Logged as it is — no cover sheet is made. Its own PDF is optional; its sheets can be uploaded with it.</p>
+      <div className="received-fields">
+        <label>Number<input className="mono" value={number} onChange={(e) => setNumber(e.target.value)} /></label>
+        <label>Date<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+        <label className="grow">Subject<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What it is for" /></label>
+        <label>Cost<MoneyInput className="right" value={cost} onChange={setCost} placeholder={isCo && prs.length ? asMoney(fromPrs) : '$0.00'} /></label>
+      </div>
+      <label className={`received-file${file ? ' has' : ''}`}>
+        {file ? <>📄 {file.name} <button type="button" className="link" onClick={(e) => { e.preventDefault(); setFile(null) }}>Remove</button></>
+          : <>Drop the PDF here, or <span className="link">choose it</span> (optional)</>}
+        <input type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setFile(f) }} />
+      </label>
+      {isCo && (
+        <div className="received-prs">
+          <p className="small"><strong>Proposal requests it takes in</strong>{prs.length ? <> · {prs.length} · {asMoney(fromPrs)}</> : null}</p>
+          {loose.length ? (
+            <div className="pr-pick">
+              {loose.map((p) => (
+                <label key={p.id} className="check small">
+                  <input type="checkbox" checked={prs.includes(p.id)} onChange={(e) => setPrs((v) => e.target.checked ? [...v, p.id] : v.filter((x) => x !== p.id))} />
+                  {p.number ?? '—'}{p.title ? ` · ${p.title}` : ''}{changeCost(p) != null ? ` · ${asMoney(changeCost(p)!)}` : ''}
+                  {decisionOf(p) && decisionOf(p) !== 'approved' ? <span className="muted"> ({decisionLabel(p.kind, decisionOf(p)!).toLowerCase()})</span> : null}
+                </label>
+              ))}
+            </div>
+          ) : <p className="muted small">Every proposal request on this project is already in a change order.</p>}
+          {cost.trim() === '' && prs.length > 0 && <p className="muted small">With no cost typed, its cost is its proposal requests' total.</p>}
+        </div>
+      )}
+      {error && <p className="edit-error" role="alert">{error}</p>}
+      <div className="folder-actions">
+        <button className="primary" disabled={saving} onClick={() => void save()}>{saving ? 'Adding…' : `Add ${number.trim() || FORM_LABELS[kind]}`}</button>
+        {ISSUANCE_FOR[kind] && (
+          <button disabled={saving} onClick={() => void save(true)} title="Add it, then upload its sheets as a set, the way a set is uploaded — no cover sheet made">Add and upload sheets…</button>
+        )}
+        <button className="link" disabled={saving} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+}
