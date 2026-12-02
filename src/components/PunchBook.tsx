@@ -11,6 +11,7 @@ import { ObsPicker } from './ObsPlaces'
 import { PunchExport } from './PunchExport'
 import { PunchSettings } from './PunchSettings'
 import { PunchImport } from './PunchImport'
+import { RecoverItems } from './RecoverItems'
 import { TagMark } from './TagMark'
 import { keepPhoto, photoUrl } from '../lib/photos'
 import { PhotoViewer } from './PhotoViewer'
@@ -83,7 +84,7 @@ const onList = (o: Observation, id: string) => o.visit_id === id || (o.also_on ?
  */
 const PUNCH = '_punch'
 /** What a punch list's menu (right-click, or ⋯) can open (Jacob, 12/1: the less used things live there). */
-type PageAction = 'import' | 'existing' | 'export' | 'settings' | 'delete'
+type PageAction = 'import' | 'existing' | 'export' | 'settings' | 'delete' | 'recover'
 export const usesBuildings = (p: SiteVisit) => { const w = p.widgets?.[PUNCH]; return !!w && 'buildings' in w && !!w.buildings }
 /** The list's own settings, whatever is kept there (buildings, item numbers). */
 const punchOf = (p: SiteVisit) => { const w = p.widgets?.[PUNCH]; return w && 'buildings' in w ? w : { buildings: false } }
@@ -339,6 +340,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const withBuildings = usesBuildings(page)
   const [setting, setSetting] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [recovering, setRecovering] = useState(false)
   const [pageMenu, setPageMenu] = useState<{ x: number; y: number; at: number } | null>(null)
   const doAction = (a: PageAction) => {
     setPageMenu(null)
@@ -347,6 +349,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     else if (a === 'export') { if (items.length) setExporting(true) }
     else if (a === 'settings') setSetting(true)
     else if (a === 'delete') setAsking(true)
+    else if (a === 'recover') setRecovering(true)
   }
   useEffect(() => { if (startWith) { doAction(startWith); onStarted?.() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Pasted items, in the order pasted: each a moment after the last, so they number in that order.
@@ -1017,6 +1020,22 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           })}
 
 
+      {recovering && (
+        <RecoverItems project={project} where="this punch list" onClose={() => setRecovering(false)}
+          onMake={async (list) => {
+            setRecovering(false)
+            const base = Date.now()
+            const rows = list.map((it, k) => ({
+              ...buildObservation({
+                projectId: project.id, typeId: null, title: it.title, room: null, visitId: page.id, photos: it.photos, trade: null, tags: [],
+                observedOn: it.observedOn, detail: 'Recovered from its photos; anything else typed into it was lost before it reached the server.',
+              }),
+              created_at: new Date(base + k).toISOString(),
+            }))
+            setAll((l) => [...rows.slice().reverse(), ...l])
+            for (const row of rows) { try { await saveObservation(row) } catch (e) { onTrouble(message(e)); break } }
+          }} />
+      )}
       {picking && (
         <ObsPicker title="Add existing observations to this punch list" all={all} types={types} skip={(o) => onList(o, page.id)}
           onClose={() => setPicking(false)}
@@ -1040,6 +1059,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             <button role="menuitem" disabled={!clip} onClick={() => void pasteIn()}>{clip ? `Paste ${clip.items.length} ${clip.items.length === 1 ? 'item' : 'items'}` : 'Paste'}</button>
             <button role="menuitem" onClick={() => doAction('import')}>Import items…</button>
             <button role="menuitem" onClick={() => doAction('existing')}>Add existing observations…</button>
+            <button role="menuitem" onClick={() => doAction('recover')}>Recover lost items…</button>
             <button role="menuitem" disabled={!items.length} onClick={() => doAction('export')}>Export PDF…</button>
             {canHoldWidgets() && <button role="menuitem" onClick={() => doAction('settings')}>Settings…</button>}
             <button role="menuitem" className="obs-menu-delete" onClick={() => doAction('delete')}>Delete this punch list…</button>

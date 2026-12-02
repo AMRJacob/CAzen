@@ -4523,3 +4523,12 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .newdoc-choice.on { border-color: var(--moss); box-shadow: 0 0 0 2px var(--moss-soft); }
 .newdoc .received { margin-top: 0; }
 .received-sheets { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
+
+/* Recover lost items (punch list page menu) */
+.ri-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; margin: 8px 0; }
+.ri-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--line, #ddd); border-radius: 6px; cursor: pointer; }
+.ri-row.on { border-color: var(--accent, #2a6); background: color-mix(in srgb, var(--accent, #2a6) 8%, transparent); }
+.ri-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ri-pics { display: flex; gap: 4px; }
+.ri-pics img, .ri-pic-wait { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; background: #eee; display: block; }
+@media (max-width: 560px) { .ri-row { grid-template-columns: auto 1fr; } .ri-pics { grid-column: 2; } }

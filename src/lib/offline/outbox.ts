@@ -1,5 +1,5 @@
 import { db as sb } from '../supabase'
-import { all, fileFromCache, put, remove, type Store } from './store'
+import { all, fileFromCache, get, put, remove, type Store } from './store'
 import { sendFile, type StorageMode } from '../files'
 
 /**
@@ -107,7 +107,9 @@ export const pending = (projectId?: string) => all<Queued>('outbox', projectId)
  */
 export async function unsentIds(): Promise<Set<string>> {
   const out = new Set<string>()
-  for (const q of await all<Queued>('outbox').catch(() => [] as Queued[])) {
+  // Set-aside changes count as unsent: a refresh must not take their rows off the device either.
+  const aside = (await setAside().catch(() => [] as SetAside[])).map((a) => a.queued)
+  for (const q of [...(await all<Queued>('outbox').catch(() => [] as Queued[])), ...aside]) {
     const j = q.job
     if ('row' in j && typeof j.row.id === 'string') out.add(j.row.id)
     else if ('ids' in j) for (const id of j.ids) out.add(id)
@@ -217,6 +219,54 @@ function permanent(e: unknown): boolean {
   return ['23503', '42501', 'PGRST116', 'GONE'].includes(code)
 }
 
+/**
+ * The server's "no" because this device's sign-in has lapsed, not because of the change. An
+ * expired sign-in makes every request go out as nobody, and the database answers nobody's write
+ * with the same "permission denied" (42501) it gives a real refusal — which the queue used to drop.
+ * That is how a whole morning's punch list was lost on Devil's Den (12/02): 42 items and 8 edits
+ * made offline, sent once the phone found Wi-Fi with a sign-in that had lapsed in the meantime,
+ * each one refused and thrown away, and then removed from the phone by the next refresh.
+ */
+function authish(e: unknown): boolean {
+  const x = e as { code?: string; status?: number; message?: string }
+  if (x?.status === 401 || x?.code === 'PGRST301' || x?.code === 'PGRST302' || x?.code === 'PGRST303') return true
+  return /jwt|token|not authenticated|unauthori[sz]ed|auth session/i.test(x?.message ?? '')
+}
+
+/** Is this device signed in, renewing the sign-in if it can? False means: hold everything and ask. */
+async function signedIn(): Promise<boolean> {
+  try {
+    const { data } = await sb().auth.getSession()
+    const s = data.session
+    if (s && (!s.expires_at || s.expires_at * 1000 > Date.now() + 10_000)) return true
+    const { data: fresh } = await sb().auth.refreshSession()
+    return !!fresh.session
+  } catch { return false }
+}
+
+/** Said when the queue is held for a sign-in. The app's notice asks the person to sign in again. */
+export const SIGN_IN_EVENT = 'cazen:sign-in-needed'
+/** Said when a change is set aside as refused, or the set-aside list changes. */
+export const SET_ASIDE_EVENT = 'cazen:set-aside'
+
+/** A change the server refused on its own terms, kept on the device rather than thrown away. */
+export interface SetAside { queued: Queued; error: string; code: string; at: number }
+const SET_ASIDE_KEY = 'outbox.setAside'
+export async function setAside(): Promise<SetAside[]> {
+  return ((await get<{ key: string; list: SetAside[] }>('meta', SET_ASIDE_KEY).catch(() => undefined))?.list) ?? []
+}
+async function keepAside(list: SetAside[]) {
+  await put('meta', { key: SET_ASIDE_KEY, list })
+  window.dispatchEvent(new CustomEvent(SET_ASIDE_EVENT, { detail: list.length }))
+}
+/** Put every set-aside change back in the queue and send again (after signing in, or once fixed). */
+export async function retrySetAside(): Promise<void> {
+  const list = await setAside()
+  for (const a of list) await put('outbox', { ...a.queued, tries: 0, last_error: undefined })
+  await keepAside([])
+  void drain()
+}
+
 let draining: Promise<{ sent: number; failed: number }> | null = null
 
 /**
@@ -228,6 +278,11 @@ export function drain(): Promise<{ sent: number; failed: number }> {
   draining = (async () => {
     let sent = 0, failed = 0
     if (!navigator.onLine) return { sent, failed }
+    // Nothing goes out signed in as nobody: it would only be refused. Hold the queue and ask.
+    if ((await all<Queued>('outbox')).length && !(await signedIn())) {
+      window.dispatchEvent(new CustomEvent(SIGN_IN_EVENT))
+      return { sent, failed }
+    }
     // Round after round until a round finds nothing new. A change queued while a round was
     // under way is not on that round's list, and nothing else was going to come back for it:
     // the last stroke of a quick sketch, or the second half of a two-part change, sat unsent
@@ -253,7 +308,18 @@ export function drain(): Promise<{ sent: number; failed: number }> {
         await remove('outbox', q.id)
         sent++
       } catch (e) {
+        // A refusal is only believed once this device is known to be signed in: a lapsed sign-in
+        // looks exactly like one. Then the whole queue waits, in order, for the person to sign in.
+        if (authish(e) || (permanent(e) && !(await signedIn()))) {
+          await put('outbox', { ...q, tries: q.tries + 1, tried_at: Date.now(), last_error: (e as Error)?.message ?? String(e) })
+          window.dispatchEvent(new CustomEvent(SIGN_IN_EVENT))
+          stalled = true
+          break
+        }
         if (permanent(e)) {
+          // Refused on its own terms. Set aside on the device — never thrown away — so the item
+          // stays on screen and can be sent again or saved as a copy.
+          await keepAside([...(await setAside()), { queued: q, error: (e as Error)?.message ?? String(e), code: (e as { code?: string })?.code ?? '', at: Date.now() }])
           await remove('outbox', q.id)
           failed++
           continue
