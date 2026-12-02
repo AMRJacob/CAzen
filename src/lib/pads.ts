@@ -122,7 +122,8 @@ export async function newPad(projectId: string, kind: PadKind, fields: {
   const pad: NotePad = {
     id: crypto.randomUUID(), project_id: projectId, kind,
     title: fields.title ?? null, noted_on: fields.noted_on ?? today(),
-    pages: 1, rule: 'lines', rule_ink: 40, issued_id: null,
+    // Contrast on from the start (Jacob, 12/1): a white edge so the ink reads over anything.
+    pages: 1, rule: 'lines', rule_ink: 40, contrast: true, issued_id: null,
     created_by: await me(), created_at: now, updated_at: now,
   }
   await localPut('pads', pad)

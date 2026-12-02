@@ -15,6 +15,7 @@ import { SheetClip } from './SheetClip'
 import { handOf, outlineOf, pathOf, seedOf, type Nib } from '../lib/nib'
 import { headOf, leaderFrom, leaderWidth, shaftOf, type Pt } from '../lib/arrows'
 import { Mark } from './Logo'
+import { useVisibleLift } from '../lib/phoneActions'
 
 /**
  * A pad you write on: the whole screen, no edges.
@@ -83,6 +84,10 @@ const STILL = 10
 const PEN_KEY = 'cazen.pen.seen'
 const penSeen = () => { try { return localStorage.getItem(PEN_KEY) === 'yes' } catch { return false } }
 const rememberPen = () => { try { localStorage.setItem(PEN_KEY, 'yes') } catch { /* asked again */ } }
+/** Drawing with a finger is on unless this person turned it off; their last choice is every pad's (Jacob, 12/1). */
+const FINGER_KEY = 'cazen.pad.fingerDraws'
+const fingerChoice = () => { try { const v = localStorage.getItem(FINGER_KEY); return v === null ? true : v === 'yes' } catch { return true } }
+const rememberFinger = (on: boolean) => { try { localStorage.setItem(FINGER_KEY, on ? 'yes' : 'no') } catch { /* asked again */ } }
 
 /** How the view sits over the canvas: a scale, and an offset in screen pixels. */
 interface View { scale: number; x: number; y: number }
@@ -107,7 +112,9 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
   const [colour, setColour] = useState<string>(PAD_COLOURS[0])
   const [highlight, setHighlight] = useState<string>(HIGHLIGHTS[0])
   const [width, setWidth] = useState<Width>('medium')
-  const [fingerDraws, setFingerDraws] = useState(() => !penSeen())
+  const [fingerDraws, setFingerDraws] = useState(fingerChoice)
+  // Held to the bottom of what can be seen (12/1: on an iPhone it went off screen after drawing).
+  const lift = useVisibleLift()
   const [editing, setEditing] = useState<string | null>(null)
   /** The box that actually has the cursor. `editing` asks for it; a phone may not grant it. */
   const [typingId, setTypingId] = useState<string | null>(null)
@@ -392,7 +399,8 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
 
     if (read === 'pen') {
       penAt.current = Date.now()
-      if (!penSeen()) { rememberPen(); setFingerDraws(false) }
+      // A pen no longer turns finger drawing off by itself: the person's own choice stands (12/1).
+      if (!penSeen()) rememberPen()
       // The pen has come down with touches already on the glass: they were the hand that
       // holds it. They stay ignored until they lift, and anything they moved goes back.
       if (fingers.current.size && !fingerDraws) {
@@ -1372,7 +1380,8 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
 
       {/* Everything lives in the mark, as it does everywhere else in the app: closed it is
           the ensō, open it is the border around the tools. */}
-      <div className={`padmenu${open || typingId !== null ? ' open' : ''}${typingId !== null ? ' typing' : ''}`} onPointerDown={(e) => { e.stopPropagation(); stay() }}>
+      <div className={`padmenu${open || typingId !== null ? ' open' : ''}${typingId !== null ? ' typing' : ''}`} onPointerDown={(e) => { e.stopPropagation(); stay() }}
+        style={lift ? { transform: `translateY(${-lift}px)` } : undefined}>
         <button className="padmenu-mark" aria-expanded={open}
           aria-label={open ? 'Hide the tools' : 'Show the tools'}
           onClick={() => { if (open) { setOpen(false); setMenu(null) } else { setOpen(true); stay() } }}>
@@ -1380,8 +1389,8 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
         </button>
 
         <div className="padbar" {...(open || typingId !== null ? {} : { inert: '' as unknown as boolean })}>
-          <button className="padbar-out" onClick={onClose} aria-label="Close the pad" title="Close the pad">
-            {icon.close}<span>Close</span>
+          <button className="padbar-out" onClick={onClose} aria-label="Done" title="Done — back to where you were">
+            {icon.done}<span>Done</span>
           </button>
           <span className="padbar-split" />
           {typingId !== null && (() => {
@@ -1499,7 +1508,7 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
             Contrast — a white edge on everything drawn, to read over a photograph
           </label>
           <label className="check small">
-            <input type="checkbox" checked={fingerDraws} onChange={(e) => setFingerDraws(e.target.checked)} />
+            <input type="checkbox" checked={fingerDraws} onChange={(e) => { setFingerDraws(e.target.checked); rememberFinger(e.target.checked) }} />
             Draw with a finger
           </label>
           <p className="muted small padpop-note">
@@ -1563,6 +1572,7 @@ const icon = {
   more: stroked(<><circle cx="5.5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18.5" cy="12" r="1.3" /></>),
   // The same on every corner menu: a circle with a cross in it, and the word under it.
   close: stroked(<><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>),
+  done: stroked(<><path d="M5 12.5l4.5 4.5L19 7.5" /></>),
   back: stroked(<><path d="M15 5l-7 7 7 7" /></>),
   on: stroked(<><path d="M9 5l7 7-7 7" /></>),
 }

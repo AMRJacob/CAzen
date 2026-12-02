@@ -109,6 +109,8 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
   if (at < 0) return null
 
   async function draw() {
+    // The caption's keyboard put away first, so the pad opens on the whole screen.
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
     try {
       let p = pads[path]
       if (!p) {

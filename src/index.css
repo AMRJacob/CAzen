@@ -3335,7 +3335,10 @@ button.gx-swatch.none { background: #cfdad0; position: relative; }
 .spot-pin { cursor: grab; touch-action: none; pointer-events: auto; }
 .spot-pin::after { content: ''; position: absolute; inset: -12px; }
 /* The pad's mark is held by its top where the browser knows the real height of the window. */
-@supports (height: 100dvh) { .padmenu { bottom: auto; top: calc(100dvh - 52px - var(--corner) - env(safe-area-inset-bottom)); } }
+/* Held by its bottom edge, like the app's own circle (12/1): anchored to the top of 100dvh it went
+   off the bottom of an iPhone's screen after the keyboard had been up. The component lifts it
+   clear of anything covering the bottom. */
+.padmenu { top: auto; bottom: var(--corner-y); z-index: 120; }
 
 /* ---------- Tagging: the kinds of tag as a list down the left edge ---------- */
 .spot-tags { left: var(--corner-x); right: auto; top: calc(64px + env(safe-area-inset-top)); bottom: calc(var(--corner) + 64px + env(safe-area-inset-bottom)); width: min(280px, calc(100vw - var(--corner-room))); max-width: none; max-height: none; padding: 6px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
@@ -4490,3 +4493,11 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .photo-viewer.nb-light { background: #151716; }
 .photo-viewer.on-phone .nb-light-in { gap: 10px; }
 .photo-viewer.on-phone { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+
+/* One circle at a time (12/1: two were stacked in the corner on a punch list, which looked cut off):
+   a book's own menu where it has one, the app's over the photo viewer. */
+@media (max-width: 899px) {
+  body:has(.nb-menu) .phone-nav { display: none; }
+  body:has(.photo-viewer) .nb-menu { display: none; }
+  body:has(.photo-viewer) .phone-nav { display: flex; }
+}

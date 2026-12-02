@@ -11,6 +11,15 @@ from it.
 
 ---
 
+## 2026-12-01 — Circle menus on a phone; the pad's Done; finger and contrast defaults
+
+- **One circle at a time.** On a punch list the app's circle and the book's circle were both drawn in the corner, one over the other — the "cut off" look. Where a book's own menu shows, the app's is hidden (as in the field notes); over the photo viewer the app's shows and the book's is hidden.
+- **The sketch pad's circle stays on screen and has Done.** The pad's menu was held from the top of 100dvh, which on an iPhone can fall below what is visible after the keyboard has been up (the photo viewer asks for a caption first); it is now held by its bottom edge, lifted clear of anything covering the bottom, and over everything on the pad. Its first button is **Done** (a tick) rather than Close. The caption's keyboard is put away before the pad opens.
+- **Draw with a finger** is on by default and whatever the person last chose is kept on this device for every pad (a pen no longer turns it off by itself).
+- **Contrast** (the white edge) is on for every new sketch pad, photo drawings included.
+
+---
+
 ## 2026-12-01 — Circle menu actions easier to read
 
 - A screen's actions on the circle menu (the photo viewer's Draw on it / Remove / Done; a punch item's Save / Cancel) are one shorter row: labels in ink at 11px, an icon over each, Done a moss pill held inside the bar (it used to spill off the bottom), Go to… set apart and quieter. The photo viewer's background is solid, so the page no longer shows through behind the caption and the menu.
