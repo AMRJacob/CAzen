@@ -2877,6 +2877,8 @@ a.ov-card:hover { border-color: var(--moss); }
 .nbd .lifted { opacity: 0.35; }
 .nbd-new { justify-self: start; align-self: start; border: 1.5px dashed #c9d2cb; background: none; color: #6f766f; border-radius: 12px; padding: 9px 14px; font-size: 13.5px; }
 .nbd-edit { font: inherit; border: 1px solid var(--moss); border-radius: 6px; padding: 2px 6px; background: #fff; min-width: 0; width: 100%; }
+/* Every word in view while it is changed (12/2): wraps and grows, never scrolls sideways. */
+textarea.nbd-edit { display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; text-transform: none; letter-spacing: normal; box-sizing: border-box; min-height: 1.9em; }
 .nbd-ghost { position: fixed; z-index: 400; pointer-events: none; transform: translate(-50%, -60%) rotate(-2deg); max-width: 240px; padding: 8px 12px; background: #fffdf5; border: 1.5px solid var(--moss); border-radius: 8px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (pointer: coarse) { .nbd .nbd-x { padding: 4px 9px; font-size: 18px; } .nbd-card { padding: 10px 4px 10px 12px; } }
 @media (max-width: 619px) { .nbd-board { grid-template-columns: 1fr 1fr; gap: 8px; } }

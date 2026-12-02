@@ -1,3 +1,4 @@
+import { EditWords } from './EditWords'
 import { useEffect, useRef, useState } from 'react'
 import { addBox, addLoose, LOOSE, looseAt, move, placeBeside, readBoard, remove, rename, writeBoard, type Note, type Path } from '../lib/noteBoard'
 
@@ -74,6 +75,13 @@ export function NoteBoard({ notes, onChange }: { notes: string; onChange: (next:
   const stopHold = () => { if (holdTimer.current !== null) { window.clearTimeout(holdTimer.current); holdTimer.current = null } }
   useEffect(() => stopHold, [])
   const grab = (path: Path, label: string) => ({
+    // Double-click to change the words, on the card itself (12/2): the card holds the pointer for
+    // dragging, so a double-click never reached the words inside it.
+    onDoubleClick: (e: React.MouseEvent) => {
+      if ((e.target as HTMLElement).closest('button, input, textarea')) return
+      e.stopPropagation()
+      setEditing(key(path))
+    },
     onPointerDown: (e: React.PointerEvent) => {
       if ((e.target as HTMLElement).closest('button, input, textarea') || e.button > 0) return
       e.stopPropagation()
@@ -142,7 +150,7 @@ export function NoteBoard({ notes, onChange }: { notes: string; onChange: (next:
     // long press (and may then cancel the pointer) gets the same, unless the note is already being dragged.
     onContextMenu: (e: React.MouseEvent) => {
       // In the words being changed, the browser's own menu (paste and so on).
-      if ((e.target as HTMLElement).closest('input')) return
+      if ((e.target as HTMLElement).closest('input, textarea')) return
       e.preventDefault()
       e.stopPropagation()
       if (held && hand.current) return
@@ -187,16 +195,13 @@ export function NoteBoard({ notes, onChange }: { notes: string; onChange: (next:
   // put up again each time, and the card being dragged would lose hold of the pointer.
   const words = (path: Path, node: Note, className: string) => (
     editing === key(path) ? (
-      <input className={`${className} nbd-edit`} autoFocus defaultValue={node.text} aria-label="Change the words"
-        // The old words are selected, so typing replaces them rather than adding to them.
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={(e) => {
+      <EditWords text={node.text} className={className} onCancel={() => setEditing(null)}
+        onDone={(said) => {
           setEditing(null)
           // A subcategory just named keeps looking like one, under the name it was given.
-          setFresh((f) => f.map((x) => (x === `${key(path)}:` ? `${key(path)}:${e.target.value.trim() || node.text}` : x)))
-          set(rename(board, path, e.target.value))
-        }}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditing(null) }} />
+          setFresh((f) => f.map((x) => (x === `${key(path)}:` ? `${key(path)}:${said.trim() || node.text}` : x)))
+          set(rename(board, path, said))
+        }} />
     ) : (
       <span className={className} onDoubleClick={() => setEditing(key(path))} title="Drag to move · double-click or right-click to change the words">{node.text}</span>
     )

@@ -11,6 +11,13 @@ from it.
 
 ---
 
+## 2026-12-02 — Changing a note's words: all of them in view; double-click works
+
+- On the notes board and the spread, the box for changing a note's (or category's) words is now a box that wraps and grows to hold every word, instead of a one-line field (`EditWords`). Enter keeps the change, Escape leaves it — and no longer also closes the spread.
+- Double-click to change the words works again: the card holds the pointer for dragging, so a double-click never reached the words inside it; it is now taken on the card itself.
+
+---
+
 ## 2026-12-02 — Notes from a scan
 
 - Notes block menu (the Notes heading's menu, next to Check with AI): **Notes from a scan…**. 1) Copy the request — it names the project, the page's date, the people on the page and the headings the notes already have, and asks for the handwriting as draft notes in the page's outline (1. category, a. note, i. detail), unreadable words marked [?], action items starting "Action:". 2) In an AI chat, attach the scanned pages and paste it. 3) Paste the reply back: it is shown as the outline it will become (headings and notes nested as the AI put them, [?] highlighted, counted), then **Add to the notes** (each heading's notes join the page's heading of the same name; new headings at the end) or **Replace the notes**. After that they are ordinary notes on the board.

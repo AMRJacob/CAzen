@@ -1,3 +1,4 @@
+import { EditWords } from './EditWords'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addBox, addLoose, combine, LOOSE, looseAt, move, nodeAt, readBoard, remove, rename, spreadKeys, writeBoard, type Note, type Path } from '../lib/noteBoard'
 import type { Spot } from '../lib/pageLayout'
@@ -112,8 +113,15 @@ export function NoteSpread({ notes, spots, onSave, onClose }: {
   }
 
   const grab = (path: Path, box: boolean) => ({
+    // Double-click to change the words, on the card itself (12/2): the card holds the pointer for
+    // dragging, so a double-click never reached the words inside it.
+    onDoubleClick: (e: React.MouseEvent) => {
+      if ((e.target as HTMLElement).closest('button, input, textarea')) return
+      e.stopPropagation()
+      setEditing(key(path))
+    },
     onPointerDown: (e: React.PointerEvent) => {
-      if ((e.target as HTMLElement).closest('button, input') || e.button > 0) return
+      if ((e.target as HTMLElement).closest('button, input, textarea') || e.button > 0) return
       e.stopPropagation()
       try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* drag anyway */ }
       pressedAt.current = Date.now()
@@ -143,7 +151,7 @@ export function NoteSpread({ notes, spots, onSave, onClose }: {
     // Right-click, or a phone's long press: the words open to change, no menu (Jacob, 11/24).
     onContextMenu: (e: React.MouseEvent) => {
       // In the words being changed, the browser's own menu (paste and so on).
-      if ((e.target as HTMLElement).closest('input')) return
+      if ((e.target as HTMLElement).closest('input, textarea')) return
       e.preventDefault(); e.stopPropagation()
       if (heldRef.current?.moved) return
       heldRef.current = null; setHeld(null); setEditing(key(path))
@@ -236,19 +244,17 @@ export function NoteSpread({ notes, spots, onSave, onClose }: {
   const holding = (path: Path) => !!held?.moved && within(path, held.path)
 
   const words = (path: Path, node: Note, cls: string) => editing === key(path) ? (
-    <input className={`${cls} nbd-edit`} autoFocus defaultValue={node.text} aria-label="Change the words"
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={(e) => {
+    <EditWords text={node.text} className={cls} onCancel={() => setEditing(null)}
+      onDone={(words) => {
         setEditing(null)
-        const said = e.target.value.trim()
+        const said = words.trim()
         if (!said || said === node.text) return
         const next = rename(board, path, said)
         // A thing on the spread keeps its place under its new words.
         const was = names.get(key(path)), now = spreadKeys(next).get(key(path))
         if (was && now && was !== now) { const all = fixAll(); all[now] = all[was]; delete all[was]; save(all) }
         set(next)
-      }}
-      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditing(null) }} />
+      }} />
   ) : (
     <span className={cls} onDoubleClick={() => setEditing(key(path))} title="Drag to move · double-click or right-click to change the words">{node.text}</span>
   )
