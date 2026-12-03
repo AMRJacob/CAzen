@@ -1,0 +1,390 @@
+/**
+ * Reviewing a contractor's application for payment.
+ *
+ * The contractor's PDF is the application. What was read off it — the continuation sheet row by
+ * row, its grand total, the cover sheet's nine lines — is kept as it was printed, and three
+ * questions are asked of it:
+ *
+ * - **Does the math check?** Each row, each column against its total, the cover sheet against the
+ *   sheet and against itself.
+ * - **Does it carry on from the application before?** "From previous" on each line, and line 7.
+ * - **What is being billed this period?** The lines that moved, with how far along each says it
+ *   is — which is what gets judged against the site.
+ *
+ * Nothing here needs a schedule of values kept apart from the PDF, so a job whose schedule is
+ * rewritten along the way (a construction manager's, priced in stages) is read the same as any
+ * other: what changed since the last application is listed, and that is all.
+ *
+ * Free of the database and of PDFs (`checks/payreview.test.ts`).
+ */
+import type { G702Read, TableRead, TableRow } from './payTable.ts'
+import { matchTable } from './payRead.ts'
+
+export type SheetCol = 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'pct'
+
+/** One line of the continuation sheet, as printed. */
+export interface SheetRow {
+  item: string | null
+  name: string
+  page?: number
+  C: number; D: number; E: number; F: number; G: number; H: number
+  /** % complete and retainage, where the sheet prints them. */
+  pct?: number
+  I?: number
+  /** The reader could not make the row out for certain; why. */
+  unsure?: string
+  /** The schedule-of-values line this row is kept against, once filed. */
+  id?: string
+}
+
+/** The cover sheet (G702) figures used here, by line. */
+export type Cover = Pick<G702Read, 'originalSum' | 'changeOrders' | 'contractSum' | 'completedAndStored' | 'retainageTotal'
+  | 'earnedLessRetainage' | 'previousCertificates' | 'due' | 'balanceToFinish'>
+
+export interface Sheet {
+  rows: SheetRow[]
+  /** The grand total row as printed. */
+  total?: Partial<Record<SheetCol, number>>
+  cover?: Cover
+  /** Item numbers the run of numbers says should be there and were not read. */
+  missing?: string[]
+}
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+const sum = (ns: number[]) => r2(ns.reduce((a, b) => a + b, 0))
+/** Sheets are stated to the nearest dollar, so a dollar either way is rounding, not a mistake. */
+const near = (a: number, b: number, tol = 1.005) => Math.abs(a - b) <= tol
+
+const usd = (n: number) => {
+  const cents = Math.round(n * 100)
+  const p = cents % 100 === 0 ? 0 : 2
+  return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: p, maximumFractionDigits: p })
+}
+const pc = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`
+
+/** The sheet as a table read off a PDF has it: each figure as printed, or as its row's arithmetic gives it where it was not read. */
+export function sheetFromTable(table: TableRead): Sheet {
+  const lines = table.rows.filter((r) => r.kind === 'line')
+  // Names that wrap onto a second line are joined the way the row matcher joins them.
+  const named = matchTable(table, []).extra
+  const val = (r: TableRow, c: 'C' | 'D' | 'E' | 'F' | 'G' | 'H') => r2(r.read[c] ?? r.value[c])
+  const rows: SheetRow[] = lines.map((r, i) => ({
+    item: r.item, name: named[i]?.name ?? r.name, page: r.page,
+    C: val(r, 'C'), D: val(r, 'D'), E: val(r, 'E'), F: val(r, 'F'), G: val(r, 'G'), H: val(r, 'H'),
+    ...(r.read.pct != null ? { pct: r.read.pct } : {}),
+    ...(r.read.I != null ? { I: r2(r.read.I) } : {}),
+    // A row whose figures were all read is left to the arithmetic to speak for; only one with a figure missing is in doubt.
+    ...(r.doubt && (['C', 'D', 'E', 'F', 'G', 'H'] as const).some((c) => r.read[c] == null) ? { unsure: r.doubt } : {}),
+  }))
+  const t = [...table.rows].reverse().find((r) => r.kind === 'total')
+  const total = t ? Object.fromEntries(Object.entries(t.read).filter(([, v]) => v != null)) as Sheet['total'] : undefined
+  return { rows, ...(total ? { total } : {}), ...(table.g702 ? { cover: table.g702 } : {}), ...(table.missing.length ? { missing: table.missing } : {}) }
+}
+
+// ── the checks ──
+
+export interface Issue {
+  /** math: the application does not add up. carry: it does not follow the one before. read: the reader could not be sure. */
+  kind: 'math' | 'carry' | 'read'
+  text: string
+  /** The figures behind it, for whoever wants them. */
+  detail?: string
+  /** Rows the issue is about, as indexes into the sheet's rows. */
+  rows?: number[]
+  /** The page of the PDF to look at. */
+  page?: number
+}
+
+const label = (r: SheetRow) => (r.item ? `Line ${r.item}` : `“${r.name}”`)
+const list = (rs: SheetRow[]) => {
+  const names = rs.map((r) => r.item ?? `“${r.name}”`)
+  const shown = names.slice(0, 6).join(', ')
+  return `${rs.length === 1 ? (rs[0].item ? 'Line' : '') : 'Lines'} ${shown}${names.length > 6 ? ` and ${names.length - 6} more` : ''}`.trim()
+}
+
+/** The cover sheet with what it leaves out worked from what it has, so a figure the reader missed is not a figure in doubt. */
+export function coverOf(sheet: Sheet): Required<Pick<Cover, 'contractSum' | 'completedAndStored' | 'retainageTotal' | 'earnedLessRetainage' | 'due'>> & Cover {
+  const c = sheet.cover ?? {}
+  const colSum = (k: 'C' | 'G') => sum(sheet.rows.map((r) => r[k]))
+  const contractSum = c.contractSum ?? sheet.total?.C ?? colSum('C')
+  const completedAndStored = c.completedAndStored ?? sheet.total?.G ?? colSum('G')
+  const retainageTotal = c.retainageTotal ?? sheet.total?.I ?? sum(sheet.rows.map((r) => r.I ?? 0))
+  const earnedLessRetainage = c.earnedLessRetainage ?? r2(completedAndStored - retainageTotal)
+  const previousCertificates = c.previousCertificates ?? (c.due != null ? r2(earnedLessRetainage - c.due) : undefined)
+  const due = c.due ?? r2(earnedLessRetainage - (previousCertificates ?? 0))
+  return { ...c, contractSum, completedAndStored, retainageTotal, earnedLessRetainage, due, ...(previousCertificates != null ? { previousCertificates } : {}) }
+}
+
+/** The retainage the contract holds: each rate that can be in force on completed work (the base rate and any stepped ones), and the rate on stored material — percent. */
+export interface Rates { work: number[]; stored: number }
+
+/** Does the application add up, on its own terms? */
+export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
+  const out: Issue[] = []
+  const rows = sheet.rows
+  const idx = (rs: SheetRow[]) => rs.map((r) => rows.indexOf(r))
+  const at = (rs: SheetRow[]) => ({ rows: idx(rs), ...(rs[0]?.page ? { page: rs[0].page } : {}) })
+
+  const unsure = rows.filter((r) => r.unsure)
+  if (unsure.length) out.push({ kind: 'read', text: `${list(unsure)} couldn’t be read for certain — check ${unsure.length === 1 ? 'it' : 'them'} against the PDF.`, ...at(unsure) })
+  if (sheet.missing?.length) out.push({ kind: 'read', text: `Line${sheet.missing.length === 1 ? '' : 's'} ${sheet.missing.join(', ')} couldn’t be read from the PDF.` })
+
+  const sure = rows.filter((r) => !r.unsure)
+  const badG = sure.filter((r) => !near(r.D + r.E + r.F, r.G))
+  for (const r of badG.slice(0, 4)) out.push({ kind: 'math', text: `${label(r)}: previous ${usd(r.D)} + this period ${usd(r.E)} + stored ${usd(r.F)} is ${usd(r2(r.D + r.E + r.F))}, not the ${usd(r.G)} shown as completed and stored.`, ...at([r]) })
+  if (badG.length > 4) out.push({ kind: 'math', text: `${list(badG.slice(4))}: completed and stored isn’t previous + this period + stored.`, ...at(badG.slice(4)) })
+  const badH = sure.filter((r) => !badG.includes(r) && !near(r.C - r.G, r.H))
+  if (badH.length) out.push({ kind: 'math', text: `${list(badH)}: balance to finish isn’t scheduled value less completed and stored${badH.length === 1 ? ` (${usd(r2(badH[0].C - badH[0].G))}, shown as ${usd(badH[0].H)})` : ''}.`, ...at(badH) })
+  const badP = sure.filter((r) => r.pct != null && r.C > 0 && Math.abs(r.pct - (r.G / r.C) * 100) > 0.06)
+  if (badP.length) out.push({ kind: 'math', text: `${list(badP)}: % complete isn’t completed ÷ scheduled${badP.length === 1 ? ` (${pc((badP[0].G / badP[0].C) * 100)}, shown as ${pc(badP[0].pct!)})` : ''}.`, ...at(badP) })
+  const over = sure.filter((r) => r.G > r.C + 1.005 && r.C >= 0)
+  if (over.length) out.push({ kind: 'math', text: `${list(over)} ${over.length === 1 ? 'is' : 'are'} billed past ${over.length === 1 ? 'its' : 'their'} scheduled value${over.length === 1 ? ` (${usd(over[0].G)} of ${usd(over[0].C)})` : ''}.`, ...at(over) })
+
+  // Each column against the total the sheet prints.
+  const t = sheet.total
+  if (t) {
+    const off = (['C', 'D', 'E', 'F', 'G', 'H', 'I'] as const)
+      .filter((k) => t[k] != null && (k !== 'I' || rows.some((r) => r.I != null)))
+      .map((k) => ({ k, printed: t[k]!, added: sum(rows.map((r) => r[k] ?? 0)) }))
+      .filter((x) => !near(x.printed, x.added))
+    const e = off.find((x) => x.k === 'E'), f = off.find((x) => x.k === 'F')
+    // Stored material on the rows that the totals count as work in place (or the other way).
+    if (e && f && near(e.printed - e.added, f.added - f.printed)) {
+      const moved = r2(f.added - f.printed)
+      // Which rows: the ones carrying stored material, when it is stored material the totals leave out.
+      const exact = moved > 0 ? rows.filter((r) => r.F > 0) : []
+      out.push({
+        kind: 'math',
+        text: `${exact.length && exact.length <= 8 ? list(exact) : 'The rows'} show ${usd(Math.abs(moved))} as ${moved > 0 ? 'stored material' : 'work this period'}, but the grand total counts it as ${moved > 0 ? 'work this period' : 'stored material'}.`,
+        detail: `This period: total ${usd(e.printed)}, rows add to ${usd(e.added)}. Stored: total ${usd(f.printed)}, rows add to ${usd(f.added)}.`,
+        ...at(exact.length <= 8 ? exact : []),
+      })
+      off.splice(off.indexOf(e), 1); off.splice(off.indexOf(f), 1)
+    }
+    for (const x of off) out.push({ kind: 'math', text: `${COL[x.k]}: the rows add up to ${usd(x.added)}; the grand total shows ${usd(x.printed)} (${usd(Math.abs(r2(x.printed - x.added)))} ${x.printed > x.added ? 'more' : 'less'}).` })
+  }
+
+  // The cover sheet against the continuation sheet, and against itself.
+  const c = sheet.cover
+  if (c) {
+    const say = (ok: boolean, text: string) => { if (!ok) out.push({ kind: 'math', text, page: 1 }) }
+    const totalOf = (k: 'C' | 'G' | 'I') => t?.[k] ?? sum(rows.map((r) => r[k] ?? 0))
+    if (c.originalSum != null && c.changeOrders != null && c.contractSum != null)
+      say(near(c.originalSum + c.changeOrders, c.contractSum), `Cover sheet: line 1 ${usd(c.originalSum)} + line 2 ${usd(c.changeOrders)} is ${usd(r2(c.originalSum + c.changeOrders))}, not the ${usd(c.contractSum)} on line 3.`)
+    if (c.contractSum != null && rows.length) say(near(c.contractSum, totalOf('C')), `Cover sheet line 3 (contract sum ${usd(c.contractSum)}) isn’t the continuation sheet’s scheduled values (${usd(totalOf('C'))}).`)
+    if (c.completedAndStored != null && rows.length) say(near(c.completedAndStored, totalOf('G')), `Cover sheet line 4 (${usd(c.completedAndStored)}) isn’t the continuation sheet’s completed and stored (${usd(totalOf('G'))}).`)
+    if (c.retainageTotal != null && (t?.I != null || rows.some((r) => r.I != null))) say(near(c.retainageTotal, totalOf('I')), `Cover sheet line 5 (retainage ${usd(c.retainageTotal)}) isn’t the continuation sheet’s retainage (${usd(totalOf('I'))}).`)
+    if (c.completedAndStored != null && c.retainageTotal != null && c.earnedLessRetainage != null)
+      say(near(c.completedAndStored - c.retainageTotal, c.earnedLessRetainage), `Cover sheet: line 4 less line 5 is ${usd(r2(c.completedAndStored - c.retainageTotal))}, not the ${usd(c.earnedLessRetainage)} on line 6.`)
+    if (c.earnedLessRetainage != null && c.previousCertificates != null && c.due != null)
+      say(near(c.earnedLessRetainage - c.previousCertificates, c.due), `Cover sheet: line 6 less line 7 is ${usd(r2(c.earnedLessRetainage - c.previousCertificates))}, not the ${usd(c.due)} on line 8.`)
+    if (c.contractSum != null && c.earnedLessRetainage != null && c.balanceToFinish != null)
+      say(near(c.contractSum - c.earnedLessRetainage, c.balanceToFinish), `Cover sheet: line 3 less line 6 is ${usd(r2(c.contractSum - c.earnedLessRetainage))}, not the ${usd(c.balanceToFinish)} on line 9.`)
+  }
+
+  // Retainage held against what the contract's rates come to on the work and stored material shown.
+  const full = coverOf(sheet)
+  const work = (rates?.work ?? []).filter((x) => Number.isFinite(x))
+  if (rates && work.length && full.completedAndStored > 0 && (c?.retainageTotal != null || t?.I != null || rows.some((r) => r.I != null))) {
+    const stored = t?.F ?? sum(rows.map((r) => r.F))
+    const at = (rate: number) => r2(((full.completedAndStored - stored) * rate) / 100 + (stored * rates.stored) / 100)
+    const lo = at(Math.min(...work)), hi = at(Math.max(...work))
+    // Rounded line by line and month by month, it drifts by dollars; a wrong rate is off by far more.
+    const tol = full.completedAndStored * 0.0005 + rows.length
+    if (full.retainageTotal < lo - tol || full.retainageTotal > hi + tol) {
+      const held = (full.retainageTotal / full.completedAndStored) * 100
+      out.push({ kind: 'math', page: 1, text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. At the contract’s ${work.length > 1 && lo !== hi ? `${pc(Math.min(...work))}–${pc(Math.max(...work))}` : pc(work[0])}${stored > 0.005 ? ` on work and ${rates.stored ? pc(rates.stored) : '0%'} on stored material` : ''} it comes to ${lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`}.` })
+    }
+  }
+  return out
+}
+
+const COL: Record<'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I', string> = {
+  C: 'Scheduled value', D: 'From previous', E: 'This period', F: 'Stored', G: 'Completed and stored', H: 'Balance to finish', I: 'Retainage',
+}
+
+// ── against the application before ──
+
+const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+const sameItem = (a: string | null, b: string | null) => !!a && !!b && norm(a).replace(/^0+(?=\d)/, '') === norm(b).replace(/^0+(?=\d)/, '')
+/** How alike two descriptions are, 0 to 1, by the words they share. */
+function alike(a: string, b: string): number {
+  const wa = new Set(a.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)), wb = new Set(b.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean))
+  if (!wa.size || !wb.size) return 0
+  let n = 0
+  for (const w of wa) if (wb.has(w)) n++
+  return n / Math.max(wa.size, wb.size)
+}
+
+/**
+ * Each row of this sheet paired with its row on the sheet before: by item number where the
+ * description still fits, otherwise by description — so a schedule renumbered or added to between
+ * applications is still followed line by line. -1 where a row is new.
+ */
+export function pairRows(now: SheetRow[], before: SheetRow[]): number[] {
+  const taken = new Set<number>()
+  const out = now.map(() => -1)
+  now.forEach((r, i) => {
+    const k = before.findIndex((b, j) => !taken.has(j) && sameItem(r.item, b.item) && (norm(r.name) === norm(b.name) || alike(r.name, b.name) >= 0.5))
+    if (k >= 0) { out[i] = k; taken.add(k) }
+  })
+  // Same words, another number: the nearest one not yet taken, in order.
+  now.forEach((r, i) => {
+    if (out[i] >= 0) return
+    const k = before.findIndex((b, j) => !taken.has(j) && norm(r.name) === norm(b.name) && norm(r.name) !== '')
+    if (k >= 0) { out[i] = k; taken.add(k) }
+  })
+  // What is left with the same number: a line renamed where it stands.
+  now.forEach((r, i) => {
+    if (out[i] >= 0) return
+    const k = before.findIndex((b, j) => !taken.has(j) && sameItem(r.item, b.item) && near(r.D, b.D + b.E))
+    if (k >= 0) { out[i] = k; taken.add(k) }
+  })
+  return out
+}
+
+export interface Before {
+  number: number
+  sheet: Sheet
+  /** What was certified on it, where that is not what was asked. */
+  certified?: number | null
+}
+
+/** Does it carry on from the application before? */
+export function checkCarry(sheet: Sheet, before: Before): Issue[] {
+  const out: Issue[] = []
+  const rows = sheet.rows, was = before.sheet.rows
+  if (!rows.length || !was.length) return out
+  const pair = pairRows(rows, was)
+  const bad: SheetRow[] = [], fresh: SheetRow[] = []
+  rows.forEach((r, i) => {
+    if (r.unsure) return
+    const b = pair[i] >= 0 ? was[pair[i]] : null
+    if (!b) { if (!near(r.D, 0)) fresh.push(r); return }
+    if (!b.unsure && !near(r.D, b.D + b.E) && !near(r.D, b.G)) bad.push(r)
+  })
+  const idx = (rs: SheetRow[]) => rs.map((r) => rows.indexOf(r))
+  for (const r of bad.slice(0, 3)) {
+    const b = was[pair[rows.indexOf(r)]]
+    out.push({ kind: 'carry', text: `${label(r)}: “from previous” is ${usd(r.D)}; Application ${before.number} had ${usd(r2(b.D + b.E))} completed on it.`, rows: [rows.indexOf(r)], ...(r.page ? { page: r.page } : {}) })
+  }
+  if (bad.length > 3) out.push({ kind: 'carry', text: `${list(bad.slice(3))}: “from previous” isn’t what Application ${before.number} had completed.`, rows: idx(bad.slice(3)) })
+  if (fresh.length) out.push({ kind: 'carry', text: `${list(fresh)} ${fresh.length === 1 ? 'isn’t' : 'aren’t'} on Application ${before.number} but ${fresh.length === 1 ? 'shows' : 'show'} work from previous applications.`, rows: idx(fresh) })
+
+  // Line 7 is what the last certificate came to.
+  const c = sheet.cover, pcv = coverOf(before.sheet)
+  if (c?.previousCertificates != null) {
+    const cut = before.certified != null ? r2(pcv.due - before.certified) : 0
+    const expect = r2(pcv.earnedLessRetainage - cut)
+    if (!near(c.previousCertificates, expect)) {
+      out.push({ kind: 'carry', page: 1, text: `Cover sheet line 7 (previous certificates) is ${usd(c.previousCertificates)}; Application ${before.number} ${cut ? `was certified to ${usd(expect)}` : `came to ${usd(expect)} on its line 6`}.` })
+    }
+  }
+  return out
+}
+
+/** What changed in the schedule of values since the application before. */
+export interface ScheduleChange {
+  added: SheetRow[]
+  removed: SheetRow[]
+  changed: { row: SheetRow; was: number }[]
+  /** The schedule's total, then and now. */
+  totalWas: number
+  total: number
+}
+export function scheduleChanges(sheet: Sheet, before: Sheet): ScheduleChange | null {
+  const rows = sheet.rows, was = before.rows
+  if (!rows.length || !was.length) return null
+  const pair = pairRows(rows, was)
+  const kept = new Set(pair.filter((k) => k >= 0))
+  const added = rows.filter((r, i) => pair[i] < 0 && (r.C !== 0 || r.G !== 0))
+  const removed = was.filter((b, j) => !kept.has(j) && (b.C !== 0 || b.G !== 0))
+  const changed = rows.map((r, i) => ({ row: r, was: pair[i] >= 0 ? was[pair[i]].C : r.C })).filter((x) => !near(x.row.C, x.was, 0.005))
+  if (!added.length && !removed.length && !changed.length) return null
+  return { added, removed, changed, totalWas: before.total?.C ?? sum(was.map((r) => r.C)), total: sheet.total?.C ?? sum(rows.map((r) => r.C)) }
+}
+
+// ── what is being billed ──
+
+export interface Progress {
+  /** Index into the sheet's rows. */
+  index: number
+  row: SheetRow
+  /** % complete before this application and with it. */
+  before: number
+  now: number
+  /** Work and stored material asked for this period. */
+  asked: number
+}
+
+/** The lines this application bills: work this period, or stored material that was not stored before. */
+export function billedLines(sheet: Sheet, before?: Sheet | null): Progress[] {
+  const pair = before ? pairRows(sheet.rows, before.rows) : null
+  const out: Progress[] = []
+  sheet.rows.forEach((r, index) => {
+    const storedBefore = pair && pair[index] >= 0 ? before!.rows[pair[index]].F : 0
+    // Stored material that has since gone into the work is not asked for twice; only what is newly stored is.
+    const newStored = Math.max(0, before ? r2(r.F - storedBefore) : r.F)
+    if (near(r.E, 0, 0.005) && near(newStored, 0, 0.005)) return
+    const pctOf = (n: number) => (r.C > 0 ? (n / r.C) * 100 : 0)
+    out.push({ index, row: r, before: pctOf(r.G - r.E - newStored), now: pctOf(r.G), asked: r2(r.E + newStored) })
+  })
+  return out
+}
+
+/** A row's key in a review: its item number and name, which is what stays put if the PDF is read again. */
+export const rowKey = (r: SheetRow) => `${r.item ?? ''}|${norm(r.name)}`
+
+export interface Review {
+  /** % complete the reviewer will certify on a line, by row key, where it is less than what was asked. */
+  observed?: Record<string, number>
+  /** The amount certified, where it was typed rather than worked out. */
+  amount?: number | null
+  /** Where the certified, signed PDF is kept. */
+  signedPath?: string
+  signedBy?: string
+  signedOn?: string
+}
+
+export interface Certified {
+  asked: number
+  /** What the lines marked down take off the work completed, before retainage. */
+  cut: number
+  /** The amount to certify. */
+  amount: number
+  /** Each marked-down line: what it asked, what is certified, and the difference. */
+  lines: { row: SheetRow; askedPct: number; pct: number; cut: number; net: number }[]
+}
+
+/**
+ * The amount to certify: what was asked, less each marked-down line's difference net of the
+ * retainage that would have been held on it. A typed amount stands in for the worked one.
+ */
+export function certifiedAmount(sheet: Sheet, review: Review | null | undefined, retainageRate = 0): Certified {
+  const c = coverOf(sheet)
+  const whole = Number.isInteger(c.due)
+  const lines: Certified['lines'] = []
+  for (const r of sheet.rows) {
+    const p = review?.observed?.[rowKey(r)]
+    if (p == null || !(r.C > 0)) continue
+    const askedPct = (r.G / r.C) * 100
+    if (p >= askedPct - 0.005) continue
+    // No less than what earlier applications already paid on the line; to the dollar on a sheet kept in dollars.
+    const allowed = Math.max(r.D, whole && Number.isInteger(r.G) ? Math.round((r.C * p) / 100) : Math.round(r.C * p) / 100)
+    const cut = r2(Math.max(0, r.G - allowed))
+    if (!cut) continue
+    const rate = r.I != null && r.G > 0 ? r.I / r.G : retainageRate / 100
+    lines.push({ row: r, askedPct, pct: (allowed / r.C) * 100, cut, net: r2(cut * (1 - rate)) })
+  }
+  const cut = sum(lines.map((l) => l.cut))
+  const worked = c.due - sum(lines.map((l) => l.net))
+  const amount = review?.amount != null ? review.amount : whole ? Math.round(worked) : r2(worked)
+  return { asked: c.due, cut, amount, lines }
+}
+
+/** Why the amount certified is not the amount applied for, in a sentence a line, for the record. */
+export function explanation(cert: Certified): string {
+  if (near(cert.amount, cert.asked, 0.005)) return ''
+  const parts = cert.lines.map((l) => `${l.row.item ? `Line ${l.row.item} ` : ''}${l.row.name}: certified at ${pc(l.pct)} complete (applied for ${pc(l.askedPct)}), ${usd(l.cut)} less`)
+  return `Amount certified ${usd(cert.amount)}; amount applied for ${usd(cert.asked)}.${parts.length ? ` ${parts.join('; ')}.` : ''}`
+}

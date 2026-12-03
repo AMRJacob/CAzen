@@ -13,7 +13,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(channel='chrome'); ctx=b.new_context(viewport={'width':1440,'height':900}); install(ctx,ex); signed_in(ctx)
     pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.click('td.p-name'); pg.wait_for_selector('.overview'); pg.goto(BASE+'#/pay'); pg.wait_for_timeout(1500)
-    pg.locator('.tabs button').filter(has_text=re.compile('2')).first.click(); pg.wait_for_timeout(800)
+    by_hand(pg, 2); pg.wait_for_timeout(800)
     print('rows:'); [print('  ',t) for t in pg.evaluate("[...document.querySelectorAll('.pay-703 tbody tr')].map(r=>(r.className||'line')+': '+r.innerText.replace(/\\s+/g,' ').trim().slice(0,110))")]
     print('per-line approval notes:',pg.locator('.pay-703 .pay-co-when').count(),'| heading date:',repr(pg.input_value('.pay-703-cohead .pay-co-date')))
     pg.fill('.pay-703-cohead .pay-co-date','2026-11-02'); pg.keyboard.press('Enter'); pg.wait_for_timeout(1000)

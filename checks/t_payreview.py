@@ -1,0 +1,53 @@
+"""Pay applications: PDFs dropped and filed by their own number; the review (the math, what is billed,
+the amount); a line marked down; a signature; certify writes the amount, signature and date on the PDF.
+PDFS=a.pdf,b.pdf runs it on other applications instead of the two made-up ones (python3 make_payapps.py).
+PREMIG=1 runs it against the database as it was before migration 0062: the review is kept with the PDF's
+figures and the signature in the browser."""
+import os, math
+from paystand import *
+pdfs=os.environ.get('PDFS','payapp1.pdf,payapp2.pdf').split(',')
+PRE=bool(os.environ.get('PREMIG'))
+be=PayBackend(contract=False, migrated=not PRE)
+rev=lambda a: a.get('review') or (a.get('pdf_read') or {}).get('review') or {}
+with sync_playwright() as p:
+    b=p.chromium.launch(); ctx=b.new_context(viewport={'width':1440,'height':900}, accept_downloads=True); be.install(ctx)
+    pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
+    pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.click('td.p-name'); pg.wait_for_selector('.overview'); pg.goto(BASE+'#/pay'); pg.wait_for_selector('.pay-drop')
+    print('no contract yet:',pg.inner_text('.pay-drop').replace('\n',' | ')[:70],'|',pg.inner_text('.pay-first')[:60])
+    pg.set_input_files('input[type=file][multiple]',pdfs)
+    pg.wait_for_function("document.querySelectorAll('.pay-reading li.done').length===%d"%len(pdfs), timeout=300000); pg.wait_for_timeout(400)
+    print('contract set up from the cover sheet:',be.contracts[0]['original_sum'],'| retainage',be.contracts[0]['retainage_work'],'| schedule lines added:',len(be.sov))
+    print('filed:',[(a['number'],a['period_to'],len(a['pdf_read']['sheet']),bool(a['pdf_read'].get('certAt'))) for a in be.apps],'| PDFs kept:',len(be.blobs))
+    print('list:',[t.replace('\t',' | ') for t in pg.locator('.pay-apps tbody tr').all_inner_texts()])
+    # the same PDF again asks before replacing
+    pg.set_input_files('input[type=file][multiple]',pdfs[-1:]); pg.wait_for_selector('.pay-reading li.ask',timeout=120000); print('again:',pg.inner_text('.pay-reading li.ask').replace('\n',' | '))
+    pg.click('.pay-reading li.ask button:has-text("Leave it")')
+    pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev'); pg.wait_for_timeout(300)
+    print('head:',pg.inner_text('.payrev-figures').replace('\n',' | '))
+    print('math:',pg.inner_text('.payrev-verdict >> nth=0')); [print('  -',t.replace('\n',' / ')) for t in pg.locator('.payrev-issues li').all_inner_texts()]
+    print('billed:',[t.replace('\t',' | ').replace('\n',' ') for t in pg.locator('.payrev-billed tbody tr').all_inner_texts()])
+    pg.click('.payrev-issues button >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked'); pg.wait_for_timeout(1200)
+    print('PDF beside:',pg.locator('.sheet-viewer.docked').count()==1,'| the review still fits:',pg.evaluate("(()=>{const r=document.querySelector('.payrev-head').getBoundingClientRect(),v=document.querySelector('.sheet-viewer.docked').getBoundingClientRect();return r.right<=v.left+1})()"))
+    pg.screenshot(path='payreview_beside.png'); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
+    row=pg.locator('.payrev-billed tbody tr').last; row.locator('input').fill('1'); row.locator('input').blur(); pg.wait_for_timeout(600)
+    print('marked down:',row.inner_text().replace('\t',' | ').replace('\n',' '),'|',pg.inner_text('.payrev-certify').replace('\n',' | ')[:150])
+    pg.screenshot(path='payreview.png',full_page=True)
+    pg.click('button:has-text("Certify and sign")'); pg.wait_for_selector('.sig-pad'); pg.wait_for_timeout(800)
+    box=pg.locator('.sig-pad').bounding_box(); pg.mouse.move(box['x']+30,box['y']+90); pg.mouse.down()
+    for i in range(1,70): pg.mouse.move(box['x']+30+i*5,box['y']+90+40*math.sin(i/5.0))
+    pg.mouse.up(); pg.click('button:has-text("Keep this signature")'); pg.wait_for_selector('.certify-sheet img.certify-mark'); pg.wait_for_timeout(400)
+    sheet=pg.locator('.certify-sheet').bounding_box(); cv=pg.evaluate("(()=>{const c=document.querySelector('.certify-sheet canvas');return c.width/c.height})()")
+    print('signature kept with the account:',bool(be.signature),'| in this browser:',bool(pg.evaluate("localStorage.getItem('cazen.signature')")),'| page shown in its own shape:',abs(sheet['width']/sheet['height']-cv)<0.01)
+    # drag the date a little, as on a form laid out differently
+    d=pg.locator('.certify-text').nth(1).bounding_box(); pg.mouse.move(d['x']+10,d['y']+5); pg.mouse.down(); pg.mouse.move(d['x']+40,d['y']+5,steps=4); pg.mouse.up()
+    print('date dragged:',round(pg.locator('.certify-text').nth(1).bounding_box()['x']-d['x']))
+    pg.screenshot(path='payreview_certify.png')
+    with pg.expect_download() as dl: pg.click('button:has-text("Certify and download")')
+    dl.value.save_as('payreview_signed.pdf'); pg.wait_for_selector('.payrev .tag:has-text("Certified")'); pg.wait_for_timeout(500)
+    a=be.apps[-1]; print('downloaded:',dl.value.suggested_filename,'| status:',a['status'],a['certified_sum'],'| signed copy kept:',bool(rev(a).get('signedPath')),'| by',rev(a).get('signedBy'))
+    print('certified:',pg.inner_text('.payrev-certify').replace('\n',' | '))
+    pg.click('button:has-text("Uncertify")'); pg.click('.notice button.primary'); pg.wait_for_timeout(500); print('uncertified:',be.apps[-1]['status'],be.apps[-1]['certified_sum'],'| mark-down kept:',rev(be.apps[-1]).get('observed'))
+    print('errors:',errs); b.close()
+import subprocess
+try: print('signed PDF, page 1 text added:',[l for l in subprocess.run(['pdftotext','-f','1','-l','1','payreview_signed.pdf','-'],capture_output=True,text=True).stdout.split('\n') if '$' in l and l.count('.')==1][-1:], '| images on it:', subprocess.run(['pdfimages','-list','-f','1','-l','1','payreview_signed.pdf'],capture_output=True,text=True).stdout.count('image'))
+except Exception as e: print('(pdftotext not here)',e)

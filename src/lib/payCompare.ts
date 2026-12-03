@@ -17,6 +17,14 @@ export interface PdfRead {
   g702At?: import('./payTable').TableRead['g702At']
   total?: PdfLine
   lines: Record<string, PdfLine>
+  /** The continuation sheet row by row as printed, in the PDF's order (src/lib/payReview.ts). */
+  sheet?: import('./payReview').SheetRow[]
+  /** Item numbers that should have been on the sheet and were not read. */
+  missing?: string[]
+  /** The review, kept here only while the database has no column for it (see setReview). */
+  review?: import('./payReview').Review
+  /** Where the architect's certificate is filled in on the cover sheet. */
+  certAt?: import('./payTable').CertAt
 }
 
 export type PdfCol = keyof PdfLine

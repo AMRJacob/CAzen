@@ -88,7 +88,8 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark }: {
   // Each ask is answered once, as soon as its page is laid out (an ask made on opening waits for it).
   const answered = useRef(0)
   useEffect(() => {
-    if (!goTo.ask || answered.current === goTo.ask) return
+    // Not before every page's own shape is known: a page above that turns out taller or flatter moves this one.
+    if (!goTo.ask || answered.current === goTo.ask || aspects.length < pages) return
     const el = scroller.current
     const p = el?.querySelector<HTMLElement>(`.ps-page[data-n="${goTo.page}"]`)
     if (el && p) {

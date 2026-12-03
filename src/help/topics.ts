@@ -12,7 +12,7 @@ const DEMO = 'help-demo/'   // made-up PDFs served beside the stand-in build, fo
 const OPEN_SHEET = { click: '[data-help="sheet-row"]' }
 const OPEN_FIELD_PAGE = { click: '.nb-toc-title' }
 const OPEN_PUNCH = { click: '.pb-list' }
-const LAST_APP = { click: '.tabs button:last-child' }
+const LAST_APP = { click: '.pay-apps tbody tr' }
 
 export const TOPICS: HelpTopic[] = [
   // ---------------------------------------------------------------- Getting around
@@ -278,47 +278,47 @@ export const TOPICS: HelpTopic[] = [
   {
     id: 'pay-from-pdf',
     area: 'pay',
-    title: 'Start a pay application from the contractor’s PDF',
-    summary: 'Drop the contractor’s application — printed or scanned — and this period is read from it for checking before anything is kept.',
-    keywords: ['pay application', 'pay app', 'g702', 'g703', 'pdf', 'scan', 'new application', 'read', 'contractor'],
+    title: 'Add pay applications from the contractor’s PDFs',
+    summary: 'Drop the contractor’s applications — printed or scanned, one or several — and each is read and filed under its own application number.',
+    keywords: ['pay application', 'pay app', 'g702', 'g703', 'pdf', 'scan', 'new application', 'read', 'contractor', 'upload', 'drop'],
     steps: [
-      { text: 'On Pay Applications, click New application.', route: '/pay', target: '[data-help="pay-new"]', missing: 'This appears once a contract is set up.' },
-      { text: 'Drop the contractor’s PDF on the box, or click to choose it. Start it without a PDF makes a blank application.', setup: [{ click: '[data-help="pay-new"]' }], target: '.pay-new .drop-spot' },
-      { text: 'The PDF opens beside what was read from it. Each line is found by its item number and checked by its own arithmetic and against the printed grand totals; anything to check is in red with the reason. Click a line to see it on the PDF.', setup: [{ click: '.pay-new .pad-head .link' }, LAST_APP, { file: 'input.pay-read-file', url: DEMO + 'g703.pdf' }], target: '.pay-read-side', missing: 'This appears once a PDF has been read.' },
-      { text: 'Correct anything read wrong, then Put these in the application.', target: '.pay-read-side .primary', missing: 'This appears once a PDF has been read.' },
+      { text: 'On Pay Applications, drop the contractor’s PDFs on the box, or click it to choose them. Several can go in at once.', route: '/pay', target: '[data-help="pay-new"]', missing: 'This is on a computer; a phone shows the list only.' },
+      { text: 'Each PDF is read and lands in the list by the application number printed on it. Dropping a single PDF opens its review straight away.', target: '[data-help="pay-list"]', missing: 'This appears once there is an application.' },
+      { text: 'Click an application to review it.', target: '[data-help="pay-list"]', missing: 'This appears once there is an application.' },
     ],
     notes: [
-      'Only this period and stored materials are taken from the PDF. Everything else — totals, retainage, the G702 — is worked out by CAzen and set against what the PDF says.',
-      'The PDF is kept with the application; “Show the PDF side by side” opens it beside the figures later.',
+      'On a project with no contract yet, the first PDF sets it up from its own cover sheet.',
+      'A PDF for an application that already has one asks before taking its place.',
+      'The PDFs are kept with the project’s files, under Pay Applications.',
     ],
   },
   {
     id: 'pay-review',
     area: 'pay',
-    title: 'Review, round and certify an application',
-    summary: 'Enter or correct this period, match the contractor’s rounding, and certify.',
-    keywords: ['certify', 'retainage', 'rounding', 'g703', 'this period', 'stored', 'uncertify', 'delete application', 'differs'],
+    title: 'Review, certify and sign an application',
+    summary: 'Three things on one page: whether the figures add up, what is billed against how far along the work is, and the amount to certify.',
+    keywords: ['certify', 'sign', 'signature', 'retainage', 'math', 'percent complete', 'progress', 'this period', 'stored', 'uncertify', 'delete application', 'amount certified'],
     steps: [
-      { text: 'Choose the application from the tabs. Its G702 figures are worked out from the continuation sheet below.', route: '/pay', setup: [LAST_APP], target: '.tabs', missing: 'This appears once a contract is set up.' },
-      { text: 'Type this period and stored materials straight into the G703. Read this period from the contractor’s PDF fills them from the PDF.', target: '.pay-703', missing: 'This appears once an application is started.' },
-      { text: 'Right-click a column heading (G, %, H or I) to round it as the contractor does; right-click a single cell to round it on its own. Rounded figures are blue, with the exact figure on hover.', target: '.pay-703 .pay-703-sub', missing: 'This appears once an application is started.' },
-      { text: 'When it agrees, click Certify. A certified application can be uncertified to correct it; only the last application can be deleted.', target: '[data-help="pay-certify"]', missing: 'This appears on a draft application.' },
+      { text: 'The math: every row, the column totals and the cover sheet are checked, and “from previous” and line 7 are checked against the application before. Anything that doesn’t agree is listed; Show on the PDF opens the contractor’s PDF beside it.', route: '/pay', setup: [LAST_APP], target: '[data-help="pay-math"]', missing: 'Open an application first.' },
+      { text: 'Billed this period lists only the lines being billed, each with where it stood and where it says it is now. To certify less on a line, type the % complete you’ll certify.', target: '[data-help="pay-progress"]', missing: 'Open an application first.' },
+      { text: 'The amount to certify follows the lines marked down. Certify and sign shows the cover sheet with the amount, your signature and the date in place — drag any of them if the form is laid out differently — then downloads the signed PDF.', target: '[data-help="pay-certify"]', missing: 'Open an application first.' },
+      { text: 'Your signature is kept in Settings → Signature: sign in the box, or use a picture of your signature. It is yours alone.', noShot: true },
     ],
     notes: [
-      'When an application was read from a PDF, “Against the contractor’s PDF” lists every figure that differs, grouped by cause, and the cells are red on the sheet.',
-      'Ctrl- or Shift-click lines on the G703 to choose several, then right-click to mark them as change order lines or headings.',
+      'A certified application can be uncertified to correct it; only the last application can be deleted.',
+      'When the schedule of values changed since the application before, the changed lines are listed under The math.',
+      'An application with no PDF is entered by hand from the foot of the Pay Applications page.',
     ],
   },
   {
     id: 'pay-change-orders',
     area: 'pay',
-    title: 'Put change orders on the pay application',
-    summary: 'Bring change orders from the change register onto the schedule of values.',
+    title: 'Change orders on a pay application',
+    summary: 'How a change order shows on an application read from the contractor’s PDF, and on one entered by hand.',
     keywords: ['change order', 'co', 'schedule of values', 'sov', 'contract sum', 'proposal request', 'pr'],
     steps: [
-      { text: 'On a draft application, change orders in Change Documents that are not on the schedule of values are listed above Add a line. Click one to add it as a line with its figure.', route: '/pay', setup: [LAST_APP], target: '.pay-from-chip', missing: 'This appears when the change register has a change order not yet on the schedule of values.' },
-      { text: 'A change order’s lines sit together under a heading row on the G703, with its approval date typed once there.', noShot: true },
-      { text: 'To add lines already on the sheet to a change order, Ctrl-click them, right-click and choose the change order.', noShot: true },
+      { text: 'On an application read from a PDF, the contract sum and change orders are the cover sheet’s own. Lines added or changed since the application before are listed under The math — “Schedule of values changed”.', noShot: true },
+      { text: 'On an application entered by hand (Edit the figures), change orders in Change Documents that are not on the schedule of values are listed above Add a line; click one to add it.', noShot: true },
     ],
     notes: ['Contracts shows a pill for each change order that opens to its lines and the proposal requests it covers.'],
   },
@@ -329,9 +329,9 @@ export const TOPICS: HelpTopic[] = [
     summary: 'The contractor, contract sum, retainage and schedule of values a project’s pay applications are made against.',
     keywords: ['contract', 'schedule of values', 'sov', 'retainage', 'contract sum', 'set up', 'second contract'],
     steps: [
-      { text: 'On a project with no contract, Pay Applications opens on setting one up; on one that has a contract, Add another contract starts another.', route: '/pay', target: '.pay-another', missing: 'Shown on Pay Applications.' },
-      { text: 'Enter the contractor, contract sum and retainage, and paste the schedule of values from a spreadsheet or the G703. Its total is checked against the contract sum before it is kept.', noShot: true },
-      { text: 'Or skip the pasting: the first application read from the contractor’s PDF offers its lines as the schedule of values.', noShot: true },
+      { text: 'On a project with no contract, drop the contractor’s first pay application on Pay Applications: the contract is set up from its cover sheet — original sum, and retainage as it is being held.', route: '/pay', target: '[data-help="pay-new"]', missing: 'Shown on Pay Applications, on a computer.' },
+      { text: 'Or choose Set it up by hand: enter the contractor, contract sum and retainage, and paste the schedule of values from a spreadsheet or the G703.', noShot: true },
+      { text: 'Retainage rates and milestones are under Schedule, trades and retainage at the foot of the page. Add another contract starts a second one.', noShot: true },
     ],
   },
   {

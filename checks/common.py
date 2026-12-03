@@ -42,3 +42,10 @@ def heading_menu(pg, ctx, heading_sel, item, touch=False):
         pg.locator(heading_sel).first.click(button='right'); pg.wait_for_timeout(200)
         pg.click(f'.nbd-menu button:has-text("{item}")')
     pg.wait_for_timeout(400)
+
+def by_hand(pg, number):
+    """An application entered by hand, opened on its full sheet: its row on Pay applications, then Edit the figures."""
+    if pg.locator('.payrev-top').count(): pg.locator('.payrev-top button').first.click(); pg.wait_for_timeout(200)
+    if pg.locator('.payrev-top').count(): pg.locator('.payrev-top button').first.click(); pg.wait_for_timeout(200)
+    pg.locator('.pay-apps tbody tr').filter(has=pg.locator('td:first-child strong', has_text=re.compile('^%s$' % number))).first.click()
+    pg.wait_for_selector('.payrev'); pg.locator('.payrev-tools button', has_text=re.compile('Edit the figures|See the full sheet')).click(); pg.wait_for_selector('.pay-702')

@@ -10,7 +10,7 @@ with sync_playwright() as p:
     pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.click('td.p-name'); pg.wait_for_selector('.overview'); pg.goto(BASE+'#/pay'); pg.wait_for_timeout(1500)
     tabs=pg.locator('.tabs button').all_inner_texts(); print('tabs',tabs[:6])
-    pg.locator('.tabs button').filter(has_text=re.compile('2')).first.click(); pg.wait_for_timeout(800)
+    by_hand(pg, 2); pg.wait_for_timeout(800)
     print('offered:',pg.locator('.pay-from-chip').all_inner_texts())
     pg.click('.pay-from-chip'); pg.wait_for_timeout(300)
     print('filled:',[i.input_value() for i in pg.locator('.pay-add-fields input').all()])

@@ -1,0 +1,165 @@
+import type { TableRead } from './payTable'
+import type { PdfRead } from './payCompare'
+import type { Application, Figures } from './payapps'
+import { pairRows, sheetFromTable, type Sheet, type SheetRow } from './payReview'
+import { addSovLines, loadContract, newApplication, setApplication, setLinesMany, setReview, setSovLine, type LoadedContract } from './payappsDb'
+import { putFile, safeName, SECTIONS, type ProjectStore } from './files'
+import { today } from './dates'
+
+/**
+ * Filing a contractor's application as it was read off its PDF.
+ *
+ * The PDF says which application it is, so it goes where its number puts it — a new application,
+ * or the one already there with that number. Its sheet is kept as printed (that is what gets
+ * reviewed), the PDF is kept with the project's files, and the schedule of values the rest of
+ * CAzen reads — the schedule page, the trades board, the overview — is brought into line with it
+ * without anything being asked: lines are matched by number and name, lines the PDF has and the
+ * schedule does not are added, and each line's completed work is made to come to what the PDF shows.
+ */
+
+/** The sheet an application is reviewed from: as its PDF printed it, or — entered by hand — as CAzen works it out. */
+export function sheetOf(app: Application, data: LoadedContract, figures: Figures | undefined): { sheet: Sheet; source: 'pdf' | 'hand' } {
+  const pdf = app.pdf_read
+  if (pdf?.sheet?.length) {
+    return { source: 'pdf', sheet: { rows: pdf.sheet, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}) } }
+  }
+  // A PDF read before sheets were kept whole: its lines, in the schedule's order.
+  if (pdf && Object.keys(pdf.lines ?? {}).length) {
+    const rows: SheetRow[] = data.lines.filter((l) => pdf.lines[l.id]).map((l) => {
+      const p = pdf.lines[l.id]
+      return { item: l.item_no, name: l.description, id: l.id, C: p.C ?? 0, D: p.D ?? 0, E: p.E ?? 0, F: p.F ?? 0, G: p.G ?? 0, H: p.H ?? 0, ...(p.pct != null ? { pct: p.pct } : {}), ...(p.I != null ? { I: p.I } : {}) }
+    })
+    return { source: 'pdf', sheet: { rows, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}) } }
+  }
+  const f = figures
+  if (!f) return { source: 'hand', sheet: { rows: [] } }
+  const g = f.g702
+  return {
+    source: 'hand',
+    sheet: {
+      rows: f.lines.map((x) => ({ item: x.line.item_no, name: x.line.description, id: x.line.id, C: x.line.scheduled_value, D: x.previous, E: x.thisPeriod, F: x.stored, G: x.toDate, H: x.balance, pct: x.percent, I: x.retainage })),
+      total: { C: f.totals.scheduled, D: f.totals.previous, E: f.totals.thisPeriod, F: f.totals.stored, G: f.totals.toDate, H: f.totals.balance, I: f.totals.retainage },
+      cover: { originalSum: g.originalSum, changeOrders: g.changeOrders, contractSum: g.contractSum, completedAndStored: g.completedAndStored, retainageTotal: g.retainageTotal, earnedLessRetainage: g.earnedLessRetainage, previousCertificates: g.previousCertificates, due: g.due, balanceToFinish: g.balanceToFinish },
+    },
+  }
+}
+
+export type Filed = { filed: { id: string; number: number; replaced: boolean } } | { exists: Application }
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+
+/**
+ * File one application read off a PDF. If its number is already here with a PDF, nothing is done
+ * and the application is handed back, unless `replace` says to put this one in its place.
+ */
+export async function fileApplication(project: ProjectStore, contractId: string, table: TableRead, bytes: Uint8Array, fileName: string, replace = false): Promise<Filed> {
+  let data = await loadContract(contractId)
+  const sheet = sheetFromTable(table)
+  const last = data.applications[data.applications.length - 1]?.number ?? 0
+  const read = Number(table.application)
+  const number = Number.isInteger(read) && read > 0 ? read : last + 1
+  const existing = data.applications.find((a) => a.number === number)
+  if (existing?.pdf_read && !replace) return { exists: existing }
+
+  const period = table.periodTo ?? table.appliedOn ?? existing?.period_to ?? today()
+  const id = existing?.id ?? await newApplication(contractId, number, period)
+  const path = await putFile(project, bytes, `${project.id}/payapps/${id}-${Date.now().toString(36)}.pdf`, {
+    dirs: [SECTIONS.payApps, `Application ${number}`],
+    name: safeName(`${period} Application ${number} - contractor - ${fileName.replace(/\.pdf$/i, '')}`) + '.pdf',
+  })
+
+  // The schedule of values brought into line. A failure here leaves the application reviewable.
+  let rows = sheet.rows
+  try { rows = await matchLedger(data, sheet) } catch { /* the review does not need it */ }
+
+  const pdf: PdfRead = {
+    file: fileName, path, read_at: new Date().toISOString(),
+    ...(table.application ? { application: table.application } : {}),
+    ...(table.periodTo ? { periodTo: table.periodTo } : {}), ...(table.appliedOn ? { appliedOn: table.appliedOn } : {}),
+    ...(table.g702 ? { g702: table.g702 } : {}), ...(table.g702At ? { g702At: table.g702At } : {}), ...(table.certAt ? { certAt: table.certAt } : {}),
+    ...(sheet.total ? { total: sheet.total } : {}), ...(sheet.missing ? { missing: sheet.missing } : {}),
+    lines: Object.fromEntries(rows.filter((r) => r.id).map((r) => [r.id!, { C: r.C, D: r.D, E: r.E, F: r.F, G: r.G, H: r.H, ...(r.pct != null ? { pct: r.pct } : {}), ...(r.I != null ? { I: r.I } : {}) }])),
+    sheet: rows,
+  }
+  const patch = { period_to: period, applied_on: table.appliedOn ?? period, pdf_read: pdf }
+  // A PDF put in another's place starts its review again.
+  if (existing) await setReview(existing, {}, { ...patch, status: 'draft', certified_sum: null })
+  else await setApplication(id, patch as never)
+
+  try {
+    data = await loadContract(contractId)
+    await syncLedger(data)
+  } catch { /* as above */ }
+  return { filed: { id, number, replaced: !!existing } }
+}
+
+/** Each row of a sheet given the schedule-of-values line it is kept against, adding the lines the schedule lacks. */
+async function matchLedger(data: LoadedContract, sheet: Sheet): Promise<SheetRow[]> {
+  const lines = data.lines
+  // What each line had completed as of the last application on record, to tell a renamed line by.
+  const done = new Map<string, number>()
+  for (const a of data.applications) for (const [lid, b] of data.billed.get(a.id) ?? []) done.set(lid, (done.get(lid) ?? 0) + b.this_period)
+  const asRows: SheetRow[] = lines.map((l) => ({ item: l.item_no, name: l.description, C: l.scheduled_value, D: done.get(l.id) ?? 0, E: 0, F: 0, G: 0, H: 0 }))
+  const pair = pairRows(sheet.rows, asRows)
+  const out = sheet.rows.map((r, i) => (pair[i] >= 0 ? { ...r, id: lines[pair[i]].id } : { ...r }))
+
+  // A heading on record that the PDF bills against is a line after all.
+  for (let i = 0; i < out.length; i++) {
+    const l = pair[i] >= 0 ? lines[pair[i]] : null
+    if (l?.is_heading && (out[i].C || out[i].G)) await setSovLine(l.id, { is_heading: false })
+  }
+  // Lines the PDF has and the schedule does not — only from a sheet whose scheduled values add up
+  // to its own total, so a misread row is not taken for a new line.
+  const fresh = out.map((r, i) => ({ r, i })).filter(({ r }) => !r.id)
+  const added = sheet.rows.reduce((n, r) => n + r.C, 0)
+  const clean = sheet.total?.C != null && Math.abs(added - sheet.total.C) < 1.005 && !sheet.missing?.length
+  if (fresh.length && clean) {
+    let sort = lines.reduce((m, l) => Math.max(m, l.sort), 0)
+    const ids = await addSovLines(data.contract.id, fresh.map(({ r }) => ({ item_no: r.item, description: r.name || 'Line', scheduled_value: 0, sort: (sort += 10) })))
+    fresh.forEach(({ i }, k) => { if (ids[k]) out[i].id = ids[k] })
+  }
+  return out
+}
+
+/**
+ * The applications' lines as the rest of CAzen reads them, made to follow the PDFs: on every
+ * application read from a PDF, each line's scheduled value and stored material are the PDF's, and
+ * its work this period is whatever brings the line's completed work to the PDF's — so the running
+ * totals are right however the contractor moves money between the sheet's columns, and whichever
+ * order the PDFs were put in.
+ */
+export async function syncLedger(data: LoadedContract): Promise<void> {
+  const running = new Map<string, number>()
+  for (const a of data.applications) {
+    const rows = a.pdf_read?.sheet
+    const billed = data.billed.get(a.id) ?? new Map()
+    if (!rows?.some((r) => r.id)) {
+      for (const [lid, b] of billed) running.set(lid, (running.get(lid) ?? 0) + b.this_period)
+      continue
+    }
+    const onPdf = new Map(rows.filter((r) => r.id).map((r) => [r.id!, r]))
+    const added = rows.reduce((n, r) => n + r.C, 0)
+    const whole = a.pdf_read?.total?.C != null && Math.abs(added - a.pdf_read.total.C) < 1.005
+    const next: { id: string; this_period: number; stored: number; scheduled: number | null }[] = []
+    for (const l of data.lines) {
+      const r = onPdf.get(l.id)
+      const before = running.get(l.id) ?? 0
+      if (r) {
+        const work = r2(r.G - r.F - before)
+        next.push({ id: l.id, this_period: work, stored: r.F, scheduled: r.C })
+        running.set(l.id, r2(before + work))
+      } else if (!l.is_heading && whole) {
+        // Not on this PDF: worth nothing on this application.
+        next.push({ id: l.id, this_period: 0, stored: 0, scheduled: 0 })
+      } else {
+        const b = billed.get(l.id)
+        if (b) running.set(l.id, before + b.this_period)
+      }
+    }
+    const changed = next.filter((n) => {
+      const b = billed.get(n.id)
+      return !b ? (n.this_period || n.stored || n.scheduled != null) : Math.abs(b.this_period - n.this_period) > 0.004 || Math.abs(b.stored - n.stored) > 0.004 || (b.scheduled ?? null) !== n.scheduled
+    })
+    await setLinesMany(a.id, changed)
+  }
+}
