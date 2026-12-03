@@ -275,6 +275,8 @@ export default function PayApps() {
               before={before} missingBefore={!before && x.app.number > 1 && x.source === 'pdf' ? x.app.number - 1 : null}
               rates={ratesOf(openAt)} last={lastOne}
               onChanged={load} onRemoved={() => { setOpen(null); load() }} onBack={() => setOpen(null)} onTrouble={setError}
+              prev={openAt > 0 ? { number: apps[openAt - 1].app.number, go: () => { setOpen(apps[openAt - 1].app.id); setByHand(false) } } : null}
+              next={openAt < apps.length - 1 ? { number: apps[openAt + 1].app.number, go: () => { setOpen(apps[openAt + 1].app.id); setByHand(false) } } : null}
               onReplace={(f) => void replaceWith(f, x.app.number)} onByHand={() => setByHand(true)} />
           </>
         )

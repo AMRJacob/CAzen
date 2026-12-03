@@ -129,6 +129,9 @@ ok('cover sheet from a scan', () => {
     '9. Balance To Finish, Plus Retainage 2 ............... 3 7.295,431.00 $854,226',
   ])
   assert.deepEqual([g.originalSum, g.changeOrders, g.contractSum, g.due, g.balanceToFinish], [8000000, 1682671, 9682671, 854226, 7295431])
+  // Lines 5a and 5b, with the rates printed before the words.
+  const r = g702From(['a. 5.00% of Completed Work $80,688.00', 'b. 0.00% of Stored Material $0.00 State of:', 'Total Retainage ......... $80,688.00'])
+  assert.deepEqual([r.rateWork, r.retainageWork, r.rateStored, r.retainageStored, r.retainageTotal], [5, 80688, 0, 0, 80688])
   // A figure with no cents is whole dollars; a small sum is not joined to what follows it.
   assert.equal(g702From(['9. Balance To Finish ...... $854,226 12/3/26']).balanceToFinish, 854226)
   assert.equal(g702From(['8. Current Payment Due ...... $8 500 copies']).due, 8)

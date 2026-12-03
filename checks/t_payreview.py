@@ -24,6 +24,8 @@ with sync_playwright() as p:
     pg.click('.pay-reading li.ask button:has-text("Leave it")')
     pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev'); pg.wait_for_timeout(300)
     print('head:',pg.inner_text('.payrev-figures').replace('\n',' | '))
+    pg.click('button:has-text("Previous pay app")'); pg.wait_for_timeout(300); a=pg.inner_text('.payrev-title h2'); print('previous →',a,'| previous again disabled:',pg.locator('button:has-text("Previous pay app")').is_disabled()); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(300); print('right arrow →',pg.inner_text('.payrev-title h2'),'| next disabled:',pg.locator('button:has-text("Next pay app")').is_disabled())
+    pg.click('text=Show the cover sheet'); print('cover sheet, as the form:',[t.replace('\t',' ').strip() for t in pg.locator('.payrev-cover-lines tr').all_inner_texts()][:4],'…',pg.locator('.payrev-cover-co tbody tr').count(),'change order rows'); pg.click('text=Hide the cover sheet')
     print('math:',pg.inner_text('.payrev-verdict >> nth=0')); [print('  -',t.replace('\n',' / ')) for t in pg.locator('.payrev-issues li').all_inner_texts()]
     print('billed:',[t.replace('\t',' | ').replace('\n',' ') for t in pg.locator('.payrev-billed tbody tr').all_inner_texts()])
     pg.click('.payrev-issues button >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked'); pg.wait_for_timeout(1200)

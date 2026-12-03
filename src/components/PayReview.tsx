@@ -24,7 +24,10 @@ import type { Project } from '../lib/types'
  * against what was seen on site; and the amount to certify. Certifying writes the amount, the
  * reviewer's signature and the date on the contractor's own PDF.
  */
-export function PayReview({ project, contractor, app, sheet, source, before, missingBefore, rates, last, onChanged, onRemoved, onBack, onTrouble, onReplace, onByHand }: {
+export function PayReview({ project, contractor, app, sheet, source, before, missingBefore, rates, last, onChanged, onRemoved, onBack, onTrouble, onReplace, onByHand, prev, next }: {
+  /** The applications either side of this one, to step through them. */
+  prev?: { number: number; go: () => void } | null
+  next?: { number: number; go: () => void } | null
   project: Project
   contractor: string | null
   app: Application
@@ -153,6 +156,17 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const [deleting, setDeleting] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const [all, setAll] = useState(false)
+  const [coverOpen, setCoverOpen] = useState(false)
+  // Left and right arrows step between applications, when nothing is being typed.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || signing || (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return
+      if (e.key === 'ArrowLeft' && prev) prev.go()
+      if (e.key === 'ArrowRight' && next) next.go()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [prev, next, signing])
 
   const pctDone = cover.contractSum > 0 ? (cover.completedAndStored / cover.contractSum) * 100 : 0
   // What is billed this period: the lines that moved, as work and as newly stored material.
@@ -165,7 +179,11 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   return (
     <div className="payrev">
       <div className="payrev-top">
-        <button className="link" onClick={onBack}>← All applications</button>
+        <span className="payrev-nav">
+          <button className="link" onClick={onBack}>← All applications</button>
+          <button className="payrev-step-to" disabled={!prev} onClick={prev?.go} title={prev ? `Application ${prev.number}` : 'This is the first application'}>‹ Previous pay app</button>
+          <button className="payrev-step-to" disabled={!next} onClick={next?.go} title={next ? `Application ${next.number}` : 'This is the latest application'}>Next pay app ›</button>
+        </span>
         <span className="payrev-tools">
           {busy && <span className="muted small" role="status">{busy}</span>}
           {pdfPath && <button className="link" onClick={() => void show(1)}>View the PDF</button>}
@@ -196,7 +214,9 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
           <h2>Application {app.number}</h2>
           <span className="muted">{[contractor, asked ? `dated ${usDate(asked)}` : null, source === 'hand' ? 'entered by hand' : null].filter(Boolean).join(' · ')}</span>
           {certified && <span className="tag">Certified</span>}
+          {source === 'pdf' && <button className="link payrev-cover-toggle" aria-expanded={coverOpen} onClick={() => setCoverOpen(!coverOpen)}>{coverOpen ? 'Hide the cover sheet' : 'Show the cover sheet'}</button>}
         </div>
+        {coverOpen && source === 'pdf' && <CoverSheet sheet={sheet} onShow={pdfPath ? () => void show(app.pdf_read?.certAt?.page ?? 1) : undefined} />}
         <div className="payrev-figures">
           <div className="payrev-ask">
             <span className="pay-figure-label">Contractor asks</span>
@@ -414,6 +434,71 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
         <CertifyPdf bytes={signing} at={app.pdf_read?.certAt} amount={cert.amount} asked={cert.asked} explain={explanation(cert)}
           title={`Certify Application ${app.number}`} onCertify={certify} onClose={() => setSigning(null)} />
       )}
+    </div>
+  )
+}
+
+/**
+ * The cover sheet as it was read, laid out as the form lays it out, to set beside the PDF. A figure
+ * the reader did not get is shown worked out from the others and marked so; one that does not agree
+ * with the lines it is made from is marked too.
+ */
+function CoverSheet({ sheet, onShow }: { sheet: Sheet; onShow?: () => void }) {
+  const read = sheet.cover ?? {}
+  const c = coverOf(sheet)
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1.005
+  const off = {
+    contractSum: read.originalSum != null && read.changeOrders != null && read.contractSum != null && !near(read.originalSum + read.changeOrders, read.contractSum),
+    earnedLessRetainage: read.completedAndStored != null && read.retainageTotal != null && read.earnedLessRetainage != null && !near(read.completedAndStored - read.retainageTotal, read.earnedLessRetainage),
+    due: read.earnedLessRetainage != null && read.previousCertificates != null && read.due != null && !near(read.earnedLessRetainage - read.previousCertificates, read.due),
+    balanceToFinish: read.contractSum != null && read.earnedLessRetainage != null && read.balanceToFinish != null && !near(read.contractSum - read.earnedLessRetainage, read.balanceToFinish),
+    retainageTotal: read.retainageWork != null && read.retainageStored != null && read.retainageTotal != null && !near(read.retainageWork + read.retainageStored, read.retainageTotal),
+  } as Record<string, boolean>
+  const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  const fig = (key: keyof typeof read, worked?: number) => {
+    const v = read[key]
+    if (v != null) return <span className={off[key as string] ? 'payrev-cover-off' : undefined} title={off[key as string] ? 'Doesn’t agree with the lines it is made from' : undefined}>{usd(v)}</span>
+    if (worked != null) return <span className="payrev-cover-worked" title="Not read from the PDF — worked out from the other lines">{usd(worked)}</span>
+    return <span className="muted" title="Not read from the PDF">—</span>
+  }
+  const rate = (n: number | undefined) => (n == null ? '' : `${n.toFixed(2)}% `)
+  const line = (n: string, label: string, value: React.ReactNode, cls = '') => (
+    <tr className={cls}><td className="payrev-cover-n">{n}</td><td>{label}</td><td /><td className="right mono">{value}</td></tr>
+  )
+  const anyWorked = (['originalSum', 'changeOrders', 'contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due', 'balanceToFinish'] as const).some((k) => read[k] == null)
+  return (
+    <div className="payrev-cover">
+      <table className="payrev-cover-lines">
+        <tbody>
+          {line('1.', 'Original Contract Sum', fig('originalSum', read.contractSum != null && read.changeOrders != null ? read.contractSum - read.changeOrders : undefined))}
+          {line('2.', 'Net Change By Change Order', fig('changeOrders', read.contractSum != null && read.originalSum != null ? read.contractSum - read.originalSum : undefined))}
+          {line('3.', 'Contract Sum To Date', fig('contractSum', c.contractSum))}
+          {line('4.', 'Total Completed and Stored To Date', fig('completedAndStored', c.completedAndStored), 'gap')}
+          <tr className="gap"><td className="payrev-cover-n">5.</td><td>Retainage:</td><td /><td /></tr>
+          <tr className="sub"><td /><td>a. {rate(read.rateWork)}of Completed Work</td><td className="right mono">{fig('retainageWork')}</td><td /></tr>
+          <tr className="sub"><td /><td>b. {rate(read.rateStored)}of Stored Material</td><td className="right mono">{fig('retainageStored')}</td><td /></tr>
+          {line('', 'Total Retainage', fig('retainageTotal', c.retainageTotal), 'sub gap')}
+          {line('6.', 'Total Earned Less Retainage', fig('earnedLessRetainage', c.earnedLessRetainage), 'gap')}
+          {line('7.', 'Less Previous Certificates For Payments', fig('previousCertificates', c.previousCertificates), 'gap')}
+          {line('8.', 'Current Payment Due', fig('due', c.due))}
+          {line('9.', 'Balance To Finish, Plus Retainage', fig('balanceToFinish', c.contractSum - c.earnedLessRetainage), 'gap')}
+        </tbody>
+      </table>
+      <table className="payrev-cover-co">
+        <thead><tr><th>Change Order Summary</th><th className="right">Additions</th><th className="right">Deductions</th></tr></thead>
+        <tbody>
+          <tr><td>Total changes approved in previous months by Owner</td><td className="right mono">{fig('coPreviousAdditions')}</td><td className="right mono">{fig('coPreviousDeductions')}</td></tr>
+          <tr><td>Total approved this month</td><td className="right mono">{fig('coThisAdditions')}</td><td className="right mono">{fig('coThisDeductions')}</td></tr>
+          <tr><td className="right">Totals</td>
+            <td className="right mono">{read.coPreviousAdditions != null && read.coThisAdditions != null ? usd(read.coPreviousAdditions + read.coThisAdditions) : <span className="muted">—</span>}</td>
+            <td className="right mono">{read.coPreviousDeductions != null && read.coThisDeductions != null ? usd(read.coPreviousDeductions + read.coThisDeductions) : <span className="muted">—</span>}</td></tr>
+          <tr><td className="right">Net Changes By Change Order</td><td className="right mono"><strong>{fig('changeOrders')}</strong></td><td /></tr>
+        </tbody>
+      </table>
+      <p className="muted small payrev-cover-foot">
+        As read from the PDF{anyWorked ? '; a figure in italics wasn’t read and is worked out from the others' : ''}.
+        {onShow && <> <button className="link" onClick={onShow}>Show the PDF beside it</button></>}
+      </p>
     </div>
   )
 }

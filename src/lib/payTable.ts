@@ -93,7 +93,9 @@ export type G702Key = 'originalSum' | 'changeOrders' | 'contractSum' | 'complete
   | 'earnedLessRetainage' | 'previousCertificates' | 'due' | 'balanceToFinish'
 /** The change order summary at the foot of the G702: additions and deductions, before and this month. */
 export type CoKey = 'coPreviousAdditions' | 'coPreviousDeductions' | 'coThisAdditions' | 'coThisDeductions'
-export type G702Read = Partial<Record<G702Key | CoKey, number>>
+/** Lines 5a and 5b: the retainage on completed work and on stored material, and the rates printed beside them (percent). */
+export type RetainageKey = 'retainageWork' | 'retainageStored' | 'rateWork' | 'rateStored'
+export type G702Read = Partial<Record<G702Key | CoKey | RetainageKey, number>>
 
 /** Where a figure was read: its page (1-based), and its box as fractions of the page's width and height. */
 export interface FigureAt { page: number; x: number; y: number; w: number; h: number }
@@ -245,6 +247,16 @@ export function g702From(lines: string[]): G702Read {
       if (!m) continue
       const n = firstMoney(line.slice(m.index + m[0].length).split(/\s+/))
       if (n != null) out[key] = n
+    }
+    // 5a and 5b: "a. 5.00% of Completed Work $80,688.00" — the rate stands before the words, the amount after.
+    for (const [label, amount, rate] of [[/of\s*completed\s*work/i, 'retainageWork', 'rateWork'], [/of\s*stored\s*materials?/i, 'retainageStored', 'rateStored']] as [RegExp, RetainageKey, RetainageKey][]) {
+      if (out[amount] != null) continue
+      const m = label.exec(line)
+      if (!m) continue
+      const n = firstMoney(line.slice(m.index + m[0].length).split(/\s+/))
+      if (n != null) out[amount] = n
+      const pct = /(\d{1,2}(?:[.,]\d{1,2})?)\s*%\s*$/.exec(line.slice(0, m.index).replace(/[Oo](?=[.,]?\d|\s*%)/g, '0'))
+      if (pct) out[rate] = Number(pct[1].replace(',', '.'))
     }
   }
   return out
