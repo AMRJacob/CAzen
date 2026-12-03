@@ -47,6 +47,10 @@ with sync_playwright() as p:
     a=be.apps[-1]; print('downloaded:',dl.value.suggested_filename,'| status:',a['status'],a['certified_sum'],'| signed copy kept:',bool(rev(a).get('signedPath')),'| by',rev(a).get('signedBy'))
     print('certified:',pg.inner_text('.payrev-certify').replace('\n',' | '))
     pg.click('button:has-text("Uncertify")'); pg.click('.notice button.primary'); pg.wait_for_timeout(500); print('uncertified:',be.apps[-1]['status'],be.apps[-1]['certified_sum'],'| mark-down kept:',rev(be.apps[-1]).get('observed'))
+    # deleting an application takes its PDFs out of storage with it
+    before=len(be.blobs); pg.click('.payrev-tools button:has-text("Delete")'); print('delete asks:',pg.inner_text('.confirm-delete, .notice.warn, .card:has(button:has-text("Cancel"))').replace('\n',' | ')[:170] if pg.locator('button:has-text("Cancel")').count() else '?')
+    pg.locator('button', has_text=re.compile('^Delete')).last.click(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400)
+    print('deleted: applications',[a['number'] for a in be.apps],'| PDFs in storage',before,'→',len(be.blobs))
     print('errors:',errs); b.close()
 import subprocess
 try: print('signed PDF, page 1 text added:',[l for l in subprocess.run(['pdftotext','-f','1','-l','1','payreview_signed.pdf','-'],capture_output=True,text=True).stdout.split('\n') if '$' in l and l.count('.')==1][-1:], '| images on it:', subprocess.run(['pdfimages','-list','-f','1','-l','1','payreview_signed.pdf'],capture_output=True,text=True).stdout.count('image'))

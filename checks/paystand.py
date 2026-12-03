@@ -65,6 +65,9 @@ class PayBackend:
         return send([])
     def files(self, route):
         b = json.loads(route.request.post_data or '{}'); key = b.get('key', '')
+        if b.get('action') == 'delete':
+            gone = [k for k in b.get('keys', []) if self.blobs.pop(k, None) is not None]
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps({'deleted': len(gone), 'failed': 0}))
         if b.get('action') == 'put':
             while key in self.blobs: key = re.sub(r'(\.pdf)$', r' (2)\1', key)
         route.fulfill(status=200, content_type='application/json', body=json.dumps({'url': 'https://r2.stand-in.test/' + key, 'key': key, 'configured': True}))

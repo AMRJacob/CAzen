@@ -1,6 +1,6 @@
 // node --experimental-strip-types paytable.test.ts — the continuation sheet read as a table.
 import assert from 'node:assert/strict'
-import { figure, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
+import { figure, g702From, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
 import { matchTable } from '../src/lib/payRead.ts'
 
 let n = 0
@@ -117,6 +117,21 @@ ok('totals', () => {
   ])
   assert.equal(r.totalNotes.length, 1)
   assert.match(r.totalNotes[0], /Line 1 accounts for it/)
+})
+
+// the cover sheet's figures as a scan leaves them (UCA Pay Apps 6 and 7, 12/3)
+ok('cover sheet from a scan', () => {
+  const g = g702From([
+    '1. Original Contract Sum... ....... ....c.cviuuan, $8 000,000.00',
+    '2. Net Change By Change Order ........ $1.682.671.00',
+    '3. Contract Sum To Date ......... $9,682,671.00',
+    '8. Current Payment Due ............ $854,226.00 is entitled to payment of the AMOUNT CERTIFIED.',
+    '9. Balance To Finish, Plus Retainage 2 ............... 3 7.295,431.00 $854,226',
+  ])
+  assert.deepEqual([g.originalSum, g.changeOrders, g.contractSum, g.due, g.balanceToFinish], [8000000, 1682671, 9682671, 854226, 7295431])
+  // A figure with no cents is whole dollars; a small sum is not joined to what follows it.
+  assert.equal(g702From(['9. Balance To Finish ...... $854,226 12/3/26']).balanceToFinish, 854226)
+  assert.equal(g702From(['8. Current Payment Due ...... $8 500 copies']).due, 8)
 })
 
 console.log(`paytable: ${n} checks pass`)

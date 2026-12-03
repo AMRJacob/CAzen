@@ -92,6 +92,38 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 11:30 CST (cover sheet figures from a scan; misreads mended from the totals; PDFs deleted with their application)
+
+Jacob, 11:04 (a screenshot of Application 6 on the old screen: line 1 read as $8) and 11:08.
+
+- **The contract sum off a scanned cover.** UCA Pay Apps 5–7 are scans throughout, and 8–10 have a
+  scanned cover. Three things went wrong reading the G702's figures, all in `g702From` (`firstMoney`,
+  `payTable.ts`): "$8,000,000.00" came off the scan as "$8 000,000.00" and only "$8" was taken — a figure
+  broken after its first group is now put back together; "7.295,431.00" (a comma read as a full stop,
+  its $ read as "3") was passed over and the certified amount typed further along the line taken as
+  line 9 — a full stop is now accepted as a thousands mark; and "$854,226" with no cents was read as
+  $8,542.26 — a figure with no cents is whole dollars.
+- **A row figure a scan misread** (Pay App 6, line 65: balance 74.00 read as 874.00) is put right where
+  the row's arithmetic and its column's printed total agree on which figure it is and what it should be
+  (`mendFromTotals`, `payReview.ts`); a contractor's own slip breaks the row or the column, not both by
+  the same dollar, and is still reported.
+- **Read again here, Pay Apps 5 through 10**: line 1 $8,000,000 and line 3 $9,682,671 on all six, line 9
+  right on all six, every application carries on from the one before, and the only findings are stored
+  material that the grand totals count as work this period — line 33 on 8 ($163,476), lines 23 and 60
+  on 9, lines 21 and 58 on 10.
+- **Deleting an application deletes its PDFs** from CAzen's file storage (the contractor's and the
+  signed copy), with the usual offer to remove the project-folder copies. Replacing an application's
+  PDF removes the one it replaces, and uncertifying removes the signed copy. (Removing stored files is
+  for firm admins, as elsewhere; for anyone else the application goes and the page says the PDF stayed.)
+- **"CAzen" beside a figure** (the old cover sheet's "CAzen $8,000,000"): that screen is the one this
+  morning's rebuild replaces. On the review there is no second set of figures — a finding is a sentence
+  naming the application before ("Application 9 had…") or the sheet's own rows and totals.
+
+`paytable.test.ts` (the three scan cases), `payreview.test.ts` (a misread mended, a slip not),
+`t_payreview.py` (uncertify then delete: two contractor PDFs and a signed copy in storage → one).
+
+---
+
 # Checkpoint — 2026-12-03, midday (pay applications rebuilt: drop the PDFs, one review page, certify and sign)
 
 Jacob, 10:00–10:02: the pay app screens were overwhelming — hard to tell what the errors were, the PDF

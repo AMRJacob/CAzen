@@ -184,6 +184,32 @@ const G702_LABELS: [G702Key, RegExp][] = [
 ]
 
 /**
+ * The first dollar figure among a line's words after a label, as a scan gives them:
+ * - "$8 000,000.00": a figure broken in two where a comma was lost is put back together;
+ * - "7.295,431.00": a comma read as a full stop is still a thousands mark;
+ * - "$854,226": a figure with no cents is whole dollars, not dollars with its point lost.
+ */
+function firstMoney(tokens: string[]): number | null {
+  const clean = (tok: string) => tok.replace(/^[.:,]+|[.:,]+$/g, '')
+  for (let i = 0; i < tokens.length; i++) {
+    let t = clean(tokens[i])
+    if (!t || /%/.test(t)) continue
+    let digits = t.replace(/[Oo]/g, '0')
+    const dollar = /\$/.test(t)
+    if (!dollar && !/^\(?-?\d[\d.,]*[.,]\d\d\)?$/.test(digits)) continue
+    // Broken after the first group: "$8" then "000,000.00".
+    if (dollar && /^\$\d{1,3}$/.test(digits)) {
+      const next = clean(tokens[i + 1] ?? '').replace(/[Oo]/g, '0')
+      if (/^\d{3}(?:[.,]\d{3})*[.,]\d\d$/.test(next) || /^\d{3}(?:[.,]\d{3})+$/.test(next)) { digits += ',' + next; t = digits }
+    }
+    const hasCents = /[.,]\d\d\)?$/.test(digits)
+    const f = figure(dollar ? '$' + digits.replace(/\$/g, '') : digits, hasCents)
+    if (f && !f.pct) return f.n
+  }
+  return null
+}
+
+/**
  * The G702's figures, from the lines of text on its page: each label, and the first dollar figure
  * after it on the same line. The right half of the page (the certifications) shares those lines,
  * which is why it is the first figure after the label and not the last on the line.
@@ -215,14 +241,8 @@ export function g702From(lines: string[]): G702Read {
       if (out[key] != null) continue
       const m = label.exec(line)
       if (!m) continue
-      for (const tok of line.slice(m.index + m[0].length).split(/\s+/)) {
-        const t = tok.replace(/^[.:,]+|[.:,]+$/g, '')
-        if (!t || /%/.test(t)) continue
-        const asDigits = t.replace(/[Oo]/g, '0')
-        if (!/\$/.test(t) && !/^\(?-?[\d,]+[.,]\d\d\)?$/.test(asDigits)) continue
-        const f = figure(t.startsWith('$') ? '$' + asDigits.slice(1) : asDigits)
-        if (f && !f.pct) { out[key] = f.n; break }
-      }
+      const n = firstMoney(line.slice(m.index + m[0].length).split(/\s+/))
+      if (n != null) out[key] = n
     }
   }
   return out

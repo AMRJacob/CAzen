@@ -78,7 +78,34 @@ export function sheetFromTable(table: TableRead): Sheet {
   }))
   const t = [...table.rows].reverse().find((r) => r.kind === 'total')
   const total = t ? Object.fromEntries(Object.entries(t.read).filter(([, v]) => v != null)) as Sheet['total'] : undefined
+  if (total) mendFromTotals(rows, total)
   return { rows, ...(total ? { total } : {}), ...(table.g702 ? { cover: table.g702 } : {}), ...(table.missing.length ? { missing: table.missing } : {}) }
+}
+
+/**
+ * A figure a scan misread, put right by the sheet itself. A row whose arithmetic fails has one
+ * figure wrong; the column that figure is in then fails to add up to its printed total by exactly
+ * the same amount. Where a row and a column agree like that on which figure it is and what it
+ * should be, it was the reading, not the contractor — a contractor's own slip breaks the row or
+ * the column, not both by the same dollar. Anything else is left for the checks to report.
+ */
+function mendFromTotals(rows: SheetRow[], total: NonNullable<Sheet['total']>): void {
+  type K = 'C' | 'D' | 'E' | 'F' | 'G' | 'H'
+  const off = (k: K) => (total[k] == null ? null : r2(total[k]! - sum(rows.map((r) => r[k]))))
+  for (const r of rows) {
+    if (r.unsure) continue
+    const okG = near(r.D + r.E + r.F, r.G), okH = near(r.C - r.G, r.H)
+    if (okG && okH) continue
+    const tries: [K, number][] = !okG
+      ? [['G', r.D + r.E + r.F], ['D', r.G - r.E - r.F], ['E', r.G - r.D - r.F], ['F', r.G - r.D - r.E]]
+      : [['H', r.C - r.G], ['C', r.H + r.G]]
+    for (const [k, v] of tries) {
+      const gap = off(k)
+      if (gap == null || near(gap, 0) || !near(gap, v - r[k])) continue
+      r[k] = r2(v)
+      break
+    }
+  }
 }
 
 // ── the checks ──
@@ -155,7 +182,7 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
       const exact = moved > 0 ? rows.filter((r) => r.F > 0) : []
       out.push({
         kind: 'math',
-        text: `${exact.length && exact.length <= 8 ? list(exact) : 'The rows'} show ${usd(Math.abs(moved))} as ${moved > 0 ? 'stored material' : 'work this period'}, but the grand total counts it as ${moved > 0 ? 'work this period' : 'stored material'}.`,
+        text: `${exact.length && exact.length <= 8 ? list(exact) : 'The rows'} ${exact.length === 1 ? 'shows' : 'show'} ${usd(Math.abs(moved))} as ${moved > 0 ? 'stored material' : 'work this period'}, but the grand total counts it as ${moved > 0 ? 'work this period' : 'stored material'}.`,
         detail: `This period: total ${usd(e.printed)}, rows add to ${usd(e.added)}. Stored: total ${usd(f.printed)}, rows add to ${usd(f.added)}.`,
         ...at(exact.length <= 8 ? exact : []),
       })
