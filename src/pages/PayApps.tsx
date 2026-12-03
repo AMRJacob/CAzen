@@ -57,18 +57,35 @@ export default function PayApps() {
   useEffect(() => { setViewing(null) }, [projectId, chosen, open])
   // The PDF an application already has, read again by the current reader — its review and certificate untouched.
   const [again, setAgain] = useState<string | null>(null)
-  async function readAgain(app: Application) {
+  /** One application's PDF read again. Throws what went wrong. */
+  async function reread(app: Application) {
     const path = app.pdf_read?.path
-    if (!current || !chosen || !path || again) return
+    if (!current || !chosen || !path) return
+    const { payText } = await import('../lib/pdf/payText')
+    const bytes = await readFile(current, path)
+    const t = await payText(bytes)
+    if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) throw new Error(`Application ${app.number}’s PDF couldn’t be read again — no continuation sheet was found in it.`)
+    await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app)
+  }
+  async function readAgain(app: Application) {
+    if (!chosen || again) return
     setAgain(app.id); setError(null)
-    try {
-      const { payText } = await import('../lib/pdf/payText')
-      const bytes = await readFile(current, path)
-      const t = await payText(bytes)
-      if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) throw new Error(`Application ${app.number}’s PDF couldn’t be read again — no continuation sheet was found in it.`)
-      await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app)
-      setData(await loadContract(chosen))
-    } catch (e) { setError(message(e)) } finally { setAgain(null) }
+    try { await reread(app); setData(await loadContract(chosen)) } catch (e) { setError(message(e)) } finally { setAgain(null) }
+  }
+  // Every application read by an earlier reader, one after another, lowest number first.
+  const [batch, setBatch] = useState<{ done: number; of: number } | null>(null)
+  async function readAll() {
+    if (!chosen || again || batch || !data) return
+    const stale = data.applications.filter((a) => pdfState(a) === 'stale')
+    if (!stale.length) return
+    setError(null)
+    const failed: string[] = []
+    for (let i = 0; i < stale.length; i++) {
+      setBatch({ done: i, of: stale.length }); setAgain(stale[i].id)
+      try { await reread(stale[i]); setData(await loadContract(chosen)) } catch (e) { failed.push(`Application ${stale[i].number}: ${message(e)}`) }
+    }
+    setAgain(null); setBatch(null)
+    if (failed.length) setError(`${failed.length === 1 ? 'One application wasn’t' : `${failed.length} applications weren’t`} read again. ${failed.join(' ')}`)
   }
   // A PDF chosen for an application that has none.
   const attach = useRef<HTMLInputElement>(null)
@@ -236,7 +253,12 @@ export default function PayApps() {
           {data && apps.length > 0 && (
             <div className="card pay-list" data-help="pay-list">
               <table className="payrev-table pay-apps">
-                <thead><tr><th>Application</th><th>Dated</th><th className="right">Asked</th><th className="right">Certified</th><th>Review</th><th>PDF</th></tr></thead>
+                <thead><tr><th>Application</th><th>Dated</th><th className="right">Asked</th><th className="right">Certified</th><th>Review</th>
+                  <th className="pay-pdf-head">PDF{(() => {
+                    const n = data.applications.filter((a) => pdfState(a) === 'stale').length
+                    return n > 1 || batch ? <button className="pay-pdf-btn stale desk-only" disabled={working || !!again} onClick={() => void readAll()}
+                      title="Read every yellow application again from the PDF it already has">{batch ? `Reading ${batch.done + 1} of ${batch.of}…` : `Read all ${n} again`}</button> : null
+                  })()}</th></tr></thead>
                 <tbody>
                   {[...apps].map((x, i) => ({ x, i })).reverse().map(({ x, i }) => {
                     const cover = coverOf(x.sheet)

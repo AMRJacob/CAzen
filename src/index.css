@@ -4934,3 +4934,5 @@ button.pay-pdf-btn.none { background: var(--danger-soft); border-color: #e2b4ac;
 .certify-menu { position: fixed; z-index: 220; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(43, 45, 44, 0.18); padding: 4px; }
 .certify-menu button { border: 0; background: none; padding: 8px 12px; border-radius: 6px; white-space: nowrap; }
 .certify-menu button:hover { background: var(--wash); }
+.pay-pdf-head { white-space: nowrap; }
+.pay-pdf-head button.pay-pdf-btn { margin-left: 10px; text-transform: none; letter-spacing: 0; }

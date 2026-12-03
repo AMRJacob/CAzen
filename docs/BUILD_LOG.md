@@ -128,6 +128,17 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 15:10 CST (read all again)
+
+Jacob, 14:57: a "read all" on the pay application list, to batch read.
+
+- When more than one application is yellow, the PDF column's heading has **Read all n again**. It reads
+  each yellow application's PDF from the copy on file, lowest number first, one after another
+  ("Reading 2 of 6…"), each keeping its review and certificate. One that fails is named and the rest
+  carry on.
+
+---
+
 # Checkpoint — 2026-12-03, 14:50 CST (leaving the amount, date or signature off the certificate)
 
 Jacob, 14:24: the contractor often fills in the amount certified already; in the certify window,

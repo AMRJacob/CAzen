@@ -24,9 +24,17 @@ with sync_playwright() as p:
     print('PDF column:',col(),'|',cls(0))
     pg.click('.pay-pdf-btn.read >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked'); print('opens the PDF beside the list, not the review:',pg.locator('.payrev').count()==0,'|',pg.inner_text('.sheet-viewer.docked').split('\n')[0][:40]); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
     # read by an older reader: yellow, and Read again brings it up to date from the PDF on file, keeping its review
-    be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; be.apps[0]['pdf_read'].pop('path')
+    be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; p1=be.apps[0]['pdf_read'].pop('path')
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(500); print('older read, and one with no PDF:',col(),'|',cls(0),'|',cls(1))
     pg.click('button:has-text("Read again")'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
+    one=be.apps[-1]['pdf_read'].get('reader')
+    # several out of date: one button reads them all
+    for a in be.apps: a['pdf_read']['reader']=1
+    be.apps[0]['pdf_read']['path']=p1
+    pg.reload(); pg.wait_for_selector('.pay-pdf-head button'); print('batch button:',pg.inner_text('.pay-pdf-head button')); pg.click('.pay-pdf-head button')
+    pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=240000); pg.wait_for_timeout(300); print('read all:',[a['pdf_read'].get('reader') for a in be.apps],'| button gone:',pg.locator('.pay-pdf-head button').count()==0)
+    be.apps[-1]['pdf_read']['reader']=one; be.apps[0]['pdf_read'].pop('path')
+    pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400)
     print('read again:',cls(0),'| reader',be.apps[-1]['pdf_read'].get('reader'),'| review kept:',be.apps[-1]['review'],'| PDFs in storage still',len(be.blobs))
     be.apps[-1]['review']={}
     with pg.expect_file_chooser() as fc: pg.click('.pay-pdf-btn.none')
