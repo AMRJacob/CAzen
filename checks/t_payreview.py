@@ -31,6 +31,7 @@ with sync_playwright() as p:
     pg.click('.payrev-issues button >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked'); pg.wait_for_timeout(1200)
     print('PDF beside:',pg.locator('.sheet-viewer.docked').count()==1,'| the review still fits:',pg.evaluate("(()=>{const r=document.querySelector('.payrev-head').getBoundingClientRect(),v=document.querySelector('.sheet-viewer.docked').getBoundingClientRect();return r.right<=v.left+1})()"))
     pg.screenshot(path='payreview_beside.png'); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
+    pg.click('.payrev-all'); pg.wait_for_selector('.payrev-sheet'); print('full sheet: banded',pg.evaluate("getComputedStyle(document.querySelector('.payrev-sheet tbody tr:nth-child(2) td')).backgroundColor!==getComputedStyle(document.querySelector('.payrev-sheet tbody tr:nth-child(1) td')).backgroundColor"),'| changed rows:',pg.locator('.payrev-sheet tr.changed').count(),'| section cards:',pg.locator('.payrev-section').count()); pg.click('.payrev-all')
     row=pg.locator('.payrev-billed tbody tr').last; row.locator('input').fill('1'); row.locator('input').blur(); pg.wait_for_timeout(600)
     print('marked down:',row.inner_text().replace('\t',' | ').replace('\n',' '),'|',pg.inner_text('.payrev-certify').replace('\n',' | ')[:150])
     pg.screenshot(path='payreview.png',full_page=True)

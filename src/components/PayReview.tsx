@@ -11,7 +11,7 @@ import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
 import { removeApplication, setReview as keepReview } from '../lib/payappsDb'
 import {
-  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, rowKey, scheduleChanges,
+  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, rowKey, scheduleChanges, sectionsOf,
   type Before, type Rates, type Review, type Sheet,
 } from '../lib/payReview'
 import type { Project } from '../lib/types'
@@ -58,6 +58,11 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const changes = useMemo(() => (before ? scheduleChanges(sheet, before.sheet) : null), [sheet, before])
   const billed = useMemo(() => billedLines(sheet, before?.sheet), [sheet, before])
   const issues = [...math, ...carry]
+  // The sheet's own headings — scopes, change orders — where it has them.
+  const sections = useMemo(() => sectionsOf(sheet), [sheet])
+  const [openSection, setOpenSection] = useState<number | null>(null)
+  // Rows whose scheduled value is new or changed since the application before.
+  const changedRows = useMemo(() => new Set([...(changes?.changed.map((c) => c.row) ?? []), ...(changes?.added ?? [])].map((r) => sheet.rows.indexOf(r))), [changes, sheet])
 
   // What the reviewer has decided so far; kept as it changes.
   // (Read from beside the PDF's figures where the database has no review column yet.)
@@ -174,6 +179,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const storedNow = billed.reduce((n, p) => n + Math.max(0, p.asked - p.row.E), 0)
   const workNow = billedNow - storedNow
   const flagged = new Set(issues.flatMap((i) => i.rows ?? []))
+  const sectionHead = new Set(sections.map((x) => x.heading).filter((x): x is number => x != null))
   const asked = (app.pdf_read?.appliedOn ?? app.applied_on) || app.period_to
 
   return (
@@ -342,17 +348,57 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
             </table>
           </>
         )}
+        {sections.length > 0 && (
+          <div className="payrev-sections" data-help="pay-sections">
+            {sections.map((sec, k) => {
+              const pct = sec.scheduled > 0 ? (sec.toDate / sec.scheduled) * 100 : 0
+              const now = billed.filter((p) => sec.rows.includes(p.index)).reduce((n, p) => n + p.asked, 0)
+              const was = sec.scheduled > 0 ? ((sec.toDate - now) / sec.scheduled) * 100 : 0
+              const isOpen = openSection === k
+              return (
+                <div key={k} className={`payrev-section${isOpen ? ' open' : ''}`}>
+                  <button className="payrev-section-head" aria-expanded={isOpen} onClick={() => setOpenSection(isOpen ? null : k)}>
+                    <span className="payrev-section-name">{sec.name || 'Other lines'}</span>
+                    <span className="payrev-section-pct">{percent(pct) === '—' ? '0%' : percent(Math.round(pct * 10) / 10)}</span>
+                    <span className="payrev-bar"><span className="was" style={{ width: `${Math.max(0, Math.min(100, was))}%` }} /><span className="now" style={{ left: `${Math.max(0, Math.min(100, was))}%`, width: `${Math.max(0, Math.min(100, pct) - Math.max(0, Math.min(100, was)))}%` }} /></span>
+                    <span className="muted small">{money(sec.toDate)} of {money(sec.scheduled)}{now ? ` · ${money(now)} this period` : ''}</span>
+                  </button>
+                  {isOpen && (
+                    <table className="payrev-table payrev-section-lines">
+                      <tbody>
+                        {sec.rows.map((i) => { const r = sheet.rows[i]; return (
+                          <tr key={i} className={r.E || r.F ? 'moved' : ''}>
+                            <td className="mono payrev-item">{r.item}</td><td>{r.name}</td>
+                            <td className="right mono"><Money n={r.G} /> <span className="muted">of</span> <Money n={r.C} /></td>
+                            <td className="right mono">{r.C > 0 ? percent((r.G / r.C) * 100) === '—' ? '0%' : percent((r.G / r.C) * 100) : '—'}</td>
+                          </tr>
+                        ) })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
         <button className="link payrev-all" onClick={() => setAll(!all)}>{all ? 'Hide the full sheet' : `Show all ${sheet.rows.length} lines`}</button>
         {all && (
           <div className="payrev-sheet">
+            {changedRows.size > 0 && before && <p className="muted small"><span className="payrev-key changed" /> scheduled value new or changed since Application {before.number}</p>}
             <table className="payrev-table">
               <thead><tr>
                 <th>Item</th><th>Description</th><th className="right">Scheduled</th><th className="right">Previous</th><th className="right">This period</th>
                 <th className="right">Stored</th><th className="right">To date</th><th className="right">%</th><th className="right">Balance</th><th className="right">Retainage</th>
               </tr></thead>
               <tbody>
-                {sheet.rows.map((r, i) => (
-                  <tr key={i} className={`${flagged.has(i) ? 'flagged' : ''}${r.E || r.F ? ' moved' : ''}`}>
+                {sheet.rows.map((r, i) => sectionHead.has(i) ? (
+                  <tr key={i} className="payrev-sheet-head">
+                    <td className="mono payrev-item">{r.item}</td>
+                    <td colSpan={9}>{r.name}{(() => { const sec = sections.find((x) => x.heading === i); return sec && sec.scheduled > 0 ? <span className="muted"> — {money(sec.toDate)} of {money(sec.scheduled)}, {percent(Math.round((sec.toDate / sec.scheduled) * 1000) / 10)}</span> : null })()}</td>
+                  </tr>
+                ) : (
+                  <tr key={i} className={`${flagged.has(i) ? 'flagged' : ''}${r.E || r.F ? ' moved' : ''}${changedRows.has(i) ? ' changed' : ''}`}
+                    title={changedRows.has(i) && before ? `Scheduled value new or changed since Application ${before.number}` : undefined}>
                     <td className="mono payrev-item">{r.item}</td><td className="payrev-name">{r.name}</td>
                     <td className="right mono"><Money n={r.C} /></td><td className="right mono"><Money n={r.D} /></td>
                     <td className="right mono"><Money n={r.E} /></td><td className="right mono"><Money n={r.F} /></td>

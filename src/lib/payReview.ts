@@ -331,6 +331,67 @@ export function scheduleChanges(sheet: Sheet, before: Sheet): ScheduleChange | n
   return { added, removed, changed, totalWas: before.total?.C ?? sum(was.map((r) => r.C)), total: sheet.total?.C ?? sum(rows.map((r) => r.C)) }
 }
 
+// ── the sheet's own headings ──
+
+export interface Section {
+  /** The heading's words: a heading row's description, or the prefix its lines share ("CO 001"). */
+  name: string
+  /** The heading row itself, as an index into the sheet's rows, where the sheet prints one. */
+  heading: number | null
+  /** The lines under it, as indexes into the sheet's rows. */
+  rows: number[]
+  scheduled: number
+  toDate: number
+  thisPeriod: number
+  balance: number
+}
+
+const CO_NAME = /^((?:c\.?\s?o\.?|p\.?\s?r\.?|change\s*order|proposal\s*request|asi)\s*#?\s*\d+)\b/i
+const bare = (r: SheetRow) => !r.C && !r.D && !r.E && !r.F && !r.G
+
+/**
+ * The sections a continuation sheet is set out in, where it has them: scopes of work, change
+ * orders. A sheet prints a heading as a row of zeros like any line worth nothing yet, so a heading
+ * is told by what follows it:
+ * - a row of zeros named as a change order or proposal request and nothing else ("PR 001");
+ * - a row of zeros after which the descriptions start over ("General Conditions" again) — the same
+ *   list of trades priced a second time under a new heading;
+ * - lines in a row that all begin with the same change order's name ("CO 001 Contingency",
+ *   "CO 001 GC Fee") are a section with no heading row.
+ * The first row of a sheet that has other headings is one too, if it is a row of zeros.
+ * Returns nothing for a sheet with no sections.
+ */
+export function sectionsOf(sheet: Sheet): Section[] {
+  const rows = sheet.rows
+  const heads = new Set<number>()
+  let seen = new Set<string>()
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], next = rows[i + 1]
+    const named = bare(r) && CO_NAME.test(r.name.trim()) && r.name.trim().replace(CO_NAME, '').trim() === ''
+    const startsOver = bare(r) && !!next && norm(next.name) !== '' && seen.has(norm(next.name)) && !seen.has(norm(r.name))
+    if (named || startsOver) { heads.add(i); seen = new Set(); continue }
+    seen.add(norm(r.name))
+  }
+  if (heads.size && rows.length > 1 && bare(rows[0]) && !heads.has(1)) heads.add(0)
+
+  const out: Section[] = []
+  const tagOf = (name: string) => CO_NAME.exec(name.trim())?.[1].replace(/\s+/g, ' ') ?? null
+  const open = (name: string, heading: number | null) => { out.push({ name, heading, rows: [], scheduled: 0, toDate: 0, thisPeriod: 0, balance: 0 }) }
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
+    if (heads.has(i)) { open(r.name, i); continue }
+    // Lines named for the same change order, with no heading row of their own.
+    const tag = tagOf(r.name)
+    const cur = out[out.length - 1]
+    if (tag && (!cur || norm(cur.name) !== norm(tag)) && norm(tagOf(rows[i + 1]?.name ?? '') ?? '') === norm(tag)) open(tag, null)
+    if (!out.length) { if (!heads.size) continue; open('', null) }
+    const sec = out[out.length - 1]
+    sec.rows.push(i); sec.scheduled = r2(sec.scheduled + r.C); sec.toDate = r2(sec.toDate + r.G); sec.thisPeriod = r2(sec.thisPeriod + r.E); sec.balance = r2(sec.balance + r.H)
+  }
+  const real = out.filter((x) => x.rows.length)
+  return real.length >= 2 || real.some((x) => x.name) ? real : []
+}
+
 // ── what is being billed ──
 
 export interface Progress {

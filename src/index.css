@@ -4853,3 +4853,21 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 .payrev-nav .link { margin-right: 8px; }
 button.payrev-step-to { padding: 5px 12px; font-size: 13.5px; }
 button.payrev-step-to:disabled { opacity: 0.4; cursor: default; }
+
+/* The full sheet: banding, the sheet's own headings, rows whose scheduled value changed (12/3) */
+.payrev-sheet tbody tr:nth-child(even) td { background: #f6f4ee; }
+.payrev-sheet tbody tr.changed td { background: #fbf1c9; }
+.payrev-sheet tbody tr.payrev-sheet-head td { background: var(--moss-soft); color: var(--ink); font-weight: 500; border-top: 2px solid #c9d6c8; white-space: normal; }
+.payrev-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+.payrev-key.changed { background: #fbf1c9; border: 1px solid #e3cf7a; }
+.payrev-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 16px; }
+.payrev-section { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+.payrev-section.open { grid-column: 1 / -1; }
+.payrev-section-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; width: 100%; text-align: left; padding: 10px 12px; border: 0; background: none; cursor: pointer; border-radius: 8px; font: inherit; color: inherit; }
+.payrev-section-head:hover { background: var(--wash); }
+.payrev-section-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payrev-section-pct { font-variant-numeric: tabular-nums; }
+.payrev-section-head .payrev-bar, .payrev-section-head .muted { grid-column: 1 / -1; }
+.payrev-section-lines { font-size: 13px; }
+.payrev-section-lines td { padding: 5px 12px; }
+.payrev-section-lines tr:not(.moved) td { color: var(--muted); }
