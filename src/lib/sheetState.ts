@@ -1,4 +1,4 @@
-import type { Crop } from './photoSheet.ts'
+import type { Crop, HandRow } from './photoSheet.ts'
 
 /** One photograph as the dialog holds it: whether it prints, what it is called, what part of it. */
 export interface SheetItem {
@@ -6,7 +6,11 @@ export interface SheetItem {
   /** The photo's caption on its page when this was made, to tell one changed here from one changed there. */
   source?: string
 }
-export interface SheetState { on: boolean; perRow: number; items: SheetItem[] }
+export interface SheetState {
+  on: boolean; perRow: number; items: SheetItem[]
+  /** Rows arranged by hand (12/3); none, and the rows are made by shape. */
+  rows?: HandRow[] | null
+}
 
 /** The dialog's state for a set of photographs, keeping what was decided about each before. */
 export function sheetFor(photos: { path: string; label: string; use?: boolean }[], kept: SheetState | null): SheetState {
@@ -24,5 +28,5 @@ export function sheetFor(photos: { path: string; label: string; use?: boolean }[
   // What was put in an order stays in it; photographs taken since go on the end.
   const order = new Map((kept?.items ?? []).map((i, n) => [i.path, n]))
   fresh.sort((a, b) => (order.get(a.path) ?? 1e6) - (order.get(b.path) ?? 1e6))
-  return { on: kept?.on ?? false, perRow: kept?.perRow ?? 2, items: fresh }
+  return { on: kept?.on ?? false, perRow: kept?.perRow ?? 2, items: fresh, ...(kept?.rows?.length ? { rows: kept.rows } : {}) }
 }

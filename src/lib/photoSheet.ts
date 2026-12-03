@@ -44,9 +44,40 @@ export interface SheetOptions {
   line: number
   /** How many lines a photograph's caption takes at a given width. */
   lines: (id: string, width: number) => number
+  /** Rows arranged by hand (12/3): which photographs share a row, and how high it stands. */
+  rows?: HandRow[] | null
 }
 
-interface Row { items: SheetPhoto[]; high: number; full: boolean }
+/** A row set by hand: its photographs in order, and its photographs' height in points if dragged. */
+export interface HandRow { ids: string[]; high?: number }
+
+/** A row as laid out, for the preview to drag: where it is, and how far its height can go. */
+export interface SheetRow {
+  ids: string[]
+  page: number
+  /** Top and whole height (photographs and captions) on the page, in points. */
+  y: number; total: number
+  /** The photographs' height as set, before a page squeezes it, and the scale the page drew it at. */
+  high: number; k: number
+  /** The most it can be: the height at which its photographs fill the width. */
+  most: number
+}
+
+/** Where a dragged photograph would go: into a row at a place, or into a new row of its own. */
+export type Drop = { into: number; at: number } | { before: number }
+/** A photograph moved to a place in the rows: out of where it was, in where it is dropped. */
+export function placed(rows: HandRow[], id: string, drop: Drop): HandRow[] {
+  const gone = '\u0000'
+  const marked = rows.map((r) => ({ ...r, ids: r.ids.map((x) => (x === id ? gone : x)) }))
+  if ('into' in drop) marked[drop.into]?.ids.splice(drop.at, 0, id)
+  else marked.splice(drop.before, 0, { ids: [id] })
+  return marked.map((r) => ({ ...r, ids: r.ids.filter((x) => x !== gone) })).filter((r) => r.ids.length)
+}
+
+/** No row's photographs are made lower than this, in points. */
+export const LOWEST = 36
+
+interface Row { items: SheetPhoto[]; high: number; full: boolean; most: number }
 
 /** How far a page's rows may be made smaller so that one more row joins them. */
 const SQUEEZE = 0.84
@@ -62,15 +93,16 @@ const TALLEST = 1.45
  * rows greedily leaves the awkward one for last, which is how a table ends in one enormous
  * photograph.
  */
+const wantOf = (o: SheetOptions) => (o.width - o.perRow * 2 * o.pad) / (o.perRow * (4 / 3))
+/** The height at which these photographs, side by side, fill the width. */
+const fillHeight = (items: SheetPhoto[], o: SheetOptions) =>
+  (o.width - items.length * 2 * o.pad) / items.reduce((sum, p) => sum + p.ratio, 0)
+
 function rowsOf(photos: SheetPhoto[], o: SheetOptions): Row[] {
-  const want = (o.width - o.perRow * 2 * o.pad) / (o.perRow * (4 / 3))
+  const want = wantOf(o)
   const most = Math.min(6, o.perRow + 2)
   const n = photos.length
-  const heightOf = (from: number, to: number) => {
-    let sum = 0
-    for (let i = from; i < to; i++) sum += photos[i].ratio
-    return (o.width - (to - from) * 2 * o.pad) / sum
-  }
+  const heightOf = (from: number, to: number) => fillHeight(photos.slice(from, to), o)
   const best: { cost: number; from: number }[] = [{ cost: 0, from: -1 }]
   for (let end = 1; end <= n; end++) {
     let pick = { cost: Infinity, from: 0 }
@@ -88,15 +120,37 @@ function rowsOf(photos: SheetPhoto[], o: SheetOptions): Row[] {
     const from = best[end].from
     const natural = heightOf(from, end)
     const cap = end === n ? want : want * TALLEST
-    rows.unshift({ items: photos.slice(from, end), high: Math.min(natural, cap), full: natural <= cap })
+    rows.unshift({ items: photos.slice(from, end), high: Math.min(natural, cap), full: natural <= cap, most: natural })
   }
   return rows
 }
 
+/**
+ * Rows as arranged by hand, where they have been: each keeps its photographs together, at the
+ * height it was dragged to (no higher than fills the width). Photographs not in any — taken
+ * since, or put back in — are laid out the usual way after them.
+ */
+function rowsFrom(photos: SheetPhoto[], o: SheetOptions): Row[] {
+  if (!o.rows?.length) return rowsOf(photos, o)
+  const byId = new Map(photos.map((p) => [p.id, p]))
+  const placed = new Set<string>()
+  const out: Row[] = []
+  for (const r of o.rows) {
+    const items = r.ids.filter((id) => byId.has(id) && !placed.has(id)).map((id) => byId.get(id)!)
+    if (!items.length) continue
+    items.forEach((p) => placed.add(p.id))
+    const natural = fillHeight(items, o)
+    const high = Math.min(natural, Math.max(LOWEST, r.high ?? wantOf(o) * TALLEST))
+    out.push({ items, high, full: high >= natural - 0.01, most: natural })
+  }
+  const rest = photos.filter((p) => !placed.has(p.id))
+  return rest.length ? [...out, ...rowsOf(rest, o)] : out
+}
+
 /** The boxes of the whole table, page by page. */
-export function layOut(photos: SheetPhoto[], o: SheetOptions): { boxes: SheetBox[]; pages: number } {
-  if (!photos.length) return { boxes: [], pages: 0 }
-  const rows = rowsOf(photos, o)
+export function layOut(photos: SheetPhoto[], o: SheetOptions): { boxes: SheetBox[]; pages: number; rows: SheetRow[] } {
+  if (!photos.length) return { boxes: [], pages: 0, rows: [] }
+  const rows = rowsFrom(photos, o)
 
   /** A row at a scale: how wide each cell is, and how high the row with its captions. */
   const sized = (row: Row, k: number) => {
@@ -118,6 +172,7 @@ export function layOut(photos: SheetPhoto[], o: SheetOptions): { boxes: SheetBox
   }
 
   const boxes: SheetBox[] = []
+  const laid: SheetRow[] = []
   let n = 0
   pages.forEach((page, at) => {
     const made = page.rows.map((r) => {
@@ -127,7 +182,9 @@ export function layOut(photos: SheetPhoto[], o: SheetOptions): { boxes: SheetBox
       return s
     })
     let y = 0
-    for (const s of made) {
+    made.forEach((s, i) => {
+      const r = page.rows[i]
+      laid.push({ ids: r.items.map((p) => p.id), page: at, y, total: s.total, high: r.high, k: s.high / r.high, most: r.most })
       const wide = s.cells.reduce((sum, c) => sum + c.w, 0)
       // A row that fills the width is spread to the edges exactly; a short one sits centred.
       let x = (o.width - wide) / 2
@@ -142,9 +199,9 @@ export function layOut(photos: SheetPhoto[], o: SheetOptions): { boxes: SheetBox
         x += c.w
       }
       y += s.total
-    }
+    })
   })
-  return { boxes, pages: pages.length }
+  return { boxes, pages: pages.length, rows: laid }
 }
 
 /** A crop that is the whole photograph, near enough. */

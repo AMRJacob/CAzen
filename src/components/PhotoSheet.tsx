@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectStore } from '../lib/files'
 import { photoUrl } from '../lib/photos'
-import { captionOf, layOut, ratioOf, whole, type Crop } from '../lib/photoSheet'
+import { captionOf, layOut, LOWEST, ratioOf, whole, type Crop, type Drop, type HandRow, type SheetRow, placed } from '../lib/photoSheet'
 import type { SheetItem, SheetState } from '../lib/photoSheetBytes'
 import { SHEET, sheetRoom } from '../lib/templates/photoPages'
 import { PAGE_H, PAGE_W } from '../lib/templates/types'
@@ -15,6 +15,10 @@ import { PAGE_H, PAGE_W } from '../lib/templates/types'
  */
 
 interface Seen { url: string; width: number; height: number }
+
+/** Screen pixels either side of a row's edge that mean "a new row here". */
+const EDGE = 9
+
 
 export function PhotoSheet({ project, state, onChange }: {
   project: ProjectStore
@@ -45,10 +49,10 @@ export function PhotoSheet({ project, state, onChange }: {
   const left = state.items.filter((i) => !i.use)
   const waiting = state.items.filter((i) => i.use && !seen[i.path]).length
 
-  const { boxes, pages } = useMemo(() => layOut(
+  const { boxes, pages, rows } = useMemo(() => layOut(
     used.map((i) => ({ id: i.path, ratio: ratioOf(seen[i.path].width, seen[i.path].height, i.crop) })),
     {
-      ...sheetRoom(), perRow: state.perRow, pad: SHEET.pad, line: SHEET.line,
+      ...sheetRoom(), perRow: state.perRow, rows: state.rows, pad: SHEET.pad, line: SHEET.line,
       // Near enough to the printed wrap for the preview: Helvetica capitals run about 0.6 em.
       lines: (id, width) => {
         const item = used.find((i) => i.path === id)
@@ -56,11 +60,105 @@ export function PhotoSheet({ project, state, onChange }: {
       },
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [JSON.stringify(used), seen, state.perRow])
+  ), [JSON.stringify(used), seen, state.perRow, JSON.stringify(state.rows ?? null)])
+
+  // The rows as they stand, to be changed by hand: the first change keeps every row as it was drawn.
+  const handRows = (): HandRow[] => rows.map((r) => {
+    const kept = state.rows?.find((h) => h.ids[0] === r.ids[0])
+    return { ids: r.ids, high: kept?.high ?? r.high }
+  })
+  // The photographs' order follows the rows, so numbering and Earlier/Later agree with them.
+  const withRows = (next: HandRow[]): SheetState => {
+    const order = new Map(next.flatMap((r) => r.ids).map((id, n) => [id, n]))
+    const items = [...state.items].sort((a, b) => (order.get(a.path) ?? 1e6) - (order.get(b.path) ?? 1e6))
+    return { ...state, items, rows: next }
+  }
+
+  // Dragging a photograph to another place or a row of its own (Jacob, 12/3).
+  const pagesEl = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number; drop: Drop | null } | null>(null)
+  const dragged = useRef(false)
+  const dropAt = (x: number, y: number): Drop | null => {
+    const pageEls = [...(pagesEl.current?.querySelectorAll<HTMLElement>('.psheet-page') ?? [])]
+    const at = pageEls.findIndex((el) => { const r = el.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom })
+    if (at < 0) return null
+    const box = pageEls[at].getBoundingClientRect(), ppp = box.width / PAGE_W
+    const sx = (x - box.left) / ppp - SHEET.margin, sy = (y - box.top) / ppp - top
+    const edge = EDGE / ppp
+    const on = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.page === at)
+    if (!on.length) return null
+    for (const { r, i } of on) {
+      if (Math.abs(sy - r.y) <= edge) return { before: i }
+      if (Math.abs(sy - (r.y + r.total)) <= edge) return { before: i + 1 }
+    }
+    const last = on[on.length - 1]
+    if (sy > last.r.y + last.r.total) return { before: last.i + 1 }
+    const hit = on.find(({ r }) => sy >= r.y && sy <= r.y + r.total) ?? on[0]
+    const cells = boxes.filter((b) => hit.r.ids.includes(b.id))
+    return { into: hit.i, at: cells.filter((b) => b.x + b.w / 2 < sx).length }
+  }
+  function startDrag(e: React.PointerEvent, id: string) {
+    if (e.button !== 0) return
+    const x0 = e.clientX, y0 = e.clientY, touch = e.pointerType !== 'mouse'
+    let live = false, held = !touch
+    dragged.current = false
+    // A finger or pencil holds still a moment first, so the page still scrolls under a swipe.
+    const hold = touch ? window.setTimeout(() => { held = true; begin(x0, y0) }, 280) : 0
+    const begin = (x: number, y: number) => { live = true; dragged.current = true; setDrag({ id, x, y, drop: dropAt(x, y) }) }
+    const at = (x: number, y: number) => {
+      if (!live) {
+        if (Math.hypot(x - x0, y - y0) < 6) return
+        if (!held) { stop(); return }
+        begin(x, y)
+      }
+      setDrag({ id, x, y, drop: dropAt(x, y) })
+    }
+    const pm = (ev: PointerEvent) => at(ev.clientX, ev.clientY)
+    const tm = (ev: TouchEvent) => { if (live) { ev.preventDefault(); at(ev.touches[0].clientX, ev.touches[0].clientY) } }
+    const end = (ev: PointerEvent | TouchEvent) => {
+      const p = 'changedTouches' in ev ? ev.changedTouches[0] : ev
+      const drop = live && p ? dropAt(p.clientX, p.clientY) : null
+      stop()
+      if (!drop) return
+      const next = placed(handRows(), id, drop)
+      if (JSON.stringify(next.map((r) => r.ids)) !== JSON.stringify(rows.map((r) => r.ids))) onChange(withRows(next))
+    }
+    const stop = () => {
+      window.clearTimeout(hold); setDrag(null)
+      window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', end)
+      window.removeEventListener('touchmove', tm); window.removeEventListener('touchend', end)
+    }
+    window.addEventListener('pointermove', pm); window.addEventListener('pointerup', end)
+    window.addEventListener('touchmove', tm, { passive: false }); window.addEventListener('touchend', end)
+  }
+
+  // A row's height dragged at its lower edge; double-click puts it back (Jacob, 12/3).
+  function startRow(e: React.PointerEvent, i: number, row: SheetRow) {
+    e.preventDefault(); e.stopPropagation()
+    const page = (e.currentTarget as HTMLElement).closest('.psheet-page')?.getBoundingClientRect()
+    if (!page) return
+    const ppp = page.width / PAGE_W, y0 = e.clientY, base = handRows(), from = row.high
+    const pm = (ev: PointerEvent) => {
+      const high = Math.round(Math.min(row.most, Math.max(LOWEST, from + (ev.clientY - y0) / ppp / row.k)))
+      onChange(withRows(base.map((r, n) => (n === i ? { ...r, high } : r))))
+    }
+    const up = () => { window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', pm); window.addEventListener('pointerup', up)
+  }
+  const autoHeight = (i: number) => onChange(withRows(handRows().map((r, n) => (n === i ? { ids: r.ids } : r))))
 
   const setItem = (path: string, change: Partial<SheetItem>) =>
     onChange({ ...state, items: state.items.map((i) => (i.path === path ? { ...i, ...change } : i)) })
   const move = (path: string, by: number) => {
+    if (state.rows?.length) {
+      // Arranged by hand: it trades places with its neighbour, and the rows keep their sizes.
+      const hand = handRows(), flat = hand.flatMap((r) => r.ids), at = flat.indexOf(path), to = at + by
+      if (at < 0 || to < 0 || to >= flat.length) return
+      ;[flat[at], flat[to]] = [flat[to], flat[at]]
+      let n = 0
+      onChange(withRows(hand.map((r) => ({ ...r, ids: r.ids.map(() => flat[n++]) }))))
+      return
+    }
     const items = [...state.items]
     const at = items.findIndex((i) => i.path === path)
     // Past the ones left out, to the next photograph that is actually in the table.
@@ -89,16 +187,20 @@ export function PhotoSheet({ project, state, onChange }: {
             <span className="chips-label">Across a row</span>
             {[1, 2, 3, 4].map((n) => (
               <button key={n} type="button" className={`chip${state.perRow === n ? ' on' : ''}`} aria-pressed={state.perRow === n}
-                onClick={() => onChange({ ...state, perRow: n })}>{n}</button>
+                onClick={() => onChange({ ...state, perRow: n, rows: null })}
+                title={state.rows?.length ? 'Lays the rows out again by shape, in place of the rows arranged by hand' : undefined}>{n}</button>
             ))}
+            {state.rows?.length ? (
+              <button type="button" className="link psheet-auto" onClick={() => onChange({ ...state, rows: null })}>Rows arranged by hand · back to automatic</button>
+            ) : null}
             <span className="psheet-count">
               {used.length} {used.length === 1 ? 'photograph' : 'photographs'} on {pages} {pages === 1 ? 'page' : 'pages'}
               {waiting ? ` · opening ${waiting} more` : ''}
             </span>
           </div>
-          <p className="muted small">Click a photograph to crop it, caption it, move it, or leave it out.</p>
+          <p className="muted small">Click a photograph to crop it, caption it, or leave it out. Drag it to another place, or between rows for a row of its own; drag a row’s lower edge to make it taller or shorter.</p>
 
-          <div className="psheet-pages">
+          <div className={`psheet-pages${drag ? ' dragging' : ''}`} ref={pagesEl}>
             {Array.from({ length: pages }, (_, p) => (
               <div key={p} className="psheet-page" style={{ aspectRatio: `${PAGE_W} / ${PAGE_H}` }}>
                 <span className="psheet-head" style={{ left: pct(SHEET.margin, PAGE_W), top: pct(SHEET.margin, PAGE_H) }}>SITE PHOTOS</span>
@@ -106,9 +208,10 @@ export function PhotoSheet({ project, state, onChange }: {
                   const it = used.find((i) => i.path === b.id)!
                   const c: Crop = whole(it.crop) ? { x: 0, y: 0, w: 1, h: 1 } : it.crop!
                   return (
-                    <button key={b.id} type="button" className="psheet-cell" title="Crop, caption or leave out"
+                    <button key={b.id} type="button" className={`psheet-cell${drag?.id === b.id ? ' lifted' : ''}`} title="Click to crop, caption or leave out · drag to move"
                       style={{ left: pct(SHEET.margin + b.x, PAGE_W), top: pct(top + b.y, PAGE_H), width: pct(b.w, PAGE_W), height: pct(b.h, PAGE_H) }}
-                      onClick={() => setEditing(b.id)}>
+                      onPointerDown={(e) => startDrag(e, b.id)} onDragStart={(e) => e.preventDefault()}
+                      onClick={() => { if (dragged.current) { dragged.current = false; return } setEditing(b.id) }}>
                       <span className="psheet-photo" style={{
                         left: pct(b.px - b.x, b.w), top: pct(b.py - b.y, b.h), width: pct(b.pw, b.w), height: pct(b.ph, b.h),
                       }}>
@@ -121,9 +224,17 @@ export function PhotoSheet({ project, state, onChange }: {
                     </button>
                   )
                 })}
+                {rows.map((r, i) => r.page === p && (
+                  <span key={`g${i}`} className="psheet-rowgrip" role="separator" aria-orientation="horizontal" aria-label={`Row ${i + 1} height`}
+                    title="Drag to make this row taller or shorter · double-click for its usual height"
+                    style={{ top: pct(top + r.y + r.total, PAGE_H), left: pct(SHEET.margin, PAGE_W), width: pct(PAGE_W - 2 * SHEET.margin, PAGE_W) }}
+                    onPointerDown={(e) => startRow(e, i, r)} onDoubleClick={() => autoHeight(i)} />
+                ))}
+                {drag?.drop && rows[('into' in drag.drop ? drag.drop.into : Math.max(0, drag.drop.before - 1))]?.page === p && <DropMark drop={drag.drop} rows={rows} boxes={boxes} page={p} />}
               </div>
             ))}
           </div>
+          {drag && seen[drag.id] && <img className="psheet-ghost" src={seen[drag.id].url} alt="" style={{ left: drag.x, top: drag.y }} />}
 
           {left.length > 0 && (
             <div className="psheet-left">
@@ -148,6 +259,21 @@ export function PhotoSheet({ project, state, onChange }: {
       )}
     </section>
   )
+}
+
+/** Where a dragged photograph will land: a bar between photographs, or a line between rows. */
+function DropMark({ drop, rows, boxes, page }: { drop: Drop; rows: SheetRow[]; boxes: ReturnType<typeof layOut>['boxes']; page: number }) {
+  const top = SHEET.margin + SHEET.head
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`
+  if ('into' in drop) {
+    const r = rows[drop.into]
+    const cells = boxes.filter((b) => r.ids.includes(b.id)).sort((a, b) => a.x - b.x)
+    const x = drop.at < cells.length ? cells[drop.at].x : cells[cells.length - 1].x + cells[cells.length - 1].w
+    return <span className="psheet-drop in" style={{ left: pct(SHEET.margin + x, PAGE_W), top: pct(top + r.y, PAGE_H), height: pct(r.total, PAGE_H) }} />
+  }
+  const before = rows[drop.before]
+  const y = before && before.page === page ? before.y : (rows[drop.before - 1]?.y ?? 0) + (rows[drop.before - 1]?.total ?? 0)
+  return <span className="psheet-drop row" style={{ top: pct(top + y, PAGE_H), left: pct(SHEET.margin, PAGE_W), width: pct(PAGE_W - 2 * SHEET.margin, PAGE_W) }} />
 }
 
 type Grip = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w'

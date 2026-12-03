@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
-import { captionOf, layOut, type SheetBox } from '../photoSheet'
+import { captionOf, layOut, type HandRow, type SheetBox } from '../photoSheet'
 import { PAGE_H, PAGE_W } from './types'
 import { safe, wrap } from './render'
 
@@ -25,6 +25,8 @@ export const sheetRoom = () => ({ width: PAGE_W - 2 * SHEET.margin, height: PAGE
 
 export async function appendPhotoPages(report: Uint8Array, photos: PagePhoto[], opts: {
   perRow: number
+  /** Rows arranged by hand in the preview. */
+  rows?: HandRow[] | null
   /** What the pages are headed with, beside "Site photos": the project, and the day. */
   project: string
   day: string
@@ -42,7 +44,7 @@ export async function appendPhotoPages(report: Uint8Array, photos: PagePhoto[], 
   const { boxes, pages } = layOut(
     photos.map((p) => ({ id: p.id, ratio: p.width / p.height })),
     {
-      ...sheetRoom(), perRow: opts.perRow, pad: SHEET.pad, line: SHEET.line,
+      ...sheetRoom(), perRow: opts.perRow, rows: opts.rows, pad: SHEET.pad, line: SHEET.line,
       lines: (id, width) => Math.max(1, wrap(text(0, id), font, SHEET.size, width).length),
     },
   )

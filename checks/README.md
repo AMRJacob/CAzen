@@ -91,3 +91,4 @@ Needs Python Playwright and Chrome. Screenshots are written beside the scripts a
     python3 help_shots.py [--only id] [--strict]   # the Help manual's pictures, from every topic's tour over a made-up project (help_demo.py); lists any step whose target is gone
 - `t_tablefit.py` / `tablefit.test.ts` — table columns sized by need; notice for cut text; smaller type option (12/3)
 - `t_nozoom.py` — touch screens: no box under 16px on the punch list or in the photo window (12/3)
+- `t_handrows.py` / `handrows.test.ts` — photo table: drag photos between rows, new rows, row heights; PDF follows (12/3)

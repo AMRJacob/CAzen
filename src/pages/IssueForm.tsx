@@ -278,7 +278,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       if (attachment) bytes = await prependTo(bytes, attachment)
       if (project && sheet.on && sheet.items.some((i) => i.use)) {
         bytes = await appendPhotoPages(bytes, await photosForPdf(project, sheet), {
-          perRow: sheet.perRow, project: v['project.name'] ?? '', day: v['fr.date'] ?? '',
+          perRow: sheet.perRow, rows: sheet.rows, project: v['project.name'] ?? '', day: v['fr.date'] ?? '',
         })
       }
       const num = Object.entries(v).find(([k]) => k.endsWith('.number') && !k.startsWith('project.'))?.[1]

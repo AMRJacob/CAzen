@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-03 — Photo table arranged by hand
+
+On the field report's site photo pages, a photograph can be dragged to another place in its row, into another row, or between rows for a row of its own, which stands larger. A row's lower edge drags it taller or shorter, from 36 pt up to the height at which its photographs fill the width; double-click puts the height back. Once anything is arranged by hand, every row is kept as drawn, and photographs added later are laid out by shape after them. "Rows arranged by hand · back to automatic" undoes it, as does choosing how many go across a row. The preview and the PDF use the same layout. With a finger or pencil, hold a photograph a moment before dragging, so a swipe still scrolls. Checks: `checks/handrows.test.ts`, `checks/t_handrows.py`.
+
+---
+
 # Checkpoint — 2026-12-03, 10:05 (Settings → Personal preferences; Photo caption bypass, off by default)
 
 Jacob, 10:03: a personal preferences section in Settings, so each person can customise the app;

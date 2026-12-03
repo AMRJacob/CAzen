@@ -1,0 +1,35 @@
+// Photo table rows arranged by hand (12/3): a photograph moved within and between rows, into a row
+// of its own; a row's height set by hand, no higher than fills the width; the rest laid out after.
+// Run: node --experimental-strip-types checks/handrows.test.ts
+import assert from 'node:assert/strict'
+import { layOut, placed, LOWEST } from '../src/lib/photoSheet.ts'
+
+const o = { width: 532, height: 678, perRow: 2, pad: 5, line: 9.5, lines: () => 1 }
+const P = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, ratio: 4 / 3 }))
+const auto = layOut(P, o)
+assert.deepEqual(auto.rows.map((r) => r.ids), [['a', 'b'], ['c', 'd'], ['e']], 'two to a row by shape')
+
+const rows0 = auto.rows.map((r) => ({ ids: r.ids, high: r.high }))
+// Same rows by hand: the same boxes.
+assert.deepEqual(layOut(P, { ...o, rows: rows0 }).boxes, auto.boxes, 'kept as drawn')
+// "c" into a row of its own, at the top.
+let r = placed(rows0, 'c', { before: 0 })
+assert.deepEqual(r.map((x) => x.ids), [['c'], ['a', 'b'], ['d'], ['e']])
+const one = layOut(P, { ...o, rows: r })
+assert.ok(one.rows[0].high > auto.rows[0].high * 1.3, `alone, it stands larger: ${one.rows[0].high} vs ${auto.rows[0].high}`)
+assert.equal(one.boxes[0].id, 'c'); assert.equal(one.boxes[0].n, 1, 'numbered where it now stands')
+// "e" into the first row after "c"; the emptied row goes.
+r = placed(r, 'e', { into: 0, at: 1 })
+assert.deepEqual(r.map((x) => x.ids), [['c', 'e'], ['a', 'b'], ['d']])
+// Within its own row.
+assert.deepEqual(placed(r, 'a', { into: 1, at: 2 }).map((x) => x.ids)[1], ['b', 'a'])
+// Height: taller is held to filling the width, shorter to the least.
+const big = layOut(P, { ...o, rows: [{ ids: ['a'], high: 5000 }] })
+assert.ok(Math.abs(big.boxes[0].pw - (532 - 10)) < 0.5, 'as high as fills the width, no higher')
+const small = layOut(P, { ...o, rows: [{ ids: ['a', 'b'], high: 1 }] })
+assert.equal(Math.round(small.rows[0].high), LOWEST)
+// Photographs not in a hand row are laid out after, by shape.
+assert.deepEqual(layOut(P, { ...o, rows: [{ ids: ['e'] }] }).rows.map((x) => x.ids), [['e'], ['a', 'b'], ['c', 'd']])
+// A photograph left out drops from its row.
+assert.deepEqual(layOut(P.filter((p) => p.id !== 'a'), { ...o, rows: [{ ids: ['a', 'b'] }] }).rows[0].ids, ['b'])
+console.log('handrows ok')
