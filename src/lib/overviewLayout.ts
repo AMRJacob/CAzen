@@ -18,8 +18,8 @@ export const CARDS: { id: CardId; label: string; w: number }[] = [
   { id: 'people', label: 'People', w: 12 },
 ]
 /** Widths a card can be, in twelfths of the row. */
-export const WIDTHS: { w: number; label: string }[] = [
-  { w: 4, label: 'A third' }, { w: 6, label: 'Half' }, { w: 8, label: 'Two-thirds' }, { w: 12, label: 'Full width' },
+export const WIDTHS: { w: number; label: string; short: string }[] = [
+  { w: 4, label: 'A third', short: '⅓' }, { w: 6, label: 'Half', short: '½' }, { w: 8, label: 'Two-thirds', short: '⅔' }, { w: 12, label: 'Full width', short: 'Full' },
 ]
 
 export interface OvLayout { order: CardId[]; hidden: CardId[]; width: Partial<Record<CardId, number>> }

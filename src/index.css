@@ -4830,3 +4830,13 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 @media (min-width: 901px) { .ov-grid.ov-grid-arranged .ov-wide { grid-column: auto; } }
 .ov-slot.side.drop-before::before { inset: 0 auto 0 -9px; width: 4px; height: auto; }
 .ov-slot.side.drop-after::after { inset: 0 -9px 0 auto; width: 4px; height: auto; }
+/* Arranging the Overview: each card's size buttons and ×; the bar's Add a card list (12/3). */
+.ov-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0,0,0,.12); cursor: default; }
+.ov-tools button { border: none; background: none; min-width: 34px; height: 30px; padding: 0 8px; border-radius: 999px; font-size: 13.5px; color: var(--muted); }
+.ov-tools button.on { background: var(--moss); color: #fff; }
+.ov-tools .ov-remove { font-size: 18px; color: var(--danger); }
+.ov-arranging-say { color: var(--muted); }
+.ov-arranging button { white-space: nowrap; }
+.ov-add-wrap { position: relative; }
+.ov-add { position: absolute; bottom: calc(100% + 8px); left: 0; min-width: 200px; display: flex; flex-direction: column; }
+@media (max-width: 760px) { .ov-arranging { flex-wrap: wrap; gap: 8px; } .ov-arranging-say { flex-basis: 100%; font-size: 13px; } }

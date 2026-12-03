@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useScreen } from '../components/PageGrid'
 import { usePersonal } from '../lib/personal'
-import { labelOf, moveBefore, resolve, step, WIDTHS, type CardId, type OvLayout } from '../lib/overviewLayout'
+import { labelOf, moveBefore, resolve, WIDTHS, type CardId, type OvLayout } from '../lib/overviewLayout'
 import { BuildLine } from '../components/BuildNote'
 import { ProjectPeople } from '../components/ProjectPeople'
 import { useFirm } from '../lib/firm'
@@ -26,8 +26,8 @@ import { benchmarks, type Benchmark } from '../lib/benchmarks'
  * it is, and what was last seen and last issued — each a line that leads to the page it came
  * from. The one thing entered here is people: anyone on the project can add someone to it.
  *
- * Each person arranges the cards for themselves (12/3): right-click (or hold) a card to size it,
- * move it, hide it or add a hidden one back; Arrange cards to drag them (src/lib/overviewLayout.ts).
+ * Each person arranges the cards for themselves (12/3): right-click (or hold) a card → Arrange
+ * cards, then drag to move, size buttons, × to remove, Add a card (src/lib/overviewLayout.ts).
  *
  * Every part is fetched on its own and fails on its own. A job with no contract set up still
  * shows its observations; with no signal it shows what the device holds and leaves the rest out.
@@ -58,6 +58,7 @@ export default function Overview() {
   }
   const [menu, setMenu] = useState<{ id: CardId; x: number; y: number; at: number } | null>(null)
   const [arranging, setArranging] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [dragging, setDragging] = useState<CardId | null>(null)
   const [drop, setDrop] = useState<{ id: CardId; before: boolean; side: boolean } | null>(null)
   const grid = useRef<HTMLDivElement | null>(null)
@@ -265,9 +266,20 @@ export default function Overview() {
       </header>
 
       {arranging && (
-        <div className="ov-arranging" role="status">
-          <span>Drag cards to move them. Right-click{phone ? ' or hold' : ''} a card to size, hide or add one.</span>
-          <button className="primary-lite" onClick={() => setArranging(false)}>Done</button>
+        <div className="ov-arranging" role="toolbar" aria-label="Arrange cards">
+          <span className="ov-arranging-say">Drag to move{phone ? '' : ', size with the buttons'}; × to remove.</span>
+          <span className="ov-add-wrap">
+            <button disabled={!layout.hidden.length} onClick={() => setAdding((v) => !v)}>Add a card{layout.hidden.length ? ` (${layout.hidden.length})` : ''}</button>
+            {adding && layout.hidden.length > 0 && (
+              <span className="pick-menu obs-menu ov-add" role="menu">
+                {layout.hidden.map((h) => (
+                  <button key={h} role="menuitem" onClick={() => { keep({ ...layout, hidden: layout.hidden.filter((x) => x !== h), order: moveBefore(layout.order, h, null) }); setAdding(false) }}>{labelOf(h)}</button>
+                ))}
+              </span>
+            )}
+          </span>
+          <button onClick={() => { keep(null); setAdding(false) }}>Reset</button>
+          <button className="primary-lite" onClick={() => { setArranging(false); setAdding(false) }}>Done</button>
         </div>
       )}
       <div className={`ov-grid ov-grid-arranged${arranging ? ' arranging' : ''}`} ref={grid}>
@@ -275,30 +287,28 @@ export default function Overview() {
           <div key={id} className={`ov-slot${dragging === id ? ' ghost' : ''}${drop?.id === id ? (drop.before ? ' drop-before' : ' drop-after') + (drop.side ? ' side' : '') : ''}`} data-card={id}
             style={{ gridColumn: phone ? undefined : `span ${layout.width[id]}` }}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id, x: e.clientX, y: e.clientY, at: Date.now() }) }}
-            onClickCapture={(e) => { if (held.current || arranging) { held.current = false; e.preventDefault(); e.stopPropagation() } }}
+            onClickCapture={(e) => { if ((e.target as HTMLElement).closest('.ov-tools')) return; if (held.current || arranging) { held.current = false; e.preventDefault(); e.stopPropagation() } }}
             onPointerDown={(e) => startDrag(e, id)}
             {...holdCard(id)}>
             {cards[id]}
+            {arranging && (
+              <span className="ov-tools" onPointerDown={(e) => e.stopPropagation()}>
+                {!phone && WIDTHS.map((x) => (
+                  <button key={x.w} className={layout.width[id] === x.w ? 'on' : ''} aria-pressed={layout.width[id] === x.w} title={x.label}
+                    onClick={() => keep({ ...layout, width: { ...layout.width, [id]: x.w } })}>{x.short}</button>
+                ))}
+                <button className="ov-remove" aria-label={`Remove ${labelOf(id)}`} title="Remove this card (Add a card brings it back)"
+                  onClick={() => keep({ ...layout, hidden: [...layout.hidden, id] })}>×</button>
+              </span>
+            )}
           </div>
         ) : null)}
       </div>
       {menu && (
         <div className="pick-menu-shade" onClick={() => { if (Date.now() - menu.at > 450) setMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
           <div className="pick-menu obs-menu ov-menu" role="menu" onClick={(e) => e.stopPropagation()}
-            style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 380)) }}>
-            <div className="obs-menu-name">{labelOf(menu.id)}</div>
-            {!phone && WIDTHS.map((x) => (
-              <button key={x.w} role="menuitemradio" aria-checked={layout.width[menu.id] === x.w} className={layout.width[menu.id] === x.w ? 'on' : ''}
-                onClick={() => { keep({ ...layout, width: { ...layout.width, [menu.id]: x.w } }); setMenu(null) }}>{layout.width[menu.id] === x.w ? '✓ ' : ''}{x.label}</button>
-            ))}
-            <button role="menuitem" disabled={shown[0] === menu.id} onClick={() => { keep({ ...layout, order: step(layout, menu.id, -1, shown) }); setMenu(null) }}>Move earlier</button>
-            <button role="menuitem" disabled={shown[shown.length - 1] === menu.id} onClick={() => { keep({ ...layout, order: step(layout, menu.id, 1, shown) }); setMenu(null) }}>Move later</button>
-            <button role="menuitem" onClick={() => { setArranging(true); setMenu(null) }}>Arrange cards (drag)</button>
-            <button role="menuitem" onClick={() => { keep({ ...layout, hidden: [...layout.hidden, menu.id] }); setMenu(null) }}>Hide this card</button>
-            {layout.hidden.map((h) => (
-              <button key={h} role="menuitem" onClick={() => { keep({ ...layout, hidden: layout.hidden.filter((x) => x !== h), order: moveBefore(layout.order, h, layout.order[layout.order.indexOf(menu.id) + 1] ?? null) }); setMenu(null) }}>Add a card: {labelOf(h)}</button>
-            ))}
-            <button role="menuitem" onClick={() => { keep(null); setMenu(null) }}>Reset to the standard layout</button>
+            style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 80)) }}>
+            <button role="menuitem" onClick={() => { setArranging(true); setMenu(null) }}>Arrange cards</button>
           </div>
         </div>
       )}

@@ -11,6 +11,17 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-03, 12:25 (the Overview: one Arrange cards, everything inside it)
+
+Jacob, 12:16: only an *Arrange cards* option, with adding, removing, resizing and moving all done in that
+mode. Right-click (or hold on a phone) a card → a menu with *Arrange cards* alone. Arranging: cards are
+dragged to move them; each carries ⅓ · ½ · ⅔ · Full and × (remove) at its top right — no sizes on a phone;
+the bar at the foot has *Add a card* (the removed cards; one added goes last), *Reset* and *Done*. The
+width, move, hide and reset items are gone from the right-click menu. `checks/t_ovarrange.py` updated:
+sizes, ×, Add a card, drag, reload, phone (× only), Reset. Test browser only.
+
+---
+
 # Checkpoint — 2026-12-03, 11:45 (the Overview arranged by each person)
 
 Jacob, 11:27: right-click a card on the Overview to add and remove cards, change their size and move them.
