@@ -246,6 +246,14 @@ function drawField(c: Ctx, el: FieldEl, flowSlice?: RichLine[]) {
     const max = Math.floor((vh + el.size * 0.3) / (el.size * LINE_HEIGHT))
     return drawRich(c, lines.slice(0, max), vx, vy, el)
   }
+  if (el.field === 'firm.address' && value.includes('\n')) {
+    // A title block's street line reads a touch larger than the city line under it (Jacob, 12/3).
+    const [first, ...rest] = value.split('\n')
+    const big = el.size * 1.15
+    drawBlock(c, first, vx, vy, vw, big * LINE_HEIGHT, big, font, color, el.align)
+    drawBlock(c, rest.join('\n'), vx, vy + big * LINE_HEIGHT, vw, Math.max(el.size, vh - big * LINE_HEIGHT), el.size, font, color, el.align)
+    return
+  }
   drawBlock(c, value, vx, vy, vw, vh, el.size, font, color, el.align)
 }
 

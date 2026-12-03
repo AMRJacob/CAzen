@@ -11,6 +11,13 @@ from it.
 
 ---
 
+## 2026-12-03 — Title block: the firm's contact as a title block shows it
+
+- The firm's phone prints 501.375.0378 (ten digits with dots; anything else as typed) and its website without https:// or www. (amr-architects.com), each on a line of its own rather than "5013750378 · https://www…". The street line of the firm's address prints a touch larger than the city line. Applies wherever firm.contact / firm.address print (field reports, letters, forms); a letterhead imported from a PDF matches each contact line on its own.
+- The street address itself is the firm's setting (Settings → firm): it reads "1424 Main St"; the title block wants "1424 S Main St #105".
+
+---
+
 ## 2026-12-03 — Several punch lists exported together
 
 - On the punch lists' contents: Shift-click a run of lists, Ctrl/⌘-click to add or take one; a bar says how many are chosen, with **Export PDF…** (also on the right-click menu as "Export these N punch lists…"); Escape or Clear lets go; a plain click still opens a list.

@@ -21,11 +21,24 @@ export const PLACEHOLDER_BRAND: Brand = {
   accent: '#5f7a61',
 }
 
+/** A phone number written 501.375.0378 when it is ten digits (or eleven starting with 1); otherwise as typed. */
+export function phoneOf(p: string | null | undefined): string {
+  const t = (p ?? '').trim(), d = t.replace(/\D/g, '')
+  const ten = d.length === 11 && d.startsWith('1') ? d.slice(1) : d
+  if (ten.length === 10 && !/[a-z]/i.test(t.replace(/ext\.?|x/gi, ''))) return `${ten.slice(0, 3)}.${ten.slice(3, 6)}.${ten.slice(6)}`
+  return t
+}
+/** A website as it is read aloud: amr-architects.com, without https:// or www. or a trailing slash. */
+export function webOf(w: string | null | undefined): string {
+  return (w ?? '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '')
+}
+
 export function brandFromFirm(firm: Firm, assets: Pick<Brand, 'logo' | 'letterhead'> = {}): Brand {
   return {
     firmName: firm.name,
     addressLines: [firm.address_line1, firm.address_line2, firm.city_state_zip].filter(Boolean) as string[],
-    contactLine: [firm.phone, firm.email, firm.website].filter(Boolean).join('  ·  '),
+    // As a title block shows them (Jacob, 12/3): 501.375.0378 and amr-architects.com, each on a line of its own.
+    contactLine: [phoneOf(firm.phone), firm.email?.trim(), webOf(firm.website)].filter(Boolean).join('\n'),
     licenseText: firm.license_text ?? '',
     accent: firm.accent_color,
     ...assets,

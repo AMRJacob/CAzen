@@ -554,7 +554,9 @@ export async function importPdf(bytes: Uint8Array, kind: FormKind, brand: Brand,
 
   // D) Page numbers and firm details.
   const firmMatch: [string, string][] = [
-    ['firm.name', brand.firmName], ['firm.contact', brand.contactLine], ['firm.license', brand.licenseText],
+    ['firm.name', brand.firmName], ['firm.license', brand.licenseText],
+    // The contact lines one at a time, as a letterhead prints them on lines of their own.
+    ...brand.contactLine.split('\n').map((c) => ['firm.contact', c] as [string, string]),
     ...brand.addressLines.map((a) => ['firm.address', a] as [string, string]),
   ]
   const simple = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
