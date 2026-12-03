@@ -253,7 +253,7 @@ export default function PayApps() {
           {data && apps.length > 0 && (
             <div className="card pay-list" data-help="pay-list">
               <table className="payrev-table pay-apps">
-                <thead><tr><th>Application</th><th>Dated</th><th className="right">Asked</th><th className="right">Certified</th><th>Review</th>
+                <thead><tr><th>Application</th><th>Dated</th><th className="right">Requested</th><th className="right">Certified</th><th>Review</th>
                   <th className="pay-pdf-head">PDF{(() => {
                     const n = data.applications.filter((a) => pdfState(a) === 'stale').length
                     return n > 1 || batch ? <button className="pay-pdf-btn stale desk-only" disabled={working || !!again} onClick={() => void readAll()}
