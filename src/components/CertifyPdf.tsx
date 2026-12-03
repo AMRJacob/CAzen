@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { getDocument } from '../lib/pdf/pdfjs'
-import { AMOUNT_SIZE, DATE_SIZE, certifyPdf, placesFrom, type Places } from '../lib/pdf/certify'
+import { AMOUNT_SIZE, DATE_SIZE, INK_BLUE, certifyPdf, placesFrom, type Places } from '../lib/pdf/certify'
 import type { CertAt } from '../lib/payTable'
-import { mySignature, pngBytes } from '../lib/signature'
+import { inInk, mySignature, pngBytes } from '../lib/signature'
 import { message } from '../lib/errors'
 import { SignatureBox } from './SignatureBox'
 
@@ -27,7 +27,15 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
   onClose: () => void
 }) {
   const [places, setPlaces] = useState<Places>(() => placesFrom(at))
-  const [signature, setSignature] = useState<string | null | undefined>(undefined)
+  // The signature as kept, and as it goes on the certificate: in blue ink, whatever it was drawn or scanned in.
+  const [kept, setSignature] = useState<string | null | undefined>(undefined)
+  const [signature, setInked] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    if (!kept) { setInked(kept); return }
+    void inInk(kept, INK_BLUE).then((x) => { if (live) setInked(x) })
+    return () => { live = false }
+  }, [kept])
   const [amountText, setAmountText] = useState(() => amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' }))
   const [dateText, setDateText] = useState(() => new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }))
   const [busy, setBusy] = useState(false)

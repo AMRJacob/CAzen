@@ -140,6 +140,9 @@ Jacob, 14:04: needs to sign with the Apple Pencil to certify pay applications.
   pencil has been used. Taller on a phone or tablet.
 - **Sign again** in the certify bar opens the pad over a stored signature, so a certificate can be
   signed fresh with the pencil; the new signature goes on the PDF and replaces the stored one.
+- **Blue ink** (Jacob, 14:07): the amount certified, the signature and the date go on the certificate in
+  pen blue (#1546c8). A stored signature is put in that ink when certifying, whatever colour it was drawn
+  or scanned in; the pad draws in it too.
 - `t_signature.py`: pen events inked the pad and a touch after them left nothing. **Simulated events
   only — no Apple Pencil, iPad or iPhone was used.** Not known: how Safari or Chrome on iOS behaves
   with a real pencil here, including double-tap and hover.

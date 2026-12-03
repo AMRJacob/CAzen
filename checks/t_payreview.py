@@ -66,5 +66,11 @@ with sync_playwright() as p:
     print('deleted: applications',[a['number'] for a in be.apps],'| PDFs in storage',before,'→',len(be.blobs))
     print('errors:',errs); b.close()
 import subprocess
+try:
+    from PIL import Image
+    subprocess.run(['pdftoppm','-r','80','-f','1','-l','1','-png','payreview_signed.pdf','payreview_signed'],check=True)
+    im=Image.open('payreview_signed-1.png').convert('RGB'); blue=sum(1 for r,g,b_ in im.getdata() if b_>150 and r<90 and g<120)
+    print('blue ink on the signed page:',blue>200,'(%d pixels)'%blue); os.remove('payreview_signed-1.png')
+except Exception as e: print('(could not look at the signed page)',e)
 try: print('signed PDF, page 1 text added:',[l for l in subprocess.run(['pdftotext','-f','1','-l','1','payreview_signed.pdf','-'],capture_output=True,text=True).stdout.split('\n') if '$' in l and l.count('.')==1][-1:], '| images on it:', subprocess.run(['pdfimages','-list','-f','1','-l','1','payreview_signed.pdf'],capture_output=True,text=True).stdout.count('image'))
 except Exception as e: print('(pdftotext not here)',e)

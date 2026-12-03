@@ -84,3 +84,24 @@ export function inkOnly(source: HTMLCanvasElement | HTMLImageElement, maxWidth =
   out.getContext('2d')!.drawImage(c, x0, y0, w, h, 0, 0, out.width, out.height)
   return out.toDataURL('image/png')
 }
+
+/** A signature in one ink: every stroke takes the colour, keeping how strongly it was drawn. */
+export function inInk(dataUrl: string, colour: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      const c = document.createElement('canvas')
+      c.width = img.naturalWidth; c.height = img.naturalHeight
+      const ctx = c.getContext('2d')
+      if (!ctx || !c.width) { resolve(dataUrl); return }
+      ctx.drawImage(img, 0, 0)
+      // Paint the colour only where there is ink.
+      ctx.globalCompositeOperation = 'source-in'
+      ctx.fillStyle = colour
+      ctx.fillRect(0, 0, c.width, c.height)
+      resolve(c.toDataURL('image/png'))
+    }
+    img.onerror = () => resolve(dataUrl)
+    img.src = dataUrl
+  })
+}

@@ -35,7 +35,9 @@ export function placesFrom(at?: CertAt | null): Places {
   }
 }
 
-const INK = rgb(0.1, 0.17, 0.42)
+/** Pen blue: what is written on a certificate is in it, so an original reads apart from the print. */
+export const INK_BLUE = '#1546c8'
+const INK = rgb(0x15 / 255, 0x46 / 255, 0xc8 / 255)
 
 export async function certifyPdf(bytes: Uint8Array, what: {
   places: Places

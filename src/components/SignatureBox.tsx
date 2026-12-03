@@ -42,7 +42,7 @@ export function SignatureBox({ onChange, start, draw, onCancel }: {
     const box = c.getBoundingClientRect()
     c.width = Math.round(box.width * dpr); c.height = Math.round(box.height * dpr)
     const ctx = c.getContext('2d')!
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1b2d6b'
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1546c8'
     inked.current = false
     let last: { x: number; y: number } | null = null, mid: { x: number; y: number } | null = null
     // One stroke at a time, from one pointer. Once a pencil has written here, fingers and the heel

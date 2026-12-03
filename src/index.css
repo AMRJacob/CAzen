@@ -4787,7 +4787,7 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 .certify-sheet canvas { display: block; width: 100%; height: 100%; }
 .certify-mark { position: absolute; transform: translateY(-100%); cursor: grab; touch-action: none; user-select: none; outline: 1px dashed rgba(95, 122, 97, 0.55); outline-offset: 2px; border-radius: 2px; }
 .certify-mark:active { cursor: grabbing; }
-.certify-text { font-family: Helvetica, Arial, sans-serif; line-height: 1; white-space: nowrap; color: #1a2b6b; transform: translateY(calc(-100% + 0.2em)); }
+.certify-text { font-family: Helvetica, Arial, sans-serif; line-height: 1; white-space: nowrap; color: #1546c8; transform: translateY(calc(-100% + 0.2em)); }
 .certify-foot { margin: 0; text-align: center; }
 
 /* A signature */
