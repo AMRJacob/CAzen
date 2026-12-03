@@ -3,7 +3,7 @@ import type { PdfRead } from './payCompare'
 import type { Application, Figures } from './payapps'
 import { pairRows, sheetFromTable, type Sheet, type SheetRow } from './payReview'
 import { addSovLines, loadContract, newApplication, setApplication, setLinesMany, setReview, setSovLine, type LoadedContract } from './payappsDb'
-import { putFile, safeName, SECTIONS, type ProjectStore } from './files'
+import { deleteStoredFiles, putFile, safeName, SECTIONS, type ProjectStore } from './files'
 import { today } from './dates'
 
 /**
@@ -85,6 +85,12 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   // A PDF put in another's place starts its review again.
   if (existing) await setReview(existing, {}, { ...patch, status: 'draft', certified_sum: null })
   else await setApplication(id, patch as never)
+
+  // The PDFs this one takes the place of are not kept: the contractor's earlier one, and a signed copy of it.
+  if (existing) {
+    const old = [existing.pdf_read?.path, existing.review?.signedPath ?? existing.pdf_read?.review?.signedPath].filter((x): x is string => !!x && x !== path)
+    if (old.length) await deleteStoredFiles(project, old).catch(() => { /* left in storage; nothing depends on it */ })
+  }
 
   try {
     data = await loadContract(contractId)

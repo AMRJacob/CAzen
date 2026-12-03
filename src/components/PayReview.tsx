@@ -6,7 +6,7 @@ import { PdfPreview } from './PdfPreview'
 import { useAuth } from '../lib/auth'
 import { usDate } from '../lib/dates'
 import { message } from '../lib/errors'
-import { putFile, readFile, safeName, SECTIONS } from '../lib/files'
+import { deleteStoredFiles, putFile, readFile, safeName, SECTIONS } from '../lib/files'
 import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
 import { removeApplication, setReview as keepReview } from '../lib/payappsDb'
@@ -145,6 +145,8 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
       const next: Review = { ...review }
       delete next.signedPath; delete next.signedBy; delete next.signedOn
       await keepReview(app, next, { status: 'draft', certified_sum: null })
+      // The signed copy kept with the project is of a certificate that no longer stands.
+      if (review.signedPath) await deleteStoredFiles(project, [review.signedPath]).catch(() => { /* left in storage */ })
       setReview(next); setUndoing(false); onChanged()
     } catch (e) { onTrouble(message(e)) }
   }
@@ -177,9 +179,16 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
 
       {deleting && (
         <ConfirmDelete what={`Application ${app.number}`}
-          detail={`${certified ? 'Certified. ' : ''}Its figures and its review go with it; the PDFs kept with the project’s files stay there.`}
+          detail={`${certified ? 'Certified. ' : ''}Its figures and its review go with it${pdfPath || review.signedPath ? `, and so ${pdfPath && review.signedPath ? 'do its PDFs (the contractor’s and the signed one)' : 'does its PDF'} in CAzen’s file storage` : ''}.`}
+          folderOption={!!(pdfPath || review.signedPath)} projectId={project.id}
           onCancel={() => setDeleting(false)}
-          onConfirm={async () => { await removeApplication(app.id); setDeleting(false); onRemoved() }} />
+          onConfirm={async (alsoFolder) => {
+            await removeApplication(app.id)
+            // The application is gone; its PDFs are only taking up room. A file that won't go is said, not fatal.
+            const paths = [pdfPath, review.signedPath].filter((x): x is string => !!x)
+            if (paths.length) await deleteStoredFiles(project, paths, alsoFolder).catch((e) => onTrouble(`Application ${app.number} was deleted, but its PDF couldn’t be removed from file storage: ${message(e)}`))
+            setDeleting(false); onRemoved()
+          }} />
       )}
 
       <div className="card payrev-head">

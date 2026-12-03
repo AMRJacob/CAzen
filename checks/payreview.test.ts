@@ -1,6 +1,7 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, sheetFromTable, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
   ({ item, name, C, D, E, F, G: D + E + F, H: C - (D + E + F), pct: C ? ((D + E + F) / C) * 100 : 0, I: Math.round((D + E + F) * 0.05), ...extra })
@@ -45,7 +46,7 @@ assert.deepEqual(billedLines(two, one).map((p) => [p.row.item, p.asked, Math.rou
   const s = sheet(rows, 0)
   const found = checkMath({ ...s, total: { ...s.total!, E: 32000, F: 0 } }, rates)
   assert.equal(found.length, 1)
-  assert.match(found[0].text, /^Line 21 show.* \$12,000 as stored material, but the grand total counts it as work this period/)
+  assert.match(found[0].text, /^Line 21 shows \$12,000 as stored material, but the grand total counts it as work this period/)
 }
 // The cover sheet against itself and against the sheet.
 {
@@ -105,5 +106,18 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
   assert.equal(certifiedAmount(two, { observed: { [rowKey(two.rows[2])]: 60 } }, 5).amount, 142500)
   assert.equal(certifiedAmount(two, { observed: { [rowKey(two.rows[2])]: 40 }, amount: 120000 }, 5).amount, 120000)
   assert.equal(explanation(certifiedAmount(two, null, 5)), '')
+}
+// A figure a scan misread is put right where its row and its column's total agree on what it was
+// (UCA Pay App 6, line 65: balance 74.00 read as 874.00); a contractor's own slip is left to be reported.
+{
+  const tr = (item: string, name: string, v: [number, number, number, number, number, number], kind: 'line' | 'total' = 'line'): TableRow =>
+    ({ page: 2, item: kind === 'line' ? item : null, name, kind, read: { C: v[0], D: v[1], E: v[2], F: v[3], G: v[4], H: v[5] }, value: { C: v[0], D: v[1], E: v[2], F: v[3], G: v[4], H: v[5] }, mended: [], text: name, y: Number(item) })
+  const table = (rows: TableRow[]): TableRead => ({ rows, pages: 1, missing: [], totals: [], wraps: [] })
+  const misread = sheetFromTable(table([tr('1', 'Sitework', [1000, 0, 400, 0, 400, 600]), tr('2', 'Specialties', [74, 0, 0, 0, 0, 874]), tr('3', 'Grand Totals', [1074, 0, 400, 0, 400, 674], 'total')]))
+  assert.equal(misread.rows[1].H, 74)
+  assert.deepEqual(checkMath(misread), [])
+  const slip = sheetFromTable(table([tr('1', 'Sitework', [1000, 0, 400, 0, 400, 600]), tr('2', 'Specialties', [74, 0, 0, 0, 0, 874]), tr('3', 'Grand Totals', [1074, 0, 400, 0, 400, 1474], 'total')]))
+  assert.equal(slip.rows[1].H, 874)
+  assert.match(checkMath(slip)[0].text, /Line 2: balance to finish isn’t scheduled value less completed and stored/)
 }
 console.log('payreview: ok')
