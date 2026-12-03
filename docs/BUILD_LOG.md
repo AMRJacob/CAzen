@@ -128,6 +128,28 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 14:35 CST (a PDF column on the list)
+
+Jacob, 14:16: a simple column on the pay application list to open the PDF, green where the application
+was read from the PDF.
+
+- The list has a **PDF** column, one button per application, coloured by how it stands with its PDF
+  (`pdfState`, `payFile.ts`):
+  - **green "PDF"** — read from the PDF on file by the current reader. Click: the contractor's PDF opens
+    beside the list, without opening the review.
+  - **yellow "PDF" + "Read again"** — read by an earlier version of the reader (`pdf_read.reader` below
+    `READER`, now 2), so it lacks what the reader has since learned (cover figures off a scan, 5a/5b,
+    where things are on the page). **Read again** reads the PDF already on file — nothing to upload —
+    and leaves the review, the certificate and the file as they are.
+  - **red "No PDF"** — no PDF on file: entered by hand, or read before PDFs were kept. Click: choose the
+    contractor's PDF for that application. It has to be that application's number; what was certified
+    on it stands.
+  A certified, signed application also has a plain **Signed** button for the signed copy.
+- Everything read before 14:35 today is yellow until read again — including what was uploaded this
+  morning.
+
+---
+
 # Checkpoint — 2026-12-03, 14:45 CST (signing with the Apple Pencil)
 
 Jacob, 14:04: needs to sign with the Apple Pencil to certify pay applications.

@@ -44,6 +44,21 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
   }
 }
 
+/**
+ * The reader's version, kept with each application it reads. Raised when the reader starts keeping
+ * or getting right something it did not before, so an application read by an older one can be told
+ * and read again from the PDF already on file.
+ * 2 (12/3): cover figures off a scan, lines 5a/5b, where each row and figure is on the page.
+ */
+export const READER = 2
+
+/** How an application stands with its PDF: read by the current reader; read by an older one (or with nothing kept to show where things are); or with no PDF on file. */
+export function pdfState(app: Application): 'read' | 'stale' | 'none' {
+  const pdf = app.pdf_read
+  if (!pdf?.path) return 'none'
+  return pdf.sheet?.length && (pdf.reader ?? 0) >= READER ? 'read' : 'stale'
+}
+
 export type Filed = { filed: { id: string; number: number; replaced: boolean } } | { exists: Application }
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -52,18 +67,21 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
  * File one application read off a PDF. If its number is already here with a PDF, nothing is done
  * and the application is handed back, unless `replace` says to put this one in its place.
  */
-export async function fileApplication(project: ProjectStore, contractId: string, table: TableRead, bytes: Uint8Array, fileName: string, replace = false): Promise<Filed> {
+export async function fileApplication(project: ProjectStore, contractId: string, table: TableRead, bytes: Uint8Array, fileName: string, replace = false,
+  /** Reading again the PDF an application already has: the file, its review and its certificate all stay as they are. */
+  again?: Application): Promise<Filed> {
   let data = await loadContract(contractId)
   const sheet = sheetFromTable(table)
   const last = data.applications[data.applications.length - 1]?.number ?? 0
   const read = Number(table.application)
   const number = Number.isInteger(read) && read > 0 ? read : last + 1
-  const existing = data.applications.find((a) => a.number === number)
-  if (existing?.pdf_read && !replace) return { exists: existing }
+  const existing = again ? data.applications.find((a) => a.id === again.id) : data.applications.find((a) => a.number === number)
+  if (again && !existing) throw new Error('That application is no longer here.')
+  if (existing?.pdf_read && !replace && !again) return { exists: existing }
 
   const period = table.periodTo ?? table.appliedOn ?? existing?.period_to ?? today()
   const id = existing?.id ?? await newApplication(contractId, number, period)
-  const path = await putFile(project, bytes, `${project.id}/payapps/${id}-${Date.now().toString(36)}.pdf`, {
+  const path = again?.pdf_read?.path ?? await putFile(project, bytes, `${project.id}/payapps/${id}-${Date.now().toString(36)}.pdf`, {
     dirs: [SECTIONS.payApps, `Application ${number}`],
     name: safeName(`${period} Application ${number} - contractor - ${fileName.replace(/\.pdf$/i, '')}`) + '.pdf',
   })
@@ -73,7 +91,9 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   try { rows = await matchLedger(data, sheet) } catch { /* the review does not need it */ }
 
   const pdf: PdfRead = {
-    file: fileName, path, read_at: new Date().toISOString(),
+    file: fileName, path, read_at: new Date().toISOString(), reader: READER,
+    // Read again: the review kept beside the figures (before migration 0062) stays.
+    ...(again?.pdf_read?.review ? { review: again.pdf_read.review } : {}),
     ...(table.application ? { application: table.application } : {}),
     ...(table.periodTo ? { periodTo: table.periodTo } : {}), ...(table.appliedOn ? { appliedOn: table.appliedOn } : {}),
     ...(table.g702 ? { g702: table.g702 } : {}), ...(table.g702At ? { g702At: table.g702At } : {}), ...(table.certAt ? { certAt: table.certAt } : {}),
@@ -82,12 +102,14 @@ export async function fileApplication(project: ProjectStore, contractId: string,
     sheet: rows,
   }
   const patch = { period_to: period, applied_on: table.appliedOn ?? period, pdf_read: pdf }
-  // A PDF put in another's place starts its review again.
-  if (existing) await setReview(existing, {}, { ...patch, status: 'draft', certified_sum: null })
+  // A PDF put in another's place starts its review again; the same PDF read again does not, and
+  // neither does a PDF added to an application that had none — what was certified on it stands.
+  if (again) await setApplication(id, { pdf_read: pdf } as never)
+  else if (existing?.pdf_read?.path) await setReview(existing, {}, { ...patch, status: 'draft', certified_sum: null })
   else await setApplication(id, patch as never)
 
   // The PDFs this one takes the place of are not kept: the contractor's earlier one, and a signed copy of it.
-  if (existing) {
+  if (existing && !again) {
     const old = [existing.pdf_read?.path, existing.review?.signedPath ?? existing.pdf_read?.review?.signedPath].filter((x): x is string => !!x && x !== path)
     if (old.length) await deleteStoredFiles(project, old).catch(() => { /* left in storage; nothing depends on it */ })
   }

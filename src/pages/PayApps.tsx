@@ -4,12 +4,14 @@ import { ContractSetup } from '../components/ContractSetup'
 import { Money } from '../components/Money'
 import { PageTitle } from '../components/PageTitle'
 import { PayReview } from '../components/PayReview'
+import { PdfPreview } from '../components/PdfPreview'
+import { readFile } from '../lib/files'
 import { usDate } from '../lib/dates'
 import { message } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
-import { figure, type Billed, type Figures } from '../lib/payapps'
+import { figure, type Application, type Billed, type Figures } from '../lib/payapps'
 import { createContract, listContracts, loadContract, newApplication, type LoadedContract } from '../lib/payappsDb'
-import { fileApplication, sheetOf } from '../lib/payFile'
+import { fileApplication, pdfState, sheetOf } from '../lib/payFile'
 import { checkCarry, checkMath, coverOf, sheetFromTable, type Rates, type Sheet } from '../lib/payReview'
 import { useProject } from '../lib/project'
 import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedger'
@@ -39,6 +41,38 @@ export default function PayApps() {
   const working = reading.some((r) => !r.done && !r.failed && !r.exists)
 
   const projectId = current?.id
+  // A PDF opened from the list: the contractor's, or the signed one.
+  const [viewing, setViewing] = useState<{ bytes: Uint8Array; title: string; path: string } | null>(null)
+  const [opening, setOpening] = useState<string | null>(null)
+  async function view(path: string, title: string) {
+    if (!current || opening) return
+    if (viewing?.path === path) { setViewing(null); return }
+    setOpening(path); setError(null)
+    try { setViewing({ bytes: await readFile(current, path), title, path }) } catch (e) { setError(message(e)) } finally { setOpening(null) }
+  }
+  useEffect(() => {
+    document.documentElement.classList.toggle('pdf-docked', !!viewing)
+    return () => document.documentElement.classList.remove('pdf-docked')
+  }, [viewing])
+  useEffect(() => { setViewing(null) }, [projectId, chosen, open])
+  // The PDF an application already has, read again by the current reader — its review and certificate untouched.
+  const [again, setAgain] = useState<string | null>(null)
+  async function readAgain(app: Application) {
+    const path = app.pdf_read?.path
+    if (!current || !chosen || !path || again) return
+    setAgain(app.id); setError(null)
+    try {
+      const { payText } = await import('../lib/pdf/payText')
+      const bytes = await readFile(current, path)
+      const t = await payText(bytes)
+      if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) throw new Error(`Application ${app.number}’s PDF couldn’t be read again — no continuation sheet was found in it.`)
+      await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app)
+      setData(await loadContract(chosen))
+    } catch (e) { setError(message(e)) } finally { setAgain(null) }
+  }
+  // A PDF chosen for an application that has none.
+  const attach = useRef<HTMLInputElement>(null)
+  const attachTo = useRef<number | null>(null)
   useEffect(() => {
     setContracts(null); setChosen(null); setData(null); setOpen(null); setReading([])
     if (!projectId) { setContracts([]); return }
@@ -202,7 +236,7 @@ export default function PayApps() {
           {data && apps.length > 0 && (
             <div className="card pay-list" data-help="pay-list">
               <table className="payrev-table pay-apps">
-                <thead><tr><th>Application</th><th>Dated</th><th className="right">Asked</th><th className="right">Certified</th><th>Review</th></tr></thead>
+                <thead><tr><th>Application</th><th>Dated</th><th className="right">Asked</th><th className="right">Certified</th><th>Review</th><th>PDF</th></tr></thead>
                 <tbody>
                   {[...apps].map((x, i) => ({ x, i })).reverse().map(({ x, i }) => {
                     const cover = coverOf(x.sheet)
@@ -222,6 +256,25 @@ export default function PayApps() {
                               : look ? <span className="payrev-verdict look">{look} to look at</span>
                                 : <span className="payrev-verdict ok">Adds up — to certify</span>}
                         </td>
+                        <td className="pay-pdf" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                          {(() => {
+                            const path = x.app.pdf_read?.path, signed = x.app.review?.signedPath ?? x.app.pdf_read?.review?.signedPath
+                            const state = pdfState(x.app)
+                            const busyHere = again === x.app.id
+                            return <>
+                              {state === 'none'
+                                ? <button className="pay-pdf-btn none desk-only" disabled={working} title="No PDF on file for this application — click to add the contractor’s PDF"
+                                    onClick={() => { attachTo.current = x.app.number; attach.current?.click() }}>No PDF</button>
+                                : <button className={`pay-pdf-btn ${state}${viewing?.path === path ? ' on' : ''}`} disabled={!!opening}
+                                    title={state === 'read' ? `Read from this PDF — ${x.app.pdf_read?.file ?? ''}` : 'Read by an earlier version of the reader — reading it again brings it up to date'}
+                                    onClick={() => void view(path!, x.app.pdf_read?.file ?? `Application ${x.app.number}`)}>{opening === path ? 'Opening…' : 'PDF'}</button>}
+                              {state === 'stale' && <button className="pay-pdf-btn stale desk-only" disabled={working || !!again} onClick={() => void readAgain(x.app)}>{busyHere ? 'Reading…' : 'Read again'}</button>}
+                              {signed && <button className={`pay-pdf-btn${viewing?.path === signed ? ' on' : ''}`} disabled={!!opening} title="The certified, signed copy"
+                                onClick={() => void view(signed, `Application ${x.app.number} — signed`)}>{opening === signed ? 'Opening…' : 'Signed'}</button>}
+                              {state === 'none' && <span className="muted small pay-pdf-none">No PDF</span>}
+                            </>
+                          })()}
+                        </td>
                       </tr>
                     )
                   })}
@@ -229,6 +282,9 @@ export default function PayApps() {
               </table>
             </div>
           )}
+
+          <input ref={attach} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && attachTo.current != null) void replaceWith(f, attachTo.current) }} />
+          {viewing && <PdfPreview key={viewing.path} bytes={viewing.bytes} title={viewing.title} flow docked onClose={() => setViewing(null)} />}
 
           {data && latest && (
             <details className="pay-more">

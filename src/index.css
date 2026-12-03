@@ -4916,3 +4916,15 @@ button.payrev-step-to:disabled { opacity: 0.4; cursor: default; }
   .certify-bar input { width: 140px; }
   .certify-go { margin-left: 0; width: 100%; justify-content: flex-end; }
 }
+
+/* The list's PDF column: green where the application was read from its PDF (12/3) */
+.pay-pdf { white-space: nowrap; width: 1%; cursor: default; }
+button.pay-pdf-btn { padding: 4px 11px; font-size: 13px; border-radius: 8px; margin-right: 6px; }
+button.pay-pdf-btn.read { background: var(--moss-soft); border-color: #b5c7b4; color: #36503a; }
+button.pay-pdf-btn.read:hover { background: #d9e5d8; }
+button.pay-pdf-btn.on { box-shadow: 0 0 0 2px var(--moss); }
+button.pay-pdf-btn.stale { background: #fbf1c9; border-color: #e3cf7a; color: #6b5420; }
+button.pay-pdf-btn.stale:hover { background: #f6e7a8; }
+button.pay-pdf-btn.none { background: var(--danger-soft); border-color: #e2b4ac; color: var(--danger); }
+.pay-pdf-none { display: none; }
+@media (max-width: 899px) { .pay-pdf-none { display: inline; color: var(--danger); } }

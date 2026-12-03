@@ -19,6 +19,18 @@ with sync_playwright() as p:
     print('contract set up from the cover sheet:',be.contracts[0]['original_sum'],'| retainage',be.contracts[0]['retainage_work'],'| schedule lines added:',len(be.sov))
     print('filed:',[(a['number'],a['period_to'],len(a['pdf_read']['sheet']),bool(a['pdf_read'].get('certAt'))) for a in be.apps],'| PDFs kept:',len(be.blobs))
     print('list:',[t.replace('\t',' | ') for t in pg.locator('.pay-apps tbody tr').all_inner_texts()])
+    col=lambda: [pg.locator('.pay-apps tbody tr').nth(i).locator('.pay-pdf').inner_text().replace('\n',' ') for i in range(pg.locator('.pay-apps tbody tr').count())]
+    cls=lambda i: pg.locator('.pay-apps tbody tr').nth(i).locator('.pay-pdf-btn').first.get_attribute('class')
+    print('PDF column:',col(),'|',cls(0))
+    pg.click('.pay-pdf-btn.read >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked'); print('opens the PDF beside the list, not the review:',pg.locator('.payrev').count()==0,'|',pg.inner_text('.sheet-viewer.docked').split('\n')[0][:40]); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
+    # read by an older reader: yellow, and Read again brings it up to date from the PDF on file, keeping its review
+    be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; be.apps[0]['pdf_read'].pop('path')
+    pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(500); print('older read, and one with no PDF:',col(),'|',cls(0),'|',cls(1))
+    pg.click('button:has-text("Read again")'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
+    print('read again:',cls(0),'| reader',be.apps[-1]['pdf_read'].get('reader'),'| review kept:',be.apps[-1]['review'],'| PDFs in storage still',len(be.blobs))
+    be.apps[-1]['review']={}
+    with pg.expect_file_chooser() as fc: pg.click('.pay-pdf-btn.none')
+    fc.value.set_files(pdfs[0]); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.none')",timeout=120000); pg.wait_for_timeout(300); print('PDF added to the one without:',col(),'| status kept:',be.apps[0]['status'])
     # the same PDF again asks before replacing
     pg.set_input_files('input[type=file][multiple]',pdfs[-1:]); pg.wait_for_selector('.pay-reading li.ask',timeout=120000); print('again:',pg.inner_text('.pay-reading li.ask').replace('\n',' | '))
     pg.click('.pay-reading li.ask button:has-text("Leave it")')
