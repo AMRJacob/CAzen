@@ -38,8 +38,7 @@ export interface SheetRow {
 }
 
 /** The cover sheet (G702) figures used here, by line. */
-export type Cover = Pick<G702Read, 'originalSum' | 'changeOrders' | 'contractSum' | 'completedAndStored' | 'retainageTotal'
-  | 'earnedLessRetainage' | 'previousCertificates' | 'due' | 'balanceToFinish'>
+export type Cover = G702Read
 
 export interface Sheet {
   rows: SheetRow[]

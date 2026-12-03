@@ -117,6 +117,27 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 12:05 CST (the cover sheet as read, to check against the PDF)
+
+Jacob, 11:51: is the PDF-to-app reading sure enough not to need double-checking; and an option in the
+review's heading to open the cover sheet in the form's own layout, not shown by default.
+
+- **Show the cover sheet** in the heading of a PDF application opens lines 1–9 and the change order
+  summary laid out as the G702 has them, with every figure as read (cents and all), and **Show the PDF
+  beside it**. A figure the reader did not get is in italics, worked out from the others; one that does
+  not agree with the lines it is made from is marked. (`CoverSheet` in `PayReview.tsx`.)
+- **Lines 5a and 5b** and their printed rates are now read (`retainageWork`, `retainageStored`,
+  `rateWork`, `rateStored` in `g702From`). Applications read before this show a dash there.
+- On UCA Pay App 6 (a scan) all seventeen figures of the panel match the PDF.
+- **Previous pay app / Next pay app** at the top of the review (Jacob, 11:53), and the left and right
+  arrow keys when nothing is being typed, step through the applications in order.
+- What the reading is and is not checked by, as told to Jacob: every dollar figure on the sheet sits in
+  a row equation and a column total, and every cover line in an equation with other lines or the sheet,
+  so a misread figure shows up as a finding; descriptions, item numbers, dates, the per-line retainage
+  column (only its total), the 5a/5b rates and the change order summary's rows are not cross-checked.
+
+---
+
 # Checkpoint — 2026-12-03, 11:30 CST (cover sheet figures from a scan; misreads mended from the totals; PDFs deleted with their application)
 
 Jacob, 11:04 (a screenshot of Application 6 on the old screen: line 1 read as $8) and 11:08.

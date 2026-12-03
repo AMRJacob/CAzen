@@ -4830,3 +4830,26 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 @media (min-width: 901px) { .ov-grid.ov-grid-arranged .ov-wide { grid-column: auto; } }
 .ov-slot.side.drop-before::before { inset: 0 auto 0 -9px; width: 4px; height: auto; }
 .ov-slot.side.drop-after::after { inset: 0 -9px 0 auto; width: 4px; height: auto; }
+
+/* The cover sheet as read, laid out as the form (12/3) */
+.payrev-cover-toggle { margin-left: auto; }
+.payrev-cover { display: grid; grid-template-columns: minmax(0, 520px); gap: 18px; margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.payrev-cover table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.payrev-cover-lines td { padding: 3px 6px; vertical-align: baseline; }
+.payrev-cover-lines td:nth-child(3), .payrev-cover-lines td:nth-child(4) { white-space: nowrap; width: 1%; padding-left: 22px; }
+.payrev-cover-lines tr.gap td { padding-top: 12px; }
+.payrev-cover-lines tr.sub td:nth-child(2) { padding-left: 22px; font-size: 13px; }
+.payrev-cover-n { width: 22px; color: var(--muted); }
+.payrev-cover-co th, .payrev-cover-co td { border: 1px solid var(--ink); padding: 5px 9px; }
+.payrev-cover-co th { font-weight: 500; text-align: left; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.03em; }
+.payrev-cover-co td:first-child { font-size: 12.5px; }
+.payrev-cover-worked { font-style: italic; color: var(--muted); }
+.payrev-cover-off { background: #fbf5e6; box-shadow: 0 0 0 3px #fbf5e6; border-bottom: 2px solid #d9b65c; }
+.payrev-cover-foot { margin: 0; }
+.payrev-cover-lines td { border: 0; background: none; }
+.payrev-cover-co { border: 1px solid var(--ink); }
+.payrev-cover-co td { background: none; }
+.payrev-nav { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.payrev-nav .link { margin-right: 8px; }
+button.payrev-step-to { padding: 5px 12px; font-size: 13.5px; }
+button.payrev-step-to:disabled { opacity: 0.4; cursor: default; }
