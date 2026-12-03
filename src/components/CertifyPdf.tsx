@@ -43,6 +43,18 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
   const [ratio, setRatio] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const [resign, setResign] = useState(false)
+  // Any of the three can be left off the PDF — a contractor often fills the amount in already.
+  type Part = 'amount' | 'signature' | 'date'
+  const NAMES: Record<Part, string> = { amount: 'amount', signature: 'signature', date: 'date' }
+  const [off, setOff] = useState<Part[]>([])
+  const [menu, setMenu] = useState<{ part: Part; x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!menu) return
+    const away = (e: Event) => { if (!(e.target as HTMLElement | null)?.closest('.certify-menu')) setMenu(null) }
+    window.addEventListener('pointerdown', away); window.addEventListener('scroll', away, true)
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('scroll', away, true) }
+  }, [menu])
+  const ask = (part: Part) => (e: React.MouseEvent) => { e.preventDefault(); setMenu({ part, x: e.clientX, y: e.clientY }) }
   const canvas = useRef<HTMLCanvasElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   // The page is shown as large as the window allows, in its own shape.
@@ -95,14 +107,18 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
   const drag = (which: 'amount' | 'signature' | 'date') => (e: React.PointerEvent) => {
     const box = sheet.current?.getBoundingClientRect()
     if (!box) return
+    if (e.button === 2) return
     e.preventDefault()
     const from = places[which], x0 = e.clientX, y0 = e.clientY
+    // Held still under a finger or pencil: the same menu a right-click gives.
+    let held: number | undefined = e.pointerType === 'mouse' ? undefined : window.setTimeout(() => { held = undefined; up(); setMenu({ part: which, x: x0, y: y0 }) }, 550)
     const move = (m: PointerEvent) => {
+      if (held != null && Math.hypot(m.clientX - x0, m.clientY - y0) > 6) { window.clearTimeout(held); held = undefined }
       const x = Math.min(0.98, Math.max(0, from.x + (m.clientX - x0) / box.width))
       const y = Math.min(1, Math.max(0.02, from.y + (m.clientY - y0) / box.height))
       setPlaces((p) => ({ ...p, [which]: { ...p[which], x, y } }))
     }
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    const up = () => { if (held != null) window.clearTimeout(held); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
   }
   const resize = (by: number) => setPlaces((p) => ({ ...p, signature: { ...p.signature, h: Math.min(0.2, Math.max(0.025, p.signature.h * by)) } }))
@@ -113,7 +129,7 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
     if (!valid || busy) return
     setBusy(true); setError(null)
     try {
-      const signed = await certifyPdf(bytes, { places, amount: amountText.trim(), date: dateText.trim(), signature: signature ? pngBytes(signature) : null })
+      const signed = await certifyPdf(bytes, { places, amount: off.includes('amount') ? '' : amountText.trim(), date: off.includes('date') ? '' : dateText.trim(), signature: signature && !off.includes('signature') ? pngBytes(signature) : null })
       await onCertify(signed, Math.round(typed * 100) / 100)
     } catch (e) { setError(message(e)); setBusy(false) }
   }
@@ -136,11 +152,22 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
         <span className="certify-go">
           <button className="link" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="primary-lite" disabled={!valid || busy || signature === undefined} onClick={() => void certify()}>
-            {busy ? 'Certifying…' : signature ? 'Certify and download' : 'Certify without a signature'}
+            {busy ? 'Certifying…' : signature && !off.includes('signature') ? 'Certify and download' : 'Certify without a signature'}
           </button>
         </span>
       </div>
       {error && <div className="notice error">{error}</div>}
+      {off.length > 0 && (
+        <div className="certify-off">
+          <span className="muted small">Left off the PDF:</span>
+          {off.map((p) => <button key={p} className="link" onClick={() => setOff((o) => o.filter((x) => x !== p))}>Put the {NAMES[p]} back</button>)}
+        </div>
+      )}
+      {menu && (
+        <div className="certify-menu" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 60) }}>
+          <button role="menuitem" onClick={() => { setOff((o) => [...o.filter((x) => x !== menu.part), menu.part]); setMenu(null) }}>Leave the {NAMES[menu.part]} off the PDF</button>
+        </div>
+      )}
       {differs && explain && (
         <div className="notice certify-explain">
           <span>{explain}</span>
@@ -159,20 +186,20 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
           <canvas ref={canvas} />
           {ratio && size && (
             <>
-              <span className="certify-mark certify-text" style={{ left: `${places.amount.x * 100}%`, top: `${places.amount.y * 100}%`, fontSize: `${AMOUNT_SIZE * 100}cqh` }}
-                onPointerDown={drag('amount')} title="Drag to move">{amountText || ' '}</span>
-              <span className="certify-mark certify-text" style={{ left: `${places.date.x * 100}%`, top: `${places.date.y * 100}%`, fontSize: `${DATE_SIZE * 100}cqh` }}
-                onPointerDown={drag('date')} title="Drag to move">{dateText || ' '}</span>
-              {signature && (
+              {!off.includes('amount') && <span className="certify-mark certify-text" style={{ left: `${places.amount.x * 100}%`, top: `${places.amount.y * 100}%`, fontSize: `${AMOUNT_SIZE * 100}cqh` }}
+                onPointerDown={drag('amount')} onContextMenu={ask('amount')} title="Drag to move; right-click to leave it off">{amountText || ' '}</span>}
+              {!off.includes('date') && <span className="certify-mark certify-text" style={{ left: `${places.date.x * 100}%`, top: `${places.date.y * 100}%`, fontSize: `${DATE_SIZE * 100}cqh` }}
+                onPointerDown={drag('date')} onContextMenu={ask('date')} title="Drag to move; right-click to leave it off">{dateText || ' '}</span>}
+              {signature && !off.includes('signature') && (
                 <img className="certify-mark" src={signature} alt="Your signature" draggable={false}
                   style={{ left: `${places.signature.x * 100}%`, top: `${places.signature.y * 100}%`, height: `${places.signature.h * 100}cqh` }}
-                  onPointerDown={drag('signature')} title="Drag to move" />
+                  onPointerDown={drag('signature')} onContextMenu={ask('signature')} title="Drag to move; right-click to leave it off" />
               )}
             </>
           )}
         </div>
       </div>
-      <p className="muted small certify-foot">Drag the amount, signature or date if they don’t sit on their lines. The rest of the PDF is left as the contractor sent it.</p>
+      <p className="muted small certify-foot">Drag the amount, signature or date if they don’t sit on their lines; right-click one (or hold on it) to leave it off. The rest of the PDF is left as the contractor sent it.</p>
     </div>
   )
 }

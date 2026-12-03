@@ -4928,3 +4928,9 @@ button.pay-pdf-btn.stale:hover { background: #f6e7a8; }
 button.pay-pdf-btn.none { background: var(--danger-soft); border-color: #e2b4ac; color: var(--danger); }
 .pay-pdf-none { display: none; }
 @media (max-width: 899px) { .pay-pdf-none { display: inline; color: var(--danger); } }
+
+/* Certifying: a part left off the PDF (12/3) */
+.certify-off { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.certify-menu { position: fixed; z-index: 220; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(43, 45, 44, 0.18); padding: 4px; }
+.certify-menu button { border: 0; background: none; padding: 8px 12px; border-radius: 6px; white-space: nowrap; }
+.certify-menu button:hover { background: var(--wash); }

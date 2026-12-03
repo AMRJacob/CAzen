@@ -66,6 +66,9 @@ with sync_playwright() as p:
     # drag the date a little, as on a form laid out differently
     d=pg.locator('.certify-text').nth(1).bounding_box(); pg.mouse.move(d['x']+10,d['y']+5); pg.mouse.down(); pg.mouse.move(d['x']+40,d['y']+5,steps=4); pg.mouse.up()
     print('date dragged:',round(pg.locator('.certify-text').nth(1).bounding_box()['x']-d['x']))
+    # the contractor already typed the amount: right-click it to leave it off
+    pg.locator('.certify-text').first.click(button='right'); pg.click('.certify-menu button'); print('amount left off:',pg.locator('.certify-text').count()==1,'|',pg.inner_text('.certify-off').replace('\n',' '))
+    pg.click('.certify-off button'); print('put back:',pg.locator('.certify-text').count()==2); pg.locator('.certify-text').first.click(button='right'); pg.click('.certify-menu button')
     pg.screenshot(path='payreview_certify.png')
     with pg.expect_download() as dl: pg.click('button:has-text("Certify and download")')
     dl.value.save_as('payreview_signed.pdf'); pg.wait_for_selector('.payrev .tag:has-text("Certified")'); pg.wait_for_timeout(500)
@@ -84,5 +87,7 @@ try:
     im=Image.open('payreview_signed-1.png').convert('RGB'); blue=sum(1 for r,g,b_ in im.getdata() if b_>150 and r<90 and g<120)
     print('blue ink on the signed page:',blue>200,'(%d pixels)'%blue); os.remove('payreview_signed-1.png')
 except Exception as e: print('(could not look at the signed page)',e)
+try: print('amount left off the signed PDF, date still on it:',(lambda t: ('$154,900' not in t, 'December' in t or '202' in t))(subprocess.run(['pdftotext','-f','1','-l','1','payreview_signed.pdf','-'],capture_output=True,text=True).stdout))
+except Exception as e: print(e)
 try: print('signed PDF, page 1 text added:',[l for l in subprocess.run(['pdftotext','-f','1','-l','1','payreview_signed.pdf','-'],capture_output=True,text=True).stdout.split('\n') if '$' in l and l.count('.')==1][-1:], '| images on it:', subprocess.run(['pdfimages','-list','-f','1','-l','1','payreview_signed.pdf'],capture_output=True,text=True).stdout.count('image'))
 except Exception as e: print('(pdftotext not here)',e)

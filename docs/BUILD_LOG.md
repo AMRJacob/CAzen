@@ -128,6 +128,21 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 14:50 CST (leaving the amount, date or signature off the certificate)
+
+Jacob, 14:24: the contractor often fills in the amount certified already; in the certify window,
+right-click the text boxes to hide them.
+
+- In Certify and sign, **right-click** the amount, the date or the signature (or hold on it with a
+  finger or pencil) → *Leave the … off the PDF*. It goes from the page and is not written on the PDF;
+  the amount certified is still recorded on the application. What is left off is listed above the page
+  with *Put the … back*. With the signature left off, the button reads Certify without a signature.
+- **Done by hand each time, on purpose** (Jacob, 14:24: a last check on the amount before signing):
+  nothing is remembered between certificates and nothing is hidden automatically — the window always
+  opens with all three shown.
+
+---
+
 # Checkpoint — 2026-12-03, 14:35 CST (a PDF column on the list)
 
 Jacob, 14:16: a simple column on the pay application list to open the PDF, green where the application
