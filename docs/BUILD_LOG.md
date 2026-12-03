@@ -128,6 +128,24 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 15:45 CST (the signature in Personal preferences, written as the sketch pad is)
+
+Jacob, 15:21: a signature setting in Personal preferences to sign and save for future use, using the
+same method as sketching in the sketch pad.
+
+- **Settings → Personal preferences → Signature** (its own Signature group is gone). The same box
+  opens in Certify and sign.
+- **The pad uses the sketch pad's ink** (`lib/ink.ts`) in place of its own canvas drawing:
+  `samplesFrom` for every position the pencil passed through and how hard it pressed, `isHandContact`
+  for telling a resting hand from a contact that is meant (and, once a pencil has signed, no touch
+  writes), and `inkRuns` for the strokes — runs of even width drawn as SVG paths, as on the pad. Kept
+  as a picture drawn from those strokes at three times the size. **Undo** takes back the last stroke.
+- `t_signature.py`, simulated pen events; still no real pencil or iPhone.
+- Stored materials: **Show on the PDF** is in a column of its own at the end of each row, so the buttons
+  line up (Jacob, 15:22).
+
+---
+
 # Checkpoint — 2026-12-03, 15:10 CST (read all again)
 
 Jacob, 14:57: a "read all" on the pay application list, to batch read.

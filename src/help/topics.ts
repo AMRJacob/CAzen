@@ -302,7 +302,7 @@ export const TOPICS: HelpTopic[] = [
       { text: 'The math: every row, the column totals and the cover sheet are checked, and “from previous” and line 7 are checked against the application before. Anything that doesn’t agree is listed; Show on the PDF opens the contractor’s PDF beside it.', route: '/pay', setup: [LAST_APP], target: '[data-help="pay-math"]', missing: 'Open an application first.' },
       { text: 'Billed this period lists only the lines being billed, each with where it stood and where it says it is now. To certify less on a line, type the % complete you’ll certify.', target: '[data-help="pay-progress"]', missing: 'Open an application first.' },
       { text: 'The amount to certify follows the lines marked down. Certify and sign shows the cover sheet with the amount, your signature and the date in place — drag any of them if the form is laid out differently — then downloads the signed PDF.', target: '[data-help="pay-certify"]', missing: 'Open an application first.' },
-      { text: 'Your signature is kept in Settings → Signature: sign in the box, or use a picture of your signature. It is yours alone.', noShot: true },
+      { text: 'Your signature is kept in Settings → Personal preferences: sign in the box with a pencil, finger or mouse, or use a picture of your signature. It is yours alone.', noShot: true },
     ],
     notes: [
       'A certified application can be uncertified to correct it; only the last application can be deleted.',

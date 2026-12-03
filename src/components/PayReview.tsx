@@ -361,12 +361,12 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
           <div className="payrev-stored" data-help="pay-stored">
             <h4>Stored materials <span className="muted small">{(() => { const n = inStorage.filter((x) => x.now > 0); return n.length ? `${money(n.reduce((a, x) => a + x.now, 0))} in storage on ${n.length === 1 ? 'one line' : `${n.length} lines`}` : 'none in storage now' })()}</span></h4>
             <table className="payrev-table">
-              <thead><tr><th>Item</th><th>Description</th>{before && <th className="right">Stored on {before.number}</th>}<th className="right">Stored now</th><th>Since the last application</th></tr></thead>
+              <thead><tr><th>Item</th><th>Description</th>{before && <th className="right">Stored on {before.number}</th>}<th className="right">Stored now</th><th>Since the last application</th>{pdfPath && <th />}</tr></thead>
               <tbody>
                 {inStorage.map((x) => (
                   <tr key={x.index} className={x.now > 0 ? 'in' : 'out'}>
                     <td className="mono payrev-item">{x.row.item}</td>
-                    <td>{x.row.name}{pdfPath && x.row.at && x.row.page && <button className="link payrev-inline" onClick={() => void show(x.row.page!, [{ page: x.row.page!, ...x.row.at! }])}>Show on the PDF</button>}</td>
+                    <td>{x.row.name}</td>
                     {before && <td className="right mono"><Money n={x.was} /></td>}
                     <td className="right mono"><Money n={x.now} strong={x.now > 0} /></td>
                     <td>{!before ? 'In storage'
@@ -375,6 +375,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
                           : x.change === 'same' ? 'Still in storage'
                             : x.change === 'less' ? `${money(x.was - x.now)} out of storage`
                               : 'No longer stored — now counted as work completed'}</td>
+                    {pdfPath && <td className="payrev-show">{x.row.at && x.row.page && <button className="link" onClick={() => void show(x.row.page!, [{ page: x.row.page!, ...x.row.at! }])}>Show on the PDF</button>}</td>}
                   </tr>
                 ))}
               </tbody>

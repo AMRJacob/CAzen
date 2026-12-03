@@ -4936,3 +4936,9 @@ button.pay-pdf-btn.none { background: var(--danger-soft); border-color: #e2b4ac;
 .certify-menu button:hover { background: var(--wash); }
 .pay-pdf-head { white-space: nowrap; }
 .pay-pdf-head button.pay-pdf-btn { margin-left: 10px; text-transform: none; letter-spacing: 0; }
+
+/* The signature pad written on as the sketch pad is (12/3) */
+div.sig-pad { position: relative; touch-action: none; overflow: hidden; }
+div.sig-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.personal-card .sig-box { margin-top: 8px; }
+.payrev-show { width: 1%; white-space: nowrap; text-align: right; }

@@ -177,7 +177,7 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
       {(signature === null || resign) && (
         <div className="card certify-sign">
           <strong>Your signature</strong>
-          <span className="muted small"> — sign with a pencil, finger or mouse. Kept with your account for next time (Settings → Signature).</span>
+          <span className="muted small"> — sign with a pencil, finger or mouse. Kept with your account for next time (Settings → Personal preferences).</span>
           <SignatureBox key={resign ? 'again' : 'first'} start draw={resign} onChange={(x) => { setSignature(x); if (x && resign) setResign(false) }} onCancel={resign ? () => setResign(false) : undefined} />
         </div>
       )}

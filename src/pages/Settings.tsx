@@ -233,10 +233,6 @@ export default function Settings() {
       </div>
       </Group>
 
-      <Group id="signature" title="Signature" hint="Yours alone — put on the pay applications you certify">
-      <SignatureBox />
-      </Group>
-
       <Group id="storage" title="File storage" hint="How much is used, and the limits">
       <StorageCard firm={firm} isAdmin={isAdmin} onSaved={reload} />
       </Group>
@@ -269,6 +265,12 @@ export default function Settings() {
 function PersonalPreferences() {
   const [me, set] = usePersonal()
   return (
+    <>
+      <div className="card personal-card" id="signature">
+        <h2>Signature</h2>
+        <p className="muted small">Sign once and it is kept for the pay applications you certify. Written the way the sketch pad is — pencil, finger or mouse. Nobody else can see or use it.</p>
+        <SignatureBox />
+      </div>
       <div className="card personal-card">
         <h2>Photo caption bypass</h2>
         <p className="muted small">A photo goes straight onto the item or page, without the window that asks for a caption and offers Draw on it. Tap the photo later to do either.</p>
@@ -281,6 +283,7 @@ function PersonalPreferences() {
           In field notes and observations
         </label>
       </div>
+    </>
   )
 }
 
