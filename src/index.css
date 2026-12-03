@@ -4813,3 +4813,20 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 }
 .payrev-detail { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 @media (max-width: 899px) { .pay-drop.desk-only { display: none; } }
+/* ---------- The Overview, arranged by each person (12/3) ---------- */
+.ov-grid.ov-grid-arranged { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.ov-slot { display: flex; min-width: 0; position: relative; -webkit-touch-callout: none; }
+.ov-slot > .ov-card { flex: 1; }
+.ov-grid.arranging .ov-slot { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+.ov-grid.arranging .ov-slot > .ov-card { outline: 1.5px dashed var(--moss); outline-offset: 2px; }
+.ov-grid.arranging .ov-slot > .ov-card * { pointer-events: none; }
+.ov-slot.ghost { opacity: 0.4; }
+.ov-slot.drop-before::before, .ov-slot.drop-after::after { content: ''; position: absolute; inset: -9px 0 auto 0; height: 4px; border-radius: 4px; background: var(--moss); }
+.ov-slot.drop-after::after { inset: auto 0 -9px 0; }
+.ov-arranging { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--panel); border: 1px solid var(--moss); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 14px; }
+@media (max-width: 760px) { .ov-arranging { left: 12px; right: 12px; transform: none; width: auto; border-radius: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); } }
+.ov-menu button.on { font-weight: 600; }
+@media (max-width: 619px) { .ov-grid.ov-grid-arranged { grid-template-columns: 1fr; } }
+@media (min-width: 901px) { .ov-grid.ov-grid-arranged .ov-wide { grid-column: auto; } }
+.ov-slot.side.drop-before::before { inset: 0 auto 0 -9px; width: 4px; height: auto; }
+.ov-slot.side.drop-after::after { inset: 0 -9px 0 auto; width: 4px; height: auto; }

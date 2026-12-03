@@ -23,6 +23,7 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_phoneacts.py [phone]                  # Save/Cancel on the circle menu of a punch item; kept above a keyboard
     python3 t_punchby.py                            # punch list: Made by (one person's items)
     python3 t_punchsel.py                           # punch items: ctrl/shift-click, right-click copy/cut/paste/delete, across lists
+    python3 t_ovarrange.py                          # Overview: right-click/hold a card to size, move, hide, add back, reset; drag; per person and screen
     python3 t_punchsend.py                          # phone: hold, tap more, Move to / Copy to another list; CAzen's camera on a phone, file chooser on a computer
     python3 t_photoquick.py                         # photo window: at once on a weak or no signal; Draw/Retake/Remove/Done; not over typing; Personal preferences → Photo caption bypass
     python3 t_staleobs.py                           # saving an observation keeps photos added elsewhere

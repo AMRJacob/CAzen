@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { readPref, usePref, writePref } from './prefs'
 import { db, storedSession } from './supabase'
+import type { OvLayouts } from './overviewLayout'
 
 /**
  * Personal preferences (Jacob, 12/3): each person's own choices about how CAzen works for them,
@@ -15,8 +16,10 @@ export interface Personal {
   photoBypassPunch: boolean
   /** The same for field-notes pages and observations. */
   photoBypassField: boolean
+  /** How the person arranges a project's Overview, per kind of screen (src/lib/overviewLayout.ts). */
+  overview: OvLayouts
 }
-export const PERSONAL_DEFAULTS: Personal = { photoBypassPunch: false, photoBypassField: false }
+export const PERSONAL_DEFAULTS: Personal = { photoBypassPunch: false, photoBypassField: false, overview: {} }
 
 interface Kept { values: Partial<Personal>; at: string; unsent?: boolean }
 const key = (uid: string | null | undefined) => `cazen.personal.${uid ?? 'nobody'}`

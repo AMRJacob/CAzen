@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useScreen } from '../components/PageGrid'
+import { usePersonal } from '../lib/personal'
+import { labelOf, moveBefore, resolve, step, WIDTHS, type CardId, type OvLayout } from '../lib/overviewLayout'
 import { BuildLine } from '../components/BuildNote'
 import { ProjectPeople } from '../components/ProjectPeople'
 import { useFirm } from '../lib/firm'
@@ -23,6 +26,9 @@ import { benchmarks, type Benchmark } from '../lib/benchmarks'
  * it is, and what was last seen and last issued — each a line that leads to the page it came
  * from. The one thing entered here is people: anyone on the project can add someone to it.
  *
+ * Each person arranges the cards for themselves (12/3): right-click (or hold) a card to size it,
+ * move it, hide it or add a hidden one back; Arrange cards to drag them (src/lib/overviewLayout.ts).
+ *
  * Every part is fetched on its own and fails on its own. A job with no contract set up still
  * shows its observations; with no signal it shows what the device holds and leaves the rest out.
  */
@@ -41,6 +47,27 @@ export default function Overview() {
   const [issued, setIssued] = useState<RegisterRow[] | null>(null)
   const [marks, setMarks] = useState<Benchmark[] | null>(null)
   const id = current?.id
+  const screen = useScreen()
+  const phone = screen === 'phone'
+  const [me, setMe] = usePersonal()
+  const layout = resolve(me.overview?.[screen])
+  const keep = (next: OvLayout | null) => {
+    const all = { ...(me.overview ?? {}) }
+    if (next) all[screen] = next; else delete all[screen]
+    setMe('overview', all)
+  }
+  const [menu, setMenu] = useState<{ id: CardId; x: number; y: number; at: number } | null>(null)
+  const [arranging, setArranging] = useState(false)
+  const [dragging, setDragging] = useState<CardId | null>(null)
+  const [drop, setDrop] = useState<{ id: CardId; before: boolean; side: boolean } | null>(null)
+  const grid = useRef<HTMLDivElement | null>(null)
+  const held = useRef(false)
+  const holdTimer = useRef<number | null>(null)
+  useEffect(() => {
+    if (!arranging) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setArranging(false) }
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
+  }, [arranging])
 
   useEffect(() => {
     if (!id) return
@@ -81,20 +108,9 @@ export default function Overview() {
   const passed = (marks ?? []).filter((b) => (b.to ?? b.day) < today)
   const daysTo = (day: string) => Math.round((Date.parse(`${day}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 86_400_000)
 
-  return (
-    <section className="overview">
-      <header className="ov-head">
-        <span className="ov-number">{current.number}</span>
-        <h1>{current.name}</h1>
-        <dl className="ov-facts">
-          {current.owner_name && <><dt>Owner</dt><dd>{current.owner_name}</dd></>}
-          {current.contractor_name && <><dt>Contractor</dt><dd>{current.contractor_name}</dd></>}
-          {current.address && <><dt>Site</dt><dd>{current.address}</dd></>}
-        </dl>
-      </header>
-
-      <div className="ov-grid">
-        <Link to="/pay" className="ov-card">
+  const cards: Record<CardId, React.ReactNode> = {
+    contract: (
+      <Link to="/pay" className="ov-card">
           <h2>Contract</h2>
           {money_ === null ? <p className="muted">Looking…</p> : !m || !g ? (
             <p className="muted">No contract or pay application yet.</p>
@@ -109,8 +125,9 @@ export default function Overview() {
             </>
           )}
         </Link>
-
-        <Link to="/pay" className="ov-card">
+    ),
+    progress: (
+      <Link to="/pay" className="ov-card">
           <h2>Progress</h2>
           {money_ === null ? <p className="muted">Looking…</p> : !m || !g || percent === null ? (
             <p className="muted">Nothing billed yet.</p>
@@ -125,8 +142,9 @@ export default function Overview() {
             </>
           )}
         </Link>
-
-        {marks && marks.length > 0 && (
+    ),
+    benchmarks: (
+      marks && marks.length > 0 && (
           <div className="ov-card ov-wide">
             <h2><Link to="/schedule">Schedule benchmarks</Link><span className="ov-count">{ahead.length} ahead{passed.length ? ` · ${passed.length} passed` : ''}</span></h2>
             <ul className="ov-list ov-marks">
@@ -146,9 +164,10 @@ export default function Overview() {
             </ul>
             {ahead.length > 8 && <p className="muted small">{ahead.length - 8} more on <Link to="/schedule">the schedule</Link>.</p>}
           </div>
-        )}
-
-        <div className="ov-card ov-wide">
+        )
+    ),
+    observations: (
+      <div className="ov-card ov-wide">
           <h2><Link to="/field-notes/observations">Observations</Link>{observations && observations.length > 0 && <span className="ov-count">{open} open of {observations.length}</span>}</h2>
           {observations === null ? <p className="muted">Looking…</p> : !lastSeen.length ? <p className="muted">None recorded.</p> : (
             <ul className="ov-list">
@@ -164,8 +183,9 @@ export default function Overview() {
             </ul>
           )}
         </div>
-
-        <div className="ov-card ov-wide">
+    ),
+    issued: (
+      <div className="ov-card ov-wide">
           <h2><Link to="/ca-logs">Last issued</Link></h2>
           {issued === null ? <p className="muted">Looking…</p> : !lastOf.length ? <p className="muted">Nothing issued yet.</p> : (
             <ul className="ov-list">
@@ -181,9 +201,107 @@ export default function Overview() {
             </ul>
           )}
         </div>
+    ),
+    people: (
+      (current.firm_id ?? firm?.id) && <ProjectPeople projectId={current.id} firmId={(current.firm_id ?? firm?.id)!} />
+    ),
+  }
 
-        {(current.firm_id ?? firm?.id) && <ProjectPeople projectId={current.id} firmId={(current.firm_id ?? firm?.id)!} />}
+  // ---- The person's arrangement (Jacob, 12/3) ----
+  const shown = layout.order.filter((id) => !layout.hidden.includes(id))
+  function startDrag(e: React.PointerEvent, id: CardId) {
+    if (!arranging || e.button !== 0) return
+    e.preventDefault()
+    const sx = e.clientX, sy = e.clientY
+    let moved = false
+    let target: { id: CardId; before: boolean; side: boolean } | null = null
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return
+      moved = true; setDragging(id)
+      const el = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('.ov-slot')
+      const over = el?.dataset.card as CardId | undefined
+      if (!el || !over || over === id) { target = null; setDrop(null); return }
+      const r = el.getBoundingClientRect(), full = r.width > (grid.current?.clientWidth ?? 0) * 0.9
+      target = { id: over, before: full ? ev.clientY < r.top + r.height / 2 : ev.clientX < r.left + r.width / 2, side: !full }
+      setDrop(target)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
+      setDragging(null); setDrop(null)
+      if (moved && target) {
+        const after = shown[shown.indexOf(target.id) + 1] ?? null
+        keep({ ...layout, order: moveBefore(layout.order, id, target.before ? target.id : after) })
+      }
+    }
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
+  }
+  // A finger held on a card opens its menu, as a right-click does; the card's link is not followed.
+  const holdCard = (id: CardId) => ({
+    onTouchStart: (e: React.TouchEvent) => {
+      if (arranging) return
+      held.current = false
+      const t = e.touches[0]; const x = t.clientX, y = t.clientY
+      if (holdTimer.current) window.clearTimeout(holdTimer.current)
+      holdTimer.current = window.setTimeout(() => {
+        holdTimer.current = null; held.current = true
+        try { navigator.vibrate?.(12) } catch { /* not offered */ }
+        setMenu({ id, x, y, at: Date.now() })
+      }, 500)
+    },
+    onTouchMove: () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null } },
+    onTouchEnd: () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null } },
+  })
+
+  return (
+    <section className="overview">
+      <header className="ov-head">
+        <span className="ov-number">{current.number}</span>
+        <h1>{current.name}</h1>
+        <dl className="ov-facts">
+          {current.owner_name && <><dt>Owner</dt><dd>{current.owner_name}</dd></>}
+          {current.contractor_name && <><dt>Contractor</dt><dd>{current.contractor_name}</dd></>}
+          {current.address && <><dt>Site</dt><dd>{current.address}</dd></>}
+        </dl>
+      </header>
+
+      {arranging && (
+        <div className="ov-arranging" role="status">
+          <span>Drag cards to move them. Right-click{phone ? ' or hold' : ''} a card to size, hide or add one.</span>
+          <button className="primary-lite" onClick={() => setArranging(false)}>Done</button>
+        </div>
+      )}
+      <div className={`ov-grid ov-grid-arranged${arranging ? ' arranging' : ''}`} ref={grid}>
+        {shown.map((id) => cards[id] ? (
+          <div key={id} className={`ov-slot${dragging === id ? ' ghost' : ''}${drop?.id === id ? (drop.before ? ' drop-before' : ' drop-after') + (drop.side ? ' side' : '') : ''}`} data-card={id}
+            style={{ gridColumn: phone ? undefined : `span ${layout.width[id]}` }}
+            onContextMenu={(e) => { e.preventDefault(); setMenu({ id, x: e.clientX, y: e.clientY, at: Date.now() }) }}
+            onClickCapture={(e) => { if (held.current || arranging) { held.current = false; e.preventDefault(); e.stopPropagation() } }}
+            onPointerDown={(e) => startDrag(e, id)}
+            {...holdCard(id)}>
+            {cards[id]}
+          </div>
+        ) : null)}
       </div>
+      {menu && (
+        <div className="pick-menu-shade" onClick={() => { if (Date.now() - menu.at > 450) setMenu(null) }} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
+          <div className="pick-menu obs-menu ov-menu" role="menu" onClick={(e) => e.stopPropagation()}
+            style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 240)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 380)) }}>
+            <div className="obs-menu-name">{labelOf(menu.id)}</div>
+            {!phone && WIDTHS.map((x) => (
+              <button key={x.w} role="menuitemradio" aria-checked={layout.width[menu.id] === x.w} className={layout.width[menu.id] === x.w ? 'on' : ''}
+                onClick={() => { keep({ ...layout, width: { ...layout.width, [menu.id]: x.w } }); setMenu(null) }}>{layout.width[menu.id] === x.w ? '✓ ' : ''}{x.label}</button>
+            ))}
+            <button role="menuitem" disabled={shown[0] === menu.id} onClick={() => { keep({ ...layout, order: step(layout, menu.id, -1, shown) }); setMenu(null) }}>Move earlier</button>
+            <button role="menuitem" disabled={shown[shown.length - 1] === menu.id} onClick={() => { keep({ ...layout, order: step(layout, menu.id, 1, shown) }); setMenu(null) }}>Move later</button>
+            <button role="menuitem" onClick={() => { setArranging(true); setMenu(null) }}>Arrange cards (drag)</button>
+            <button role="menuitem" onClick={() => { keep({ ...layout, hidden: [...layout.hidden, menu.id] }); setMenu(null) }}>Hide this card</button>
+            {layout.hidden.map((h) => (
+              <button key={h} role="menuitem" onClick={() => { keep({ ...layout, hidden: layout.hidden.filter((x) => x !== h), order: moveBefore(layout.order, h, layout.order[layout.order.indexOf(menu.id) + 1] ?? null) }); setMenu(null) }}>Add a card: {labelOf(h)}</button>
+            ))}
+            <button role="menuitem" onClick={() => { keep(null); setMenu(null) }}>Reset to the standard layout</button>
+          </div>
+        </div>
+      )}
       <p className="muted small ov-foot">Contract and progress are from the latest pay application; benchmarks are from the construction schedule; {NOTHING} means there is no figure.</p>
       <BuildLine />
     </section>

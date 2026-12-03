@@ -11,6 +11,31 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-03, 11:45 (the Overview arranged by each person)
+
+Jacob, 11:27: right-click a card on the Overview to add and remove cards, change their size and move them.
+
+- **Right-click a card** (hold it on a phone; the card's link is not followed): its width — *A third*,
+  *Half*, *Two-thirds*, *Full width* (not on a phone, where every card is the screen's width); *Move
+  earlier* / *Move later*; *Arrange cards (drag)*; *Hide this card*; *Add a card: …* for each hidden one
+  (it comes back after the card the menu was opened on); *Reset to the standard layout*.
+- **Arrange cards**: cards get a dashed outline, links stop, and a card is dragged and dropped before or
+  after another (a bar above or below a full-width card, beside a narrower one). A bar at the foot says so
+  and has Done; Escape ends it too.
+- **Cards**: Contract, Progress, Schedule benchmarks, Observations, Last issued, People. Heights follow
+  what is in them; "size" is width, in twelfths of the row. The heading (number, name, owner, contractor,
+  site) is not a card and stays as it is. Schedule benchmarks still only shows when the schedule has any.
+- **Kept per person and per kind of screen** (desk, tablet, phone — the same split as notebook page
+  layouts), with the person's sign-in alongside Personal preferences (`overview` in `src/lib/personal.ts`;
+  `src/lib/overviewLayout.ts`). No database change.
+
+`checks/t_ovarrange.py`: menu at a desk; three cards at a third (356 px each); Observations hidden and added
+back; People moved earlier, then dragged before Contract; the order after a reload and as sent to the
+account; a phone has its own (standard) order, the menu by holding with no sizes, a card hidden there;
+Reset. `t_overview.py` rerun clean. Test browser only.
+
+---
+
 # Checkpoint — 2026-12-03, 11:05 (no LOCATION on the punch list PDF)
 
 Jacob, 11:02: the punch list export's heading has a LOCATION line nobody knows the purpose of — remove it.
