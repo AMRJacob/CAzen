@@ -4643,3 +4643,11 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 .ir-table-warn { background: #fff7e0; border-color: #e6c46a; }
 .ir-table-warn p { margin: 0 0 4px; }
 .ir-fit { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+
+/* Safari on iPhone and iPad zooms the page in when a box under 16px takes focus, and fixed things
+   (the circle) then sit at the screen's edge until it is zoomed back out. On touch screens every
+   box is 16px or more (12/3: the punch list's room and item boxes were 15px). */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+  textarea, select { font-size: max(16px, 1em) !important; }
+}

@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-03 — No zooming on iPhone
+
+After a photo on the punch list, the circle sat at the edge of the screen. The punch list's room, item and date boxes and the sort drop-down were 14–15px, and Safari on iPhone zooms the page in when a box under 16px takes focus (typing the item, and again when focus comes back to it after the photo window). Zoomed in, fixed things like the circle end up at the screen's edge. On touch screens every text box and drop-down is now 16px or more. Check: `checks/t_nozoom.py`.
+
+---
+
 ## 2026-12-03 — Tables that fit their names
 
 The participants table on a field report cut names short ("Kennedy Stockto"). Each column now takes the width its longest entry needs; spare width is shared out by the set column widths, and when there isn't enough, each column gets up to an even share. If something will still be cut, or rows run past the bottom of the table, a notice above the preview names it, with a box to make the table's type smaller (down to 75%). The notice says when smaller type alone won't be enough. Checks: `checks/tablefit.test.ts`, `checks/t_tablefit.py`.
