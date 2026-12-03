@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 /**
  * A photograph that can be looked into (Jacob, 11/24: zoom in while viewing photos at a desk).
- * A click (the magnifying glass) zooms in 2.5× where it lands, and clicks after go further (Jacob,
- * 12/3: "after clicking that we need to be able to pan and zoom"); once zoomed, drag pans it; the
+ * A click (the magnifying glass) zooms in 2.5× where it lands and a click again goes back out (Jacob,
+ * 12/3); once zoomed, drag pans it (a drag is never a click); the
  * wheel zooms about the pointer; − / + / Fit in the corner, or Escape, go back out; two fingers pinch on a touch screen; − / + / Fit in the corner. The picture never
  * leaves its frame. What is inside (the photograph and any ink drawn on it) scales together.
  */
@@ -74,7 +74,8 @@ export function ZoomPhoto({ children }: { children: React.ReactNode }) {
     const p = press.current
     if (e.type === 'pointerup' && e.pointerType === 'mouse' && was === 1 && p && !p.moved) {
       const [px, py] = local(e.clientX, e.clientY)
-      if (now.current.k < 8) zoomAt(now.current.k < 1.5 ? 2.5 : now.current.k * 1.6, px, py)
+      // In to 2.5× there; a click when zoomed goes back out (Jacob, 12/3).
+      if (now.current.k > 1) setV({ k: 1, x: 0, y: 0 }); else zoomAt(2.5, px, py)
     }
     press.current = null
   }
@@ -87,7 +88,7 @@ export function ZoomPhoto({ children }: { children: React.ReactNode }) {
   const step = (f: number) => { const r = box.current!.getBoundingClientRect(); zoomAt(now.current.k * f, r.width / 2, r.height / 2) }
   return (
     <div ref={box} className={`zp${v.k > 1 ? ' zoomed' : ''}${v.k >= 8 ? ' full' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-      title={v.k > 1 ? 'Drag to move around · click to zoom further · wheel to zoom · Escape or Fit to go back' : 'Click to zoom in'}>
+      title={v.k > 1 ? 'Drag to move around · click to zoom back out · wheel to zoom further' : 'Click to zoom in'}>
       <div className="zp-in" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.k})` }}>{children}</div>
       <div className="zp-tools" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
         <button onClick={() => step(1 / 1.6)} disabled={v.k <= 1} aria-label="Zoom out">−</button>

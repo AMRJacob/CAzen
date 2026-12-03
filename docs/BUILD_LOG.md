@@ -13,7 +13,7 @@ from it.
 
 ## 2026-12-03 — Photo viewer: click to zoom, drag to pan
 
-- The magnifying-glass cursor now does what it says: a click zooms 2.5× in where it lands, further clicks go further (to 8×); once zoomed the cursor is a hand and dragging pans. The wheel still zooms about the pointer, two fingers pinch, and − / + / Fit — or Escape, which no longer closes the viewer while zoomed — go back out. Double-click is no longer used (with click-to-zoom it zoomed in and straight back out). A tap with a finger or pen does not zoom.
+- The magnifying-glass cursor now does what it says: a click zooms 2.5× in where it lands and a click again goes back out (Jacob's choice, 12/3); once zoomed the cursor is a magnifying glass with − and dragging pans (a drag is never a click). The wheel still zooms about the pointer, two fingers pinch, and − / + / Fit — or Escape, which no longer closes the viewer while zoomed — go back out. Double-click is no longer used (with click-to-zoom it zoomed in and straight back out). A tap with a finger or pen does not zoom.
 
 ---
 
