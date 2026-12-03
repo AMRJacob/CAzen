@@ -4881,3 +4881,11 @@ button.payrev-step-to:disabled { opacity: 0.4; cursor: default; }
 .payrev-section-lines { font-size: 13px; }
 .payrev-section-lines td { padding: 5px 12px; }
 .payrev-section-lines tr:not(.moved) td { color: var(--muted); }
+
+/* Stored materials, and notes among the findings (12/3) */
+.payrev-issues li.note { background: var(--wash); border-left-color: #b9c6b8; }
+.payrev-stored { margin-top: 18px; }
+.payrev-stored h4 { margin: 0 0 4px; font-size: 14px; font-weight: 500; display: flex; gap: 10px; align-items: baseline; }
+.payrev-stored tr.out td { color: var(--muted); }
+.payrev-stored-new { color: #6b5420; background: #f8efd9; padding: 1px 8px; border-radius: 9px; font-size: 13px; }
+.tag.payrev-stored-tag { background: #f8efd9; color: #6b5420; }

@@ -77,7 +77,8 @@ export default function PayApps() {
     const x = apps[i]
     if (x.source !== 'pdf') return 0
     const before = beforeOf(i)
-    return checkMath(x.sheet, ratesOf(i)).length + (before ? checkCarry(x.sheet, before).length : 0)
+    // Notes — nothing wrong in dollars — are not things to look at.
+    return [...checkMath(x.sheet, ratesOf(i)), ...(before ? checkCarry(x.sheet, before) : [])].filter((f) => f.kind !== 'note').length
   }, [apps, beforeOf, ratesOf])
 
   /** Read the PDFs one after another, and file each under its own application number. */

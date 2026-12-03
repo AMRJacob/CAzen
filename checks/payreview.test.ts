@@ -1,6 +1,6 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
 import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
@@ -46,7 +46,9 @@ assert.deepEqual(billedLines(two, one).map((p) => [p.row.item, p.asked, Math.rou
   const s = sheet(rows, 0)
   const found = checkMath({ ...s, total: { ...s.total!, E: 32000, F: 0 } }, rates)
   assert.equal(found.length, 1)
-  assert.match(found[0].text, /^Line 21 shows \$12,000 as stored material, but the grand total counts it as work this period/)
+  assert.equal(found[0].kind, 'note', 'the same money in another column is a note, not a mistake')
+  assert.match(found[0].text, /^Line 21 lists \$12,000 as stored material; the grand total row still counts it as work this period/)
+  assert.match(found[0].detail!, /amount due are not affected/)
 }
 // The cover sheet against itself and against the sheet.
 {
@@ -82,6 +84,9 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
   assert.deepEqual(checkCarry(b, { number: 1, sheet: a }), [])
   assert.deepEqual(billedLines(b, a), [])
   assert.deepEqual(billedLines(a).map((p) => p.asked), [12000])
+  assert.deepEqual(storedLines(a).map((x) => [x.row.item, x.was, x.now, x.change]), [['1', 0, 12000, 'new']])
+  assert.deepEqual(storedLines(b, a).map((x) => [x.was, x.now, x.change]), [[12000, 0, 'gone']])
+  assert.deepEqual(storedLines(two, one), [])
 }
 
 // A schedule rewritten between applications: renumbered and added to, still followed by name.
