@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { syncPersonal } from './personal'
 import type { EmailOtpType, Session } from '@supabase/supabase-js'
 import { appUrl, storedSession, supabase } from './supabase'
 import { forget } from './remembered'
@@ -83,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // "No session" from anything but a sign-out is, with no signal, only a refresh that could
       // not be made. The saved session stands until the server can be asked.
       setSession(s ?? (event === 'SIGNED_OUT' ? null : storedSession()))
+      syncPersonal(s ?? null)
       if (event === 'PASSWORD_RECOVERY') requirePassword()
       if (event === 'SIGNED_OUT') { flag.set(false); setNeedsPassword(false); forget('cazen.kept.') }
       if (s && window.location.search.includes('code=')) {

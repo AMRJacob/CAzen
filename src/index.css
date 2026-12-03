@@ -4651,3 +4651,4 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
   textarea, select { font-size: max(16px, 1em) !important; }
 }
+.personal-card { max-width: 640px; }

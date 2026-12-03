@@ -1,5 +1,5 @@
 import { addToProject, invite, listFirmPeople, listProjectAccess, PROJECT_ROLES, removeFromFirm, removeFromProject, setFirmRole, type FirmPerson, type ProjectRole } from '../lib/access'
-import { usePhotoOpens } from '../lib/photoOpen'
+import { usePersonal } from '../lib/personal'
 import { BuildLine } from '../components/BuildNote'
 import { InviteMail } from '../components/InviteMail'
 import { PhoneInput } from '../components/PhoneInput'
@@ -192,6 +192,10 @@ export default function Settings() {
 
       </Group>
 
+      <Group id="personal" title="Personal preferences" hint="How CAzen works for you — yours alone, on every device you sign in on">
+      <PersonalPreferences />
+      </Group>
+
       <Group id="forms" title="Forms and observation tags" hint="Form templates; the issue tags observations are raised under">
       {/* The form templates are a firm-wide setting like the rest of this page, so they live
           here rather than in the sidebar beside the project's own work. */}
@@ -228,10 +232,6 @@ export default function Settings() {
       </div>
       </Group>
 
-      <Group id="photos" title="Photos" hint="Whether the caption and sketch window opens after each photo — yours, on this device">
-      <PhotoPreferences />
-      </Group>
-
       <Group id="storage" title="File storage" hint="How much is used, and the limits">
       <StorageCard firm={firm} isAdmin={isAdmin} onSaved={reload} />
       </Group>
@@ -257,23 +257,25 @@ export default function Settings() {
  * These are not saved to the database and nobody else sees them, which is why they are not
  * behind the admin check.
  */
-/** Whether the photo window opens by itself after a photo is taken (Jacob, 12/3). Per device, like Your view. */
-function PhotoPreferences() {
-  const [punch, setPunch] = usePhotoOpens('punch')
-  const [field, setField] = usePhotoOpens('field')
+/**
+ * Each person's own choices (Jacob, 12/3), kept with their sign-in so they follow them from device
+ * to device (src/lib/personal.ts). More will join the photo caption bypass here.
+ */
+function PersonalPreferences() {
+  const [me, set] = usePersonal()
   return (
-    <div className="card">
-      <h2>After taking a photo</h2>
-      <p className="muted small">Just for you, on this device. Off, a photo goes straight onto the item or page; tap it later to caption or sketch on it.</p>
-      <label className="check">
-        <input type="checkbox" checked={punch} onChange={(e) => setPunch(e.target.checked)} />
-        Open the caption and sketch window on punch lists
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={field} onChange={(e) => setField(e.target.checked)} />
-        Open the caption and sketch window in field notes and observations
-      </label>
-    </div>
+      <div className="card personal-card">
+        <h2>Photo caption bypass</h2>
+        <p className="muted small">A photo goes straight onto the item or page, without the window that asks for a caption and offers Draw on it. Tap the photo later to do either.</p>
+        <label className="check">
+          <input type="checkbox" checked={me.photoBypassPunch} onChange={(e) => set('photoBypassPunch', e.target.checked)} />
+          On punch lists
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={me.photoBypassField} onChange={(e) => set('photoBypassField', e.target.checked)} />
+          In field notes and observations
+        </label>
+      </div>
   )
 }
 

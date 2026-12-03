@@ -1,14 +1,12 @@
-import { readPref, usePref } from './prefs'
+import { personal } from './personal'
 
 /**
- * Whether the photo window (caption and sketch) opens by itself after a photograph is taken
- * (Jacob, 12/3: it slows a punch walk; let each person turn it off, for punch lists and field
- * notes separately). Kept on this device. On by default, as it was.
+ * Whether the photo window (caption and sketch) opens by itself after a photograph is taken.
+ * It does, unless the person has turned on Photo caption bypass (Settings → Personal preferences,
+ * 12/3) for punch lists, or for field notes and observations — separately, both off by default.
  */
 export type PhotoPlace = 'punch' | 'field'
-const KEY = (p: PhotoPlace) => `cazen.pref.photoOpens.${p}`
-export const photoOpens = (p: PhotoPlace) => readPref<boolean>(KEY(p), true)
-export const usePhotoOpens = (p: PhotoPlace) => usePref<boolean>(KEY(p), true)
+export const photoOpens = (p: PhotoPlace) => { const me = personal(); return !(p === 'punch' ? me.photoBypassPunch : me.photoBypassField) }
 
 /**
  * Whether the person has moved on since a photo came back from the camera: typed, tapped or

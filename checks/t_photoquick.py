@@ -46,15 +46,19 @@ with sync_playwright() as p:
     print('started typing first: window opened',pg.locator('.photo-viewer').count()>0,'| title kept:',pg.locator('.pb-title').input_value())
     pg.reload(); pg.wait_for_selector('.pb-page'); pg.wait_for_timeout(500)
     # Settings → Photos: off for punch lists.
-    pg.goto(BASE+'#/settings'); pg.wait_for_selector('text=Photos'); pg.locator('summary:has-text("Photos"), .settings-group:has-text("Photos") >> text=Photos').first.tap(); pg.wait_for_timeout(300)
-    boxes=pg.locator('label.check:has-text("caption and sketch window")')
-    print('settings:',[x.inner_text() for x in boxes.all()])
-    boxes.first.locator('input').tap(); pg.wait_for_timeout(200)
-    print('stored:',pg.evaluate("[localStorage.getItem('cazen.pref.photoOpens.punch'),localStorage.getItem('cazen.pref.photoOpens.field')]"))
+    # Settings → Personal preferences → Photo caption bypass: off by default; on for punch lists.
+    sent=[]
+    ctx.on('request',lambda r: sent.append(r.post_data) if '/auth/v1/user' in r.url and r.method=='PUT' else None)
+    pg.goto(BASE+'#/settings'); pg.wait_for_selector('text=Personal preferences'); pg.locator('text=Personal preferences').first.tap(); pg.wait_for_timeout(300)
+    boxes=pg.locator('.card:has-text("Photo caption bypass") label.check')
+    print('settings:',[x.inner_text() for x in boxes.all()],'| ticked by default:',[x.locator('input').is_checked() for x in boxes.all()])
+    pg.screenshot(path='/tmp/pq_settings.png',full_page=False)
+    boxes.first.locator('input').tap(); pg.wait_for_timeout(800)
+    print('kept here:',pg.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('cazen.personal.')).map(k=>JSON.parse(localStorage.getItem(k)).values)"),'| sent to the account:',[json.loads(x)['data'] for x in sent if x])
     pg.goto(BASE+'#/field-notes/punch?list='+A); pg.wait_for_selector('.pb-page'); pg.wait_for_timeout(500)
     before=pg.locator('.pb-quick .photo, .pb-qphotos img, .pb-qphoto').count()
     pg.locator('.pb-with[title="Take a photo"]').tap(); pg.wait_for_selector('.cam'); pg.wait_for_function('document.querySelector(".cam-video").readyState>=2'); pg.locator('.cam-shutter').tap(); pg.wait_for_timeout(1500)
-    print('turned off for punch lists: window opened',pg.locator('.photo-viewer').count()>0,'| photos waiting on the item:',pg.locator('.pb-with-photo').count())
+    print('bypass on for punch lists: window opened',pg.locator('.photo-viewer').count()>0,'| photos waiting on the item:',pg.locator('.pb-with-photo').count())
     pg.screenshot(path='/tmp/pq_off.png')
     print('errors:',errs)
     IPHONE='Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1'

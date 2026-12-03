@@ -11,6 +11,27 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-03, 10:05 (Settings → Personal preferences; Photo caption bypass, off by default)
+
+Jacob, 10:03: a personal preferences section in Settings, so each person can customise the app;
+first, a "photo caption bypass", off by default.
+
+- **Settings → Personal preferences**, second, under the firm and account. Its first card is **Photo
+  caption bypass**: *On punch lists* / *In field notes and observations*, each off by default — the photo
+  window opens after a photo, as before, until someone ticks one. This replaces this morning's Settings →
+  Photos, which had the same two choices worded the other way round and kept on the device only.
+- **Kept with the person's sign-in** (`src/lib/personal.ts`): in the account's own data
+  (`user_metadata.prefs`, values and when they were set) so the choices follow the person to another
+  phone or computer, and on the device under that person, so they work with no signal and are read
+  without asking the server. The newer copy wins: a choice made with no signal is sent when the app next
+  has one; a newer one from the account is brought to the device when the session is read. No database
+  change. Two people sharing a device each have their own.
+- `checks/t_photoquick.py`: both boxes unticked at first; ticking *On punch lists* is kept here and sent
+  to the account once; a punch photo then goes onto the item with no window. **The account-to-device
+  direction was not driven** (the stand-in sign-in carries no preferences back).
+
+---
+
 ## 2026-12-03 — No zooming on iPhone
 
 After a photo on the punch list, the circle sat at the edge of the screen. The punch list's room, item and date boxes and the sort drop-down were 14–15px, and Safari on iPhone zooms the page in when a box under 16px takes focus (typing the item, and again when focus comes back to it after the photo window). Zoomed in, fixed things like the circle end up at the screen's edge. On touch screens every text box and drop-down is now 16px or more. Check: `checks/t_nozoom.py`.
