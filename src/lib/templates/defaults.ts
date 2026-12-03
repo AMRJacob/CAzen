@@ -65,24 +65,27 @@ const SUBMITTAL = (): Layout => ({
     hline(36, 212, 540),
     heading(36, 222, 'Items Transmitted:'),
     field(36, 236, 540, 30, 'sub.items'),
+    // Review comments run down the left beside a narrower stamp (Heather, 11/20: more room for
+    // comments), where they were a 112 pt band across the page above a half-page stamp.
     heading(36, 276, 'Review Comments:'),
-    field(36, 290, 540, 112, 'sub.comments', { rich: true }),
-    { id: newId(), type: 'box', x: 300, y: 412, w: 276, h: 330, stroke: 'accent', lineWidth: 1, fill: 'none' },
+    field(36, 290, 330, 452, 'sub.comments', { rich: true }),
+    { id: newId(), type: 'box', x: 380, y: 276, w: 196, h: 312, stroke: 'accent', lineWidth: 1, fill: 'none' },
     {
-      id: newId(), type: 'choices', x: 312, y: 424, w: 252, h: 150, field: 'sub.action', size: 8.5, direction: 'vertical',
+      id: newId(), type: 'choices', x: 390, y: 288, w: 176, h: 124, field: 'sub.action', size: 8.5, direction: 'vertical',
       options: [
         SUBMITTAL_ACTIONS[0],
         { ...SUBMITTAL_ACTIONS[1], note: 'Fabrication MAY be undertaken. Approval does not authorize changes to Contract Sum unless stated in separate letter or Change Order.' },
         { ...SUBMITTAL_ACTIONS[2], note: 'Fabrication MAY NOT be undertaken. Resubmit corrected copies for final approval. Correction shall be limited to items marked.' },
       ],
     },
-    text(312, 588, 252, 84,
+    text(390, 418, 176, 96,
       'Review is only for conformance with the design concept of the Project and compliance with the information given in the Contract Documents. The Contractor is responsible for dimensions to be confirmed and correlated at the site, for information that pertains solely to the fabrication processes or to the means, methods, techniques, sequences and procedures of construction, and for coordination of the Work of all trades.',
-      { size: 7, color: 'muted' }),
-    field(312, 680, 252, 12, 'firm.name', { bold: true, align: 'center', size: 8.5 }),
-    labeled(312, 700, 252, 'sub.reviewer', 'By:', 26, { labelAlign: 'left' }),
-    hline(338, 713, 226, { stroke: 'ink', lineWidth: 0.5 }),
-    labeled(312, 718, 252, 'sub.returned', 'Date:', 26, { labelAlign: 'left' }),
+      { size: 6.5, color: 'muted' }),
+    field(390, 520, 176, 12, 'firm.name', { bold: true, align: 'center', size: 8.5 }),
+    labeled(390, 542, 176, 'sub.reviewer', 'By:', 26, { labelAlign: 'left' }),
+    hline(416, 555, 150, { stroke: 'ink', lineWidth: 0.5 }),
+    labeled(390, 564, 176, 'sub.returned', 'Date:', 26, { labelAlign: 'left' }),
+    hline(416, 577, 150, { stroke: 'ink', lineWidth: 0.5 }),
   ],
 })
 

@@ -1,4 +1,5 @@
 import { PhotoViewer, InkedThumb, usePhotoPads } from './PhotoViewer'
+import { takePhoto } from '../lib/camera'
 import { useRef, useState } from 'react'
 import { keepPhoto } from '../lib/photos'
 import { message } from '../lib/errors'
@@ -78,7 +79,7 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
         ))}
         {busy > 0 && <div className="photo photo-waiting"><span className="muted small">{busy}…</span></div>}
         {editable && (
-          <button type="button" className="photo photo-add" onClick={() => input.current?.click()}>
+          <button type="button" className="photo photo-add" onClick={() => takePhoto(input.current, (f) => void take(f))}>
             <span aria-hidden="true">+</span>
             <span className="small">Camera</span>
           </button>

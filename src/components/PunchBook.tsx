@@ -1,4 +1,5 @@
 import { byDivision, divisionHeading } from '../lib/tradeDivisions'
+import { takePhoto } from '../lib/camera'
 import { usePhoneActionsShown } from '../lib/phoneActions'
 import { listProjectPeople } from '../lib/access'
 import { whoAmI } from '../lib/supabase'
@@ -150,6 +151,7 @@ export function PunchBook({ project }: { project: Project }) {
       {trouble && <div className="notice error pb-trouble" onClick={() => setTrouble(null)}>{trouble}</div>}
       {open
         ? <PunchPage key={open.id} project={project} page={open} all={all} setAll={setAll} types={types} custom={custom}
+            others={(lists ?? []).filter((l) => l.id !== open.id)} onOpenList={(id) => goTo(id)}
             startWith={startWith} onStarted={() => setParams({ list: open.id }, { replace: true })}
             onPage={(p) => setLists((l) => (l ?? []).map((x) => (x.id === p.id ? p : x)))}
             onGone={() => { setLists((l) => (l ?? []).filter((x) => x.id !== open.id)); goTo(null) }}
@@ -298,7 +300,10 @@ function ListRow({ onOpen, onMenu, children }: { onOpen: () => void; onMenu: (x:
 }
 
 /** One punch list, open. */
-function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, onContents, onNew, onTrouble, startWith, onStarted }: {
+function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, onContents, onNew, onTrouble, startWith, onStarted, others, onOpenList }: {
+  /** The project's other punch lists, newest first: where chosen items can be moved or copied to. */
+  others: SiteVisit[]
+  onOpenList: (id: string) => void
   /** Chosen from the list's menu on the contents page: done as the list opens. */
   startWith?: PageAction | null
   onStarted?: () => void
@@ -409,36 +414,59 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
     const c: Clip = { mode, from: page.id, items: [...chosen].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9)) }
     writeClip(c); setClip(c); setItemMenu(null)
   }
-  // Pasted here: a copy is new items on this list (photos and drawing tags too); a cut moves them.
+  // Items put on a list (`to`): a copy is new items there (photos and drawing tags too); a cut moves
+  // them off the list they came from. Used by Paste here, and by Move to / Copy to another list.
+  const putOn = async (c: Clip, to: string) => {
+    if (c.mode === 'cut') {
+      if (c.from === to) return
+      for (const o of c.items) {
+        const now = all.find((x) => x.id === o.id) ?? o
+        const also = (now.also_on ?? []).filter((x) => x !== c.from && x !== to)
+        const patch = now.visit_id === c.from ? { visit_id: to, also_on: also } : { also_on: [...also, to] }
+        const next = await editObservation(now, patch)
+        setAll((l) => l.map((x) => (x.id === next.id ? next : x)))
+      }
+    } else {
+      const base = Date.now()
+      const rows = c.items.map((o, k) => ({
+        ...buildObservation({
+          projectId: project.id, typeId: null, title: o.title, detail: o.detail, room: o.room ?? null, visitId: to,
+          photos: o.photos, trade: o.trade, tags: o.tags ?? [], area: o.area, sheetId: o.sheet_id, revisionId: o.revision_id, region: o.region,
+        }),
+        created_at: new Date(base + k).toISOString(),
+      }))
+      setAll((l) => [...rows.slice().reverse(), ...l])
+      for (const row of rows) await saveObservation(row)
+    }
+  }
   const pasteIn = async () => {
     const c = readClip()
     setItemMenu(null); setPageMenu(null)
     if (!c) return
     try {
-      if (c.mode === 'cut') {
-        if (c.from === page.id) { writeClip(null); setClip(null); return }
-        for (const o of c.items) {
-          const now = all.find((x) => x.id === o.id) ?? o
-          const also = (now.also_on ?? []).filter((x) => x !== c.from && x !== page.id)
-          const patch = now.visit_id === c.from ? { visit_id: page.id, also_on: also } : { also_on: [...also, page.id] }
-          const next = await editObservation(now, patch)
-          setAll((l) => l.map((x) => (x.id === next.id ? next : x)))
-        }
-        writeClip(null); setClip(null)
-      } else {
-        const base = Date.now()
-        const rows = c.items.map((o, k) => ({
-          ...buildObservation({
-            projectId: project.id, typeId: null, title: o.title, detail: o.detail, room: o.room ?? null, visitId: page.id,
-            photos: o.photos, trade: o.trade, tags: o.tags ?? [], area: o.area, sheetId: o.sheet_id, revisionId: o.revision_id, region: o.region,
-          }),
-          created_at: new Date(base + k).toISOString(),
-        }))
-        setAll((l) => [...rows.slice().reverse(), ...l])
-        for (const row of rows) await saveObservation(row)
-      }
+      await putOn(c, page.id)
+      if (c.mode === 'cut') { writeClip(null); setClip(null) }
     } catch (e) { onTrouble(message(e)) }
   }
+  // Move to / Copy to another punch list (Jacob, 12/3: on a phone, choose several and send them to
+  // a different list without going there to paste).
+  const [sending, setSending] = useState<'move' | 'copy' | null>(null)
+  const [sendBusy, setSendBusy] = useState(false)
+  const [sent, setSent] = useState<{ text: string; to: string } | null>(null)
+  useEffect(() => { if (!sent) return; const t = window.setTimeout(() => setSent(null), 7000); return () => window.clearTimeout(t) }, [sent])
+  const sendTo = async (to: SiteVisit) => {
+    if (!sending || !chosen.length) return
+    const at = new Map(arranged.seq.map((id, k) => [id, k]))
+    const items = [...chosen].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))
+    const n = items.length
+    setSendBusy(true)
+    try {
+      await putOn({ mode: sending === 'move' ? 'cut' : 'copy', from: page.id, items }, to.id)
+      setSent({ text: `${n} ${n === 1 ? 'item' : 'items'} ${sending === 'move' ? 'moved' : 'copied'} to ${to.title || 'Punch list'}`, to: to.id })
+      setSel([]); setSending(null)
+    } catch (e) { onTrouble(message(e)) } finally { setSendBusy(false) }
+  }
+  const countOn = (id: string) => all.filter((o) => onList(o, id)).length
   const deleteChosen = async (everywhere: boolean) => {
     setManyBusy(true)
     try {
@@ -823,7 +851,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
         <button title="Open the full observation: notes, several drawing tags, the punch lists and field reports it is on" onClick={() => setEditing('new')}>Details…</button>
         {/* Photographs, a drawing tag and tags for the item about to be added (Jacob, 12/1). */}
         <div className="pb-add-with">
-          <button type="button" className="pb-with" onClick={() => camera.current?.click()} title="Take a photo">
+          <button type="button" className="pb-with" onClick={() => takePhoto(camera.current, (f) => void takePhotos(f))} title="Take a photo">
             <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>Photo
           </button>
           <button type="button" className="pb-with pb-with-lib" onClick={() => library.current?.click()} title="Choose photos">Library</button>
@@ -1128,6 +1156,8 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
             <button role="menuitem" onClick={() => copyOut('copy')}>Copy</button>
             <button role="menuitem" onClick={() => copyOut('cut')}>Cut</button>
             <button role="menuitem" disabled={!clip} onClick={() => void pasteIn()}>{clip ? `Paste ${clip.items.length} ${clip.items.length === 1 ? 'item' : 'items'}${clip.mode === 'cut' ? ' (move here)' : ''}` : 'Paste'}</button>
+            <button role="menuitem" disabled={!others.length} onClick={() => { setItemMenu(null); setSending('move') }}>Move to another list…</button>
+            <button role="menuitem" disabled={!others.length} onClick={() => { setItemMenu(null); setSending('copy') }}>Copy to another list…</button>
             <button role="menuitem" onClick={() => { setSel(order); setItemMenu(null) }}>Choose all {order.length}</button>
             <button role="menuitem" className="obs-menu-delete" onClick={() => { setItemMenu(null); setDeletingMany(true) }}>Delete {chosen.length === 1 ? 'item' : `${chosen.length} items`}…</button>
           </div>
@@ -1146,11 +1176,38 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
           </div>
         </div>
       )}
-      {sel.length > 0 && !itemMenu && !deletingMany && (
+      {sending && chosen.length > 0 && (
+        <div className="take-ask" role="dialog" aria-label={sending === 'move' ? 'Move to another punch list' : 'Copy to another punch list'} onClick={() => { if (!sendBusy) setSending(null) }}>
+          <div className="take-card pb-send" onClick={(e) => e.stopPropagation()}>
+            <h3>{sending === 'move' ? 'Move' : 'Copy'} {chosen.length === 1 ? `“${chosen[0].title}”` : `${chosen.length} items`} to</h3>
+            <ul className="pb-send-list">
+              {others.map((l) => (
+                <li key={l.id}>
+                  <button disabled={sendBusy} onClick={() => void sendTo(l)}>
+                    <strong>{l.title || 'Punch list'}</strong>
+                    <span className="muted small">{shortDay(l.visited_on)} · {countOn(l.id)} {countOn(l.id) === 1 ? 'item' : 'items'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button className="link" disabled={sendBusy} onClick={() => setSending(null)}>{sendBusy ? (sending === 'move' ? 'Moving…' : 'Copying…') : 'Cancel'}</button>
+          </div>
+        </div>
+      )}
+      {sent && sel.length === 0 && (
+        <div className="pb-selbar" role="status">
+          <span>{sent.text}</span>
+          <button className="link" onClick={() => onOpenList(sent.to)}>Open it</button>
+          <button className="link" onClick={() => setSent(null)}>OK</button>
+        </div>
+      )}
+      {sel.length > 0 && !itemMenu && !deletingMany && !sending && (
         <div className="pb-selbar" role="status">
           <span>{sel.length} chosen</span>
           <button className="link" onClick={() => copyOut('copy')}>Copy</button>
           <button className="link" onClick={() => copyOut('cut')}>Cut</button>
+          {others.length > 0 && <button className="link" onClick={() => setSending('move')}>Move to…</button>}
+          {others.length > 0 && <button className="link" onClick={() => setSending('copy')}>Copy to…</button>}
           <button className="link pb-delete" onClick={() => setDeletingMany(true)}>Delete…</button>
           <button className="link" onClick={() => setSel([])}>Done</button>
         </div>

@@ -11,6 +11,39 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-03 (punch items to another list; the rear camera on Android; a narrower submittal stamp)
+
+From Requests & issues and Jacob, 08:49.
+
+- **Move to / Copy to another punch list** (Jacob's request this morning: on a phone, choose several items and move
+  or copy them to a different list). Hold an item, tap others to add them, then *Move to…* or *Copy to…* in the bar
+  at the foot (or *Move to another list… / Copy to another list…* in the item menu, also at a desk). A sheet lists
+  the project's other punch lists with their dates and item counts. Moving does what Cut then Paste did (an item made
+  on this list goes to the other; one added here is taken off this list and added there); copying makes new items
+  with the same photos and drawing tags. A note says what went where, with *Open it*. Cut / Copy / Paste are
+  unchanged. On a phone the bar now wraps onto two lines rather than running off the screen.
+- **The camera on Android opens the rear lens.** Every camera button already asked for it (`capture="environment"`).
+  iOS honours that; Chrome on Android hands the request to the phone's camera app, and the Chromium review that
+  implemented the attribute notes Android's camera intent has no standard way to say which lens, so the camera app
+  opens on the one it chooses. On Android CAzen now opens its own camera screen (`src/lib/camera.tsx`): the rear
+  lens asked for directly (`getUserMedia`, facingMode exact environment, then as a preference, then a camera whose
+  name says back), a shutter, Close at the bottom left. The photograph goes to the same place the camera app's would
+  — the photo tools open on it as before. Permission refused or no rear camera: it says so and offers the phone's
+  camera app. iPhone and desktop unchanged. Used by the punch list's Photo, a notebook page's photographs and the
+  observation form's Camera tile. The first use asks the browser's camera permission.
+- **Submittal transmittal: the stamp is narrower and Review Comments run down beside it** (Heather, 11/20). The stamp
+  is 196 pt wide at the right from the Review Comments heading down (was 276 pt, below the comments); the comments
+  are a 330 × 452 pt column (was 540 × 112) — about twice the text. The stamp's disclaimer is 6.5 pt (was 7). AMR has
+  no saved submittal layout, so this is what prints; a firm that has saved one keeps its own.
+
+`checks/t_punchsend.py` (phone size, Android browser, stand-in camera): hold, tap, Move to List B — both items on B,
+off A; Copy to List C — on both; *Open it* opens C; the camera screen asks for the rear lens, the shutter closes it
+and opens the photo viewer, the camera is stopped; a non-Android browser still gets the file chooser.
+`t_punchsel.py` and `t_subs.py` rerun clean; the transmittal rendered and looked at. **Not tried on a real Android
+phone** — the stand-in camera reports no facing, so the exact-rear request was refused and the preference used.
+
+---
+
 ## 2026-12-02 — Right-click on a page's block headings: at once, and along the whole row
 
 - Opening a block heading's menu drew the whole page again (notes board, photos, observations), which on a full page could lag; the menu now lives in a small host of its own and only it is drawn (≈11 ms → ≈1 ms on a test page; more on a heavy one).

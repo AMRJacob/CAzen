@@ -1,4 +1,5 @@
 import { sketchPicture } from '../lib/sketchPicture'
+import { takePhoto } from '../lib/camera'
 import { RecoverPhotos } from './RecoverPhotos'
 import { useVisibleLift } from '../lib/phoneActions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -976,7 +977,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
         requestAnimationFrame(() => { const el = root.current?.querySelector<HTMLInputElement>('.nbd-type input'); el?.scrollIntoView({ block: 'center' }); el?.focus() })
       },
       sketch: () => { if (!showing('sketch') && canChoose) putOn('sketch'); void draw() },
-      photo: visit ? () => { if (!showing('photos') && canChoose) putOn('photos'); camera.current?.click() } : undefined,
+      photo: visit ? () => { if (!showing('photos') && canChoose) putOn('photos'); takePhoto(camera.current, (f) => void taken(f)) } : undefined,
       observation: visit ? () => { if (!showing('seen') && canChoose) putOn('seen'); setObserving('new') } : undefined,
       undo: () => void stepBack(),
       redo: () => void stepOn(),
@@ -1187,7 +1188,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             <span className="nb-z-do">
               <button className="link" title="Photos stored for this project that nothing shows any more" onClick={() => setRecovering(true)}>Recover…</button>
               <button className="link" disabled={working} onClick={() => library.current?.click()}>Library</button>
-              <button className="primary-lite" data-help="nb-photo" disabled={working} onClick={() => camera.current?.click()}>{working ? 'Keeping…' : 'Take a photo'}</button>
+              <button className="primary-lite" data-help="nb-photo" disabled={working} onClick={() => takePhoto(camera.current, (f) => void taken(f))}>{working ? 'Keeping…' : 'Take a photo'}</button>
             </span>
           </div>
           {recovering && (
