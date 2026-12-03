@@ -17,6 +17,7 @@ import { RecoverItems } from './RecoverItems'
 import { TagMark } from './TagMark'
 import { keepPhoto, photoUrl } from '../lib/photos'
 import { PhotoViewer } from './PhotoViewer'
+import { PunchBatchExport } from './PunchBatchExport'
 import { SheetSpot, type Spot } from './SheetSpot'
 import { useFirm } from '../lib/firm'
 import { byTrade, glowOf, listCustomTags, markOf, type Tag } from '../lib/tags'
@@ -157,7 +158,7 @@ export function PunchBook({ project }: { project: Project }) {
             onPage={(p) => setLists((l) => (l ?? []).map((x) => (x.id === p.id ? p : x)))}
             onGone={() => { setLists((l) => (l ?? []).filter((x) => x.id !== open.id)); goTo(null) }}
             onContents={() => goTo(null)} onNew={() => goTo(null)} onTrouble={setTrouble} />
-        : <Contents project={project} lists={lists} all={all}
+        : <Contents project={project} lists={lists} all={all} custom={custom}
             onOpen={(id, then) => goTo(id, then)}
             onMade={(p) => { setLists((l) => [p, ...(l ?? [])]); goTo(p.id) }}
             onGone={(id) => setLists((l) => (l ?? []).filter((x) => x.id !== id))}
@@ -186,10 +187,11 @@ export function PunchBook({ project }: { project: Project }) {
 }
 
 /** The book's first page: every punch list, newest first, and a new one. */
-function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrouble }: {
+function Contents({ project, lists, all, custom, onOpen, onMade, onGone, onClose, onTrouble }: {
   project: Project
   lists: SiteVisit[] | null
   all: Observation[]
+  custom: Tag[]
   onOpen: (id: string, then?: PageAction) => void
   onMade: (p: SiteVisit) => void
   /** A punch list deleted from its right-click (or held) menu. */
@@ -203,6 +205,30 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
   const nameBox = useRef<HTMLInputElement>(null)
   const [menu, setMenu] = useState<{ l: SiteVisit; x: number; y: number; at: number } | null>(null)
   const [asking, setAsking] = useState<SiteVisit | null>(null)
+  // Several punch lists chosen at once (Jacob, 12/3): Shift-click for a run, Ctrl/⌘-click one by
+  // one; then Export as one PDF or separate ones.
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const anchor = useRef<string | null>(null)
+  const [batch, setBatch] = useState<SiteVisit[] | null>(null)
+  const pick = (e: React.MouseEvent, l: SiteVisit): boolean => {
+    const order = (lists ?? []).map((x) => x.id)
+    if (e.shiftKey && anchor.current && order.includes(anchor.current)) {
+      const a = order.indexOf(anchor.current), b = order.indexOf(l.id)
+      setSel(new Set(order.slice(Math.min(a, b), Math.max(a, b) + 1)))
+      return true
+    }
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      anchor.current = l.id
+      setSel((was) => { const n = new Set(was); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n })
+      return true
+    }
+    return false
+  }
+  const chosen = (lists ?? []).filter((l) => sel.has(l.id))
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && sel.size && !batch) setSel(new Set()) }
+    window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc)
+  }, [sel, batch])
   async function start() {
     try {
       const p: SiteVisit = { ...buildVisit(project.id, 'punch'), visited_on: day, title: name.trim() || 'Punch list' }
@@ -232,7 +258,9 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
             const items = all.filter((o) => onList(o, l.id))
             const open = items.filter((o) => o.status !== 'closed').length
             return (
-              <ListRow key={l.id} onOpen={() => onOpen(l.id)} onMenu={(x, y) => setMenu({ l, x, y, at: Date.now() })}>
+              <ListRow key={l.id} chosen={sel.has(l.id)}
+                onOpen={(e) => { if (pick(e, l)) return; if (sel.size) { setSel(new Set()) } onOpen(l.id) }}
+                onMenu={(x, y) => { if (sel.size && !sel.has(l.id)) setSel(new Set()); setMenu({ l, x, y, at: Date.now() }) }}>
                 <span className="pb-list-day">{shortDay(l.visited_on)}</span>
                 <span className="pb-list-name">{l.title || 'Punch list'}</span>
                 <span className="pb-list-n">{items.length ? `${open} open · ${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'No items yet'}</span>
@@ -241,7 +269,17 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
           })}
         </ul>
       )}
+      {chosen.length > 0 && (
+        <div className="pb-sel-bar" role="toolbar" aria-label="Chosen punch lists">
+          <span>{chosen.length} punch {chosen.length === 1 ? 'list' : 'lists'} chosen</span>
+          <button className="primary" onClick={() => setBatch(chosen)}>Export PDF…</button>
+          <button className="link" onClick={() => setSel(new Set())}>Clear</button>
+          <span className="muted small pb-sel-hint">Shift-click for a run · Ctrl/⌘-click for one more</span>
+        </div>
+      )}
+      {!chosen.length && lists && lists.length > 1 && <p className="muted small pb-sel-hint">Shift- or Ctrl/⌘-click punch lists to choose several to export together.</p>}
       <p className="small"><button className="link" onClick={() => navigate('/field-notes/observations')}>All observations</button></p>
+      {batch && <PunchBatchExport project={project} lists={batch} all={all} custom={custom} onClose={() => setBatch(null)} onTrouble={onTrouble} />}
       <BookMenu contents visit={false} newLabel="New punch list" onNew={() => nameBox.current?.focus()} onClose={onClose} />
       {menu && (
         // The finger that held the row lifts onto this shade: that lift is not a tap away.
@@ -252,7 +290,9 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
             <button role="menuitem" onClick={() => { onOpen(menu.l.id); setMenu(null) }}>Open</button>
             <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'import'); setMenu(null) }}>Import items…</button>
             <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'existing'); setMenu(null) }}>Add existing observations…</button>
-            <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'export'); setMenu(null) }}>Export PDF…</button>
+            {sel.size > 1 && sel.has(menu.l.id)
+              ? <button role="menuitem" onClick={() => { setBatch(chosen); setMenu(null) }}>Export these {sel.size} punch lists…</button>
+              : <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'export'); setMenu(null) }}>Export PDF…</button>}
             {canHoldWidgets() && <button role="menuitem" onClick={() => { onOpen(menu.l.id, 'settings'); setMenu(null) }}>Settings…</button>}
             <button role="menuitem" className="obs-menu-delete" onClick={() => { setAsking(menu.l); setMenu(null) }}>Delete…</button>
           </div>
@@ -278,13 +318,13 @@ function Contents({ project, lists, all, onOpen, onMade, onGone, onClose, onTrou
 }
 
 /** A punch list on the contents page: a tap opens it; right-click, or a finger held still, its menu. */
-function ListRow({ onOpen, onMenu, children }: { onOpen: () => void; onMenu: (x: number, y: number) => void; children: React.ReactNode }) {
+function ListRow({ onOpen, onMenu, chosen, children }: { onOpen: (e: React.MouseEvent) => void; onMenu: (x: number, y: number) => void; chosen?: boolean; children: React.ReactNode }) {
   const hold = useRef<{ t: number; x: number; y: number } | null>(null)
   const held = useRef(false)
   const stopHold = () => { if (hold.current) { window.clearTimeout(hold.current.t); hold.current = null } }
   useEffect(() => stopHold, [])
   return (
-    <li onContextMenu={(e) => { e.preventDefault(); stopHold(); onMenu(e.clientX, e.clientY) }}
+    <li className={chosen ? 'pb-list-on' : undefined} onContextMenu={(e) => { e.preventDefault(); stopHold(); onMenu(e.clientX, e.clientY) }}
       onPointerDown={(e) => {
         held.current = false
         if (e.pointerType !== 'touch') return
@@ -295,7 +335,9 @@ function ListRow({ onOpen, onMenu, children }: { onOpen: () => void; onMenu: (x:
       onPointerMove={(e) => { if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8) stopHold() }}
       onPointerUp={stopHold} onPointerCancel={stopHold}
       onClickCapture={(e) => { if (held.current) { held.current = false; e.preventDefault(); e.stopPropagation() } }}>
-      <button className="pb-list" onClick={onOpen}>{children}</button>
+      <button className="pb-list" aria-pressed={chosen || undefined} onClick={onOpen}
+        // Shift-click would otherwise select the page's text.
+        onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }}>{children}</button>
     </li>
   )
 }

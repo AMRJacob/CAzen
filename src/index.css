@@ -4627,3 +4627,16 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 /* On a phone the page never slides sideways (12/3: after a photo the page sat panned to the left,
    the circle half off the screen). Wide lists slide inside their own frames. */
 @media (max-width: 760px) { html, body { overflow-x: clip; } }
+
+/* Several punch lists chosen at once (12/3). */
+.pb-lists li.pb-list-on .pb-list { background: var(--wash); box-shadow: inset 3px 0 0 var(--moss); }
+.pb-sel-bar { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; padding: 8px 12px;
+  background: var(--paper, #fff); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+.pb-sel-hint { margin: 6px 0 0; }
+.pb-sel-bar .pb-sel-hint { margin: 0 0 0 auto; }
+.pbx { max-width: 520px; }
+.pbx-lists { list-style: none; padding: 0; margin: 6px 0 12px; max-height: 30vh; overflow-y: auto; font-size: 14px; }
+.pbx-lists li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.pbx-lists li > span:first-child { display: inline-block; min-width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pbx-how { border: none; padding: 0; margin: 0 0 6px; display: grid; gap: 6px; }
+.pbx-how label { display: flex; align-items: baseline; gap: 6px; cursor: pointer; }

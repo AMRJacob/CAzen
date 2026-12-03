@@ -38,6 +38,8 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_editwords.py                          # changing a note's words shows all of them, board and spread; double-click, right-click, hold
     python3 t_scannotes.py                          # notes from a scan: copy the request, paste the AI's reply, preview, add under the page's headings (phone)
     node --experimental-strip-types scannotes.test.ts  # the request and how a reply joins the notes
+    python3 t_punchbatch.py                         # several punch lists chosen (Shift/Ctrl-click), exported as one PDF or a .zip of PDFs
+    node --experimental-strip-types zip.test.ts     # the .zip writer
     python3 t_punchphotos.py                        # punch list photos: the same viewer as field documentation; caption when taken, Draw on it; both print
     python3 t_replace.py                            # replace an issued document: same entry and number, new PDF
     python3 t_filedate.py                           # export file name takes the report's own date, not today's

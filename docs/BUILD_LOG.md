@@ -11,6 +11,14 @@ from it.
 
 ---
 
+## 2026-12-03 — Several punch lists exported together
+
+- On the punch lists' contents: Shift-click a run of lists, Ctrl/⌘-click to add or take one; a bar says how many are chosen, with **Export PDF…** (also on the right-click menu as "Export these N punch lists…"); Escape or Clear lets go; a plain click still opens a list.
+- The export window lists them oldest first and makes **one PDF** (each list after the last), **separate PDFs** (one download each; the browser may ask once to allow several), or **separate PDFs in one .zip**, with a progress bar. Each list is the PDF its own Export makes — its saved order and filter, its numbers, what was left off or hidden there (column sorts/filters chosen on its headings are not carried). Names: "Project - Punch Lists (3) - date.pdf/.zip", and each list's own name inside.
+- `src/lib/punchListPdf.ts` (a list's PDF without opening it; photos shared between lists), `src/lib/zip.ts` (a small stored .zip writer, checked against unzip).
+
+---
+
 # Checkpoint — 2026-12-03, mid-morning (the photo window: at once, its own buttons, Retake; can be turned off)
 
 Jacob, 09:06–09:17: on a punch list the photo window closed the camera, then popped up a moment later
