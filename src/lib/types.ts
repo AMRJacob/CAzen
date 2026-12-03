@@ -19,6 +19,11 @@ export interface Project {
   folder_name?: string | null
   /** The firm the project belongs to. */
   firm_id?: string
+  /**
+   * Apps this project is kept out of the lists of until it is needed there: 'cazen', 'archmgmt'
+   * (the two share the projects table). The same for everyone; it is not access.
+   */
+  hidden_in?: string[] | null
   created_at: string
 }
 

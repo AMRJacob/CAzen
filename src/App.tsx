@@ -219,7 +219,8 @@ function ProjectSwitcher() {
       </button>
       {open && (
         <div className="ps-menu" role="listbox" aria-label="Projects">
-          {projects.map((p) => (
+          {/* A hidden project that is the one open is still listed, so it can be seen to be chosen. */}
+          {[...projects, ...(current && !projects.some((p) => p.id === current.id) ? [current] : [])].map((p) => (
             <button key={p.id} role="option" aria-selected={p.id === current?.id} className={p.id === current?.id ? 'on' : ''} onClick={() => pick(p.id)}>
               <span className="ps-number">{p.number}</span>
               <span className="ps-name">{p.name}</span>

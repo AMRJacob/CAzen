@@ -15,7 +15,11 @@ import { message } from '../lib/errors'
 import { LocationPicker, type Location } from '../components/LocationPicker'
 
 export default function Home() {
-  const { projects, select, reload, loading } = useProject()
+  const { projects, hidden, setHidden, select, reload, loading } = useProject()
+  // Projects hidden until they are needed sit under a button at the foot of the list (Jacob, 12/3).
+  const [showHidden, setShowHidden] = useState(false)
+  const listed = showHidden ? [...projects, ...hidden] : projects
+  const isHiddenHere = (p: Project) => hidden.some((h) => h.id === p.id)
   const { isAdmin } = useFirm()
   const [showNew, setShowNew] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
@@ -84,6 +88,11 @@ export default function Home() {
   /** The project a hold has asked about, and what taking it would bring down. */
   const [asking, setAsking] = useState<{ project: Project; plans: Plan[] | null } | null>(null)
   // A hold asks first: it says how much would come down, and nothing does until it is chosen.
+  /** Hide a project from CAzen's lists, or bring it back; either way the question is answered. */
+  function hide(p: Project, on: boolean) {
+    setAsking(null); setKeeping(null); setTrouble(null)
+    setHidden(p.id, on).catch((e) => setTrouble(`${p.name}: ${message(e)}`))
+  }
   async function take(p: Project) {
     if (loading_[p.id] || away(p)) return
     if (heldIds.has(p.id)) { setKeeping(p); return }
@@ -155,6 +164,13 @@ export default function Home() {
                 ))}
               </div>
             )}
+            <div className="take-choices take-hide-row">
+            <button className="take-hide" onClick={() => hide(asking.project, !isHiddenHere(asking.project))}>
+              {isHiddenHere(asking.project)
+                ? <><strong>Show it in the list again</strong><span>It was hidden from CAzen’s project lists</span></>
+                : <><strong>Hide this project</strong><span>Out of CAzen’s project lists for everyone until it is needed; nothing is removed</span></>}
+            </button>
+            </div>
             <button className="link" onClick={() => setAsking(null)}>Not now</button>
           </div>
         </div>
@@ -185,6 +201,13 @@ export default function Home() {
                 <strong>Remove from this device</strong><span>Frees the space; the project itself is untouched</span>
               </button>
             </div>
+            <div className="take-choices take-hide-row">
+            <button className="take-hide" onClick={() => hide(keeping, !isHiddenHere(keeping))}>
+              {isHiddenHere(keeping)
+                ? <><strong>Show it in the list again</strong><span>It was hidden from CAzen’s project lists</span></>
+                : <><strong>Hide this project</strong><span>Out of CAzen’s project lists for everyone until it is needed; nothing is removed</span></>}
+            </button>
+            </div>
             <button className="link" onClick={() => setKeeping(null)}>Close</button>
           </div>
         </div>
@@ -193,17 +216,17 @@ export default function Home() {
 
       {loading ? (
         <p className="muted">Loading…</p>
-      ) : projects.length === 0 ? (
+      ) : projects.length === 0 && hidden.length === 0 ? (
         <div className="card muted">No projects yet. Create one to start uploading drawings.</div>
       ) : (
         <>
         <table className="projects">
           <thead><tr><th>No.</th><th>Name</th><th>Owner</th><th>Contractor</th><th /><th className="p-field" /></tr></thead>
           <tbody>
-            {projects.flatMap((p) => [
+            {listed.flatMap((p) => [
               // The whole row opens the project; on a phone it becomes one tappable block.
               <tr key={p.id}
-                className={`opens${tapped === p.id ? ' p-tapped' : ''}${waiting[p.id] || (notes[p.id] && isStale(notes[p.id], now)) ? ' p-unsynced' : heldIds.has(p.id) ? ' p-held' : ''}${loading_[p.id] ? ' p-loading' : ''}${away(p) ? ' p-away' : ''}`}
+                className={`opens${tapped === p.id ? ' p-tapped' : ''}${waiting[p.id] || (notes[p.id] && isStale(notes[p.id], now)) ? ' p-unsynced' : heldIds.has(p.id) ? ' p-held' : ''}${loading_[p.id] ? ' p-loading' : ''}${away(p) ? ' p-away' : ''}${isHiddenHere(p) ? ' p-hidden' : ''}`}
                 aria-disabled={away(p) || undefined}
                 style={loading_[p.id] ? { '--p-fill': `${loading_[p.id].total ? Math.round(loading_[p.id].done / loading_[p.id].total * 100) : 3}%` } as React.CSSProperties : undefined}
                 tabIndex={away(p) ? -1 : 0} role="button" aria-label={away(p) ? `${p.number} ${p.name} is not on this device` : `Open ${p.number} ${p.name}`}
@@ -216,7 +239,7 @@ export default function Home() {
                 }}
                 onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !away(p)) { e.preventDefault(); open(p) } }}>
                 <td className="p-number">{p.number}</td>
-                <td className="p-name">{p.name}{p.status === 'archived' && <> <span className="tag muted">archived</span></>}</td>
+                <td className="p-name">{p.name}{p.status === 'archived' && <> <span className="tag muted">archived</span></>}{isHiddenHere(p) && <> <span className="tag muted">hidden</span></>}</td>
                 <td className="p-who">{p.owner_name ?? ''}</td>
                 <td className="p-who">{p.contractor_name ?? ''}</td>
                 <td className="right nowrap p-edit"><button className="link" onClick={() => setEditing(editing === p.id ? null : p.id)}>Edit</button></td>
@@ -238,12 +261,19 @@ export default function Home() {
             ])}
           </tbody>
         </table>
+        {hidden.length > 0 && (
+          <p className="p-hidden-toggle">
+            <button className="link" onClick={() => setShowHidden(!showHidden)}>
+              {showHidden ? 'Put the hidden projects away' : `Show ${hidden.length} hidden ${hidden.length === 1 ? 'project' : 'projects'}`}
+            </button>
+          </p>
+        )}
         </>
       )}
       {/* What the page is for and what the colours mean sit under the list: the top is the list. */}
       <div className="p-about">
         <p className="muted small">Project details fill in every form automatically, so set them once here.</p>
-        <p className="muted small p-hint">Press and hold a project to be asked about taking it to the field. A solid colour means it is on this device, matched to the office within the last day, with nothing left to send. Hatched means it has not been matched in that time, or something written here has not reached the office yet. Hold it again to update it or remove it from this device.</p>
+        <p className="muted small p-hint">Press and hold a project to be asked about taking it to the field. A solid colour means it is on this device, matched to the office within the last day, with nothing left to send. Hatched means it has not been matched in that time, or something written here has not reached the office yet. Hold it again to update it or remove it from this device. Right-click a project, or press and hold it, to hide it from this list until it is needed.</p>
       </div>
     </section>
   )
