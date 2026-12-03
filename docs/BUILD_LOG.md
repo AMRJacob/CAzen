@@ -11,6 +11,21 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-03, 15:37 CST (the phone circle rises for the keyboard only)
+
+Jacob, 15:36: on the iPhone Duo, after unfolding (changing the screen size), the circle menu
+jumped about near the top right while scrolling and could not be used. **Not seen on his phone;
+the cause is read from the code.** Since 12/1 the circle (and the notebook and pad circles) rose by
+however much smaller the visible part of the screen was than the layout, re-measured on every
+scroll — meant for the keyboard. A zoomed page, or a screen that has just changed size, also makes
+the visible part smaller, and then every scroll moved the circle up and down. Now
+(`liftFor` in `src/lib/phoneActions.ts`) it rises only while something is being typed in, never
+while the page is zoomed, and never by more than 60% of the screen; it is measured once a frame,
+and again on resize, turning and focus. `checks/lift.test.ts` (six cases). In the test browser at
+phone size: 22 px from the corner before and after scrolling and after a resize.
+
+---
+
 # Checkpoint — 2026-12-03, 12:25 (the Overview: one Arrange cards, everything inside it)
 
 Jacob, 12:16: only an *Arrange cards* option, with adding, removing, resizing and moving all done in that

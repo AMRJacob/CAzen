@@ -33,20 +33,55 @@ export function usePhoneActions(actions: PhoneAction[] | null) {
   }, [shape])
 }
 
+/** Something being typed in, so the on-screen keyboard is up (or about to be). */
+const typing = () => {
+  const el = document.activeElement as HTMLElement | null
+  if (!el || el === document.body) return false
+  if (el.isContentEditable) return true
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true
+  return el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset|image)$/i.test((el as HTMLInputElement).type)
+}
+
 /**
- * How far a bottom-corner menu must rise to stay in the part of the screen that can be seen. On
- * an iPhone the keyboard shrinks what is visible without moving "fixed" things (Jacob, 12/1: the
- * circle menu went off screen on a punch item's page).
+ * How far to rise, from what the screen reports. Only the keyboard is a reason: a page that is
+ * zoomed, or a screen that has just changed size (unfolding the iPhone Duo, Jacob 12/3: the circle
+ * jumped about near the top of the screen while scrolling and could not be used), also makes the
+ * visible part smaller than the layout, and scrolling then moved the circle up and down with it.
+ */
+export function liftFor(s: { innerHeight: number; height: number; offsetTop: number; scale: number; typing: boolean }): number {
+  if (!s.typing || s.scale > 1.01) return 0
+  const lift = Math.round(s.innerHeight - (s.height + s.offsetTop))
+  // A keyboard is never most of the screen; anything bigger is a stale measurement.
+  return lift > 0 && lift < s.innerHeight * 0.6 ? lift : 0
+}
+
+/**
+ * How far a bottom-corner menu must rise to stay above the on-screen keyboard. On an iPhone the
+ * keyboard shrinks what is visible without moving "fixed" things (Jacob, 12/1: the circle menu
+ * went off screen on a punch item's page).
  */
 export function useVisibleLift(): number {
   const [lift, setLift] = useState(0)
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
-    const fit = () => setLift(Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop))))
+    let frame = 0
+    const fit = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => setLift(liftFor({
+        innerHeight: window.innerHeight, height: vv.height, offsetTop: vv.offsetTop, scale: vv.scale, typing: typing(),
+      })))
+    }
     fit()
     vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit)
-    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit) }
+    window.addEventListener('resize', fit); window.addEventListener('orientationchange', fit)
+    document.addEventListener('focusin', fit); document.addEventListener('focusout', fit)
+    return () => {
+      cancelAnimationFrame(frame)
+      vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit)
+      window.removeEventListener('resize', fit); window.removeEventListener('orientationchange', fit)
+      document.removeEventListener('focusin', fit); document.removeEventListener('focusout', fit)
+    }
   }, [])
   return lift
 }
