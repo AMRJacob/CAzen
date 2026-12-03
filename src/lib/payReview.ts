@@ -144,7 +144,8 @@ export interface Issue {
   cover?: string[]
 }
 
-const pad = (b: Box, page: number, by = 0.004): Place => ({ page, x: Math.max(0, b.x - by), y: Math.max(0, b.y - by), w: b.w + by * 2, h: b.h + by * 2 })
+// Room around what is pointed at, so the box frames the figures instead of sitting on them.
+const pad = (b: Box, page: number, by = 0.008): Place => ({ page, x: Math.max(0, b.x - by), y: Math.max(0, b.y - by), w: b.w + by * 2, h: b.h + by * 2 })
 
 /**
  * Where an issue shows on the PDF: the rows it names (the whole line, so the description is in the

@@ -4902,7 +4902,7 @@ button.payrev-step-to:disabled { opacity: 0.4; cursor: default; }
 .payrev-all { margin-top: 12px; }
 .payrev-inline { margin-left: 10px; }
 .payrev .payrev-cover-toggle { margin-left: auto; }
-.ps-mark.show { border: 2px solid #d99a1c; background: rgba(245, 197, 66, 0.28); border-radius: 3px; pointer-events: none; animation: ps-mark-in 1.1s ease-out 1; }
+.ps-mark.show { border: 2px solid #d99a1c; background: rgba(245, 197, 66, 0.16); border-radius: 4px; pointer-events: none; animation: ps-mark-in 1.1s ease-out 1; }
 @keyframes ps-mark-in { from { box-shadow: 0 0 0 14px rgba(245, 197, 66, 0.45); } to { box-shadow: 0 0 0 0 rgba(245, 197, 66, 0); } }
 @media (prefers-reduced-motion: reduce) { .ps-mark.show { animation: none; } }
 
@@ -4942,3 +4942,8 @@ div.sig-pad { position: relative; touch-action: none; overflow: hidden; }
 div.sig-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .personal-card .sig-box { margin-top: 8px; }
 .payrev-show { width: 1%; white-space: nowrap; text-align: right; }
+.payrev-section-head { grid-template-columns: 1fr auto auto; }
+.payrev-section-arrow { grid-column: 3; grid-row: 1; color: var(--muted); font-size: 13px; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.payrev-section.open .payrev-section-arrow { color: var(--ink); border-color: var(--faint); }
+.payrev-section-head .payrev-section-name { grid-column: 1; grid-row: 1; }
+.payrev-section-head .payrev-section-pct { grid-column: 2; grid-row: 1; }

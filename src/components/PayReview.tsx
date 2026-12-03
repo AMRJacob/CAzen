@@ -375,7 +375,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
                           : x.change === 'same' ? 'Still in storage'
                             : x.change === 'less' ? `${money(x.was - x.now)} out of storage`
                               : 'No longer stored — now counted as work completed'}</td>
-                    {pdfPath && <td className="payrev-show">{x.row.at && x.row.page && <button className="link" onClick={() => void show(x.row.page!, [{ page: x.row.page!, ...x.row.at! }])}>Show on the PDF</button>}</td>}
+                    {pdfPath && <td className="payrev-show">{x.row.at && x.row.page && <button className="link" onClick={() => void show(x.row.page!, [{ page: x.row.page!, x: Math.max(0, x.row.at!.x - 0.008), y: Math.max(0, x.row.at!.y - 0.008), w: x.row.at!.w + 0.016, h: x.row.at!.h + 0.016 }])}>Show on the PDF</button>}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -391,7 +391,9 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
               const isOpen = openSection === k
               return (
                 <div key={k} className={`payrev-section${isOpen ? ' open' : ''}`}>
-                  <button className="payrev-section-head" aria-expanded={isOpen} onClick={() => setOpenSection(isOpen ? null : k)}>
+                  <button className="payrev-section-head" aria-expanded={isOpen} onClick={() => setOpenSection(isOpen ? null : k)}
+                    title={isOpen ? 'Close' : 'Show its lines'}>
+                    <span className="payrev-section-arrow" aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
                     <span className="payrev-section-name">{sec.name || 'Other lines'}</span>
                     <span className="payrev-section-pct">{percent(pct) === '—' ? '0%' : percent(Math.round(pct * 10) / 10)}</span>
                     <span className="payrev-bar"><span className="was" style={{ width: `${Math.max(0, Math.min(100, was))}%` }} /><span className="now" style={{ left: `${Math.max(0, Math.min(100, was))}%`, width: `${Math.max(0, Math.min(100, pct) - Math.max(0, Math.min(100, was)))}%` }} /></span>

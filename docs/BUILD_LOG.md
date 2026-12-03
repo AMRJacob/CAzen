@@ -141,6 +141,14 @@ same method as sketching in the sketch pad.
   writes), and `inkRuns` for the strokes — runs of even width drawn as SVG paths, as on the pad. Kept
   as a picture drawn from those strokes at three times the size. **Undo** takes back the last stroke.
 - `t_signature.py`, simulated pen events; still no real pencil or iPhone.
+- Section cards (scopes, change orders, proposal requests): an **arrow at the top right** of each — down
+  to open it to its lines, up to close it again (Jacob, 15:23). Clicking anywhere on the card's heading
+  still does the same.
+- The highlights on the PDF (Jacob, 15:24, "make these little highlighted boxes larger so the text is
+  readable" — taken to mean these; no picture came with it): twice the room around what is pointed at, a
+  lighter fill so the figures read through it, and the PDF opens closer in when it is opened to point at
+  something (170% for a figure; for a whole row, as close as fits the row, but no less than 145% — then
+  it starts at the row's item number and scrolls across), where it used to open with the page fitted.
 - Stored materials: **Show on the PDF** is in a column of its own at the end of each row, so the buttons
   line up (Jacob, 15:22).
 

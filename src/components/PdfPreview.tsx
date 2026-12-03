@@ -49,7 +49,8 @@ export function PdfPreview({ bytes, title, onClose, onDownload, step, extra, flo
   const [aspect, setAspect] = useState(8.5 / 11)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [stripZoom, setStripZoom] = useState(1)
+  // Opened to point at something: close enough in to read it, not the whole page fitted.
+  const [stripZoom, setStripZoom] = useState(marks?.length ? 1.7 : 1)
   const [goTo, setGoTo] = useState({ page: startPage ?? 1, ask: startPage && startPage > 1 ? 1 : 0 })
   // A box given (or moved to another page) is brought into view; dragging it about is not.
   const markKey = mark ? `${mark.page}` : ''

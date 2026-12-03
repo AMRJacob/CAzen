@@ -89,6 +89,7 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks 
 
   // Each ask is answered once, as soon as its page is laid out (an ask made on opening waits for it).
   const answered = useRef(0)
+  const fitted = useRef(0)
   useEffect(() => {
     // Not before every page's own shape is known: a page above that turns out taller or flatter moves this one.
     if (!goTo.ask || answered.current === goTo.ask || aspects.length < pages) return
@@ -97,12 +98,23 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks 
     if (el && p) {
       // With a box on the page, bring the box to the middle of the window rather than the page's top.
       const aim = mark && mark.page === goTo.page ? mark : marks?.find((m) => m.page === goTo.page)
+      // A pointed-at place wider than the window at this size (a whole row of a sheet): once, the
+      // size comes down to where it just fits — never smaller than the page fitted — and this is
+      // answered again when the pages have been laid out at that size.
+      const shown = !mark && marks?.length ? marks.find((m) => m.page === goTo.page) : undefined
+      if (shown && fitted.current !== goTo.ask) {
+        fitted.current = goTo.ask
+        const wide = shown.w * p.offsetWidth
+        // …but not so far that the figures can't be read: then it starts at the row's left end and scrolls.
+        const fit = Math.max(Math.min(zoom, 1.45), (zoom * el.clientWidth * 0.97) / wide)
+        if (wide > el.clientWidth * 0.97 && fit < zoom - 0.01) { onZoom(fit); return }
+      }
       const y = aim ? p.offsetTop + (aim.y + aim.h / 2) * p.offsetHeight - el.clientHeight / 2 : p.offsetTop - GAP
-      const x = aim ? p.offsetLeft + (aim.x + aim.w / 2) * p.offsetWidth - el.clientWidth / 2 : el.scrollLeft
+      const x = !aim ? el.scrollLeft : aim.w * p.offsetWidth > el.clientWidth ? p.offsetLeft + aim.x * p.offsetWidth - 10 : p.offsetLeft + (aim.x + aim.w / 2) * p.offsetWidth - el.clientWidth / 2
       el.scrollTo({ top: Math.max(0, y), left: Math.max(0, x) }); answered.current = goTo.ask
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [goTo.ask, aspects])
+  }, [goTo.ask, aspects, zoom])
 
   // Ctrl + wheel and a pinch change the size, about the middle of the window, keeping the place.
   const zoomNow = useRef(zoom)
