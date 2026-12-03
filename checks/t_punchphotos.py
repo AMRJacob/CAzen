@@ -66,7 +66,7 @@ with sync_playwright() as p:
     # Taking a photo on the punch list: the same viewer asks what it shows.
     pg.fill('.pb-room','Lobby'); pg.locator('.pb-title').fill('Storefront sealant gap')
     pg.locator('.pb-add input[type=file][capture]').set_input_files('/tmp/ph2.jpg'); pg.wait_for_selector('.photo-viewer', timeout=10000); pg.wait_for_timeout(300)
-    circle=lambda: (pg.locator('.phone-nav .pn-mark').tap(), pg.wait_for_timeout(350), [t.replace('\n',' ') for t in pg.locator('.phone-nav .pn-bar button').all_inner_texts()])[2]
+    circle=lambda: pg.locator('.photo-viewer .nb-light-foot button').all_inner_texts()  # 12/3: the viewer's own buttons
     print('viewer after taking one: buttons on the screen', pg.locator('.photo-viewer .nb-light-foot button').count(), '| photo info shown:', pg.locator('.photo-viewer .photo-when, .photo-viewer .ph-when').count(), '| asks what it shows:', pg.evaluate("document.activeElement.getAttribute('aria-label')"))
     pg.keyboard.type('North jamb, daylight at head'); pg.screenshot(path='punchphoto_phone_viewer.png')
     pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
@@ -77,8 +77,9 @@ with sync_playwright() as p:
     idx=lambda: pg.evaluate("(()=>{const i=document.querySelector('.photo-viewer img[data-photo]');return i?i.dataset.photo.slice(-12):null})()")
     print('two uploaded: viewer opens, asks:', pg.evaluate("document.activeElement.getAttribute('aria-label')"), '| ‹ disabled on the first:', pg.locator('.photo-viewer button[aria-label="Previous photograph"]').is_disabled())
     pg.locator('.photo-viewer button[aria-label="Next photograph"]').tap(); pg.wait_for_timeout(200); print('› → last:', pg.locator('.photo-viewer button[aria-label="Next photograph"]').is_disabled())
-    print('circle menu over the viewer:', circle()); pg.wait_for_timeout(300); pg.screenshot(path='punchphoto_circle.png'); print('rects:', pg.evaluate("(()=>{const r=e=>{const b=e.getBoundingClientRect();return [Math.round(b.top),Math.round(b.height)]};const n=document.querySelector('.phone-nav');return {nav:r(n),bar:r(n.querySelector('.pn-bar')),btns:[...n.querySelectorAll('.pn-bar button')].map(r),cs:getComputedStyle(n).paddingTop+' '+getComputedStyle(n.querySelector('.pn-bar')).marginTop+' '+getComputedStyle(n).alignItems+' '+getComputedStyle(n).flexDirection}})()"))
-    pg.locator('.phone-nav .pn-act:has-text("Done")').tap(); pg.wait_for_timeout(300)
+    # 12/3: the viewer's own buttons, not the circle menu.
+    print('viewer buttons:', pg.locator('.photo-viewer .nb-light-foot button').all_inner_texts(), '| circle menu hidden:', not pg.locator('.phone-nav').is_visible()); pg.screenshot(path='punchphoto_circle.png')
+    pg.locator('.photo-viewer .nb-light-done').tap(); pg.wait_for_timeout(300)
     for _ in range(2): pg.locator('.pb-with-photo button[aria-label="Take this photo off"]').first.tap(); pg.wait_for_timeout(150)
     x=[r for r in state['sent'] if r['title']=='Storefront sealant gap'][0]
     print('sent with captions:', list((x.get('photo_labels') or {}).values()))
@@ -89,7 +90,7 @@ with sync_playwright() as p:
     print('form photo tiles, captions:', pg.locator('.obs-quad-photos .photo-label').all_inner_texts())
     pg.locator('.obs-quad-photos .photo-open').first.tap(); pg.wait_for_selector('.photo-viewer'); pg.wait_for_timeout(500)
     print('same viewer in the form: circle', circle(), '| caption box:', pg.locator('.photo-viewer input').input_value())
-    pg.locator('.phone-nav .pn-act:has-text("Draw on it")').tap(); pg.wait_for_selector('.padview'); pg.wait_for_selector('.pad-pic img',timeout=15000); pg.wait_for_timeout(900)
+    pg.locator('.photo-viewer .nb-light-foot button:has-text("Draw on it")').tap(); pg.wait_for_selector('.padview'); pg.wait_for_selector('.pad-pic img',timeout=15000); pg.wait_for_timeout(900)
     top_el=pg.evaluate("(()=>{const r=document.querySelector('.pad-pic').getBoundingClientRect();const e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return e.closest('.padview')?'pad':e.className})()")
     print('the pad is on top of the form:', top_el)
     pg.evaluate("document.querySelector('.padmenu-mark').click()"); pg.wait_for_timeout(450)
@@ -103,7 +104,7 @@ with sync_playwright() as p:
     store['marks']=posts[:]; pg.locator('.padbar-out').tap(); pg.wait_for_selector('.photo-viewer .nb-light-ink svg',timeout=10000); pg.wait_for_timeout(400)
     print('back in the viewer with the drawing over it:', pg.locator('.photo-viewer .nb-light-ink path').count()>0, '| circle now:', circle())
     pg.screenshot(path='punchphoto_viewer.png')
-    pg.locator('.phone-nav .pn-act:has-text("Done")').tap(); pg.wait_for_timeout(300)
+    pg.locator('.photo-viewer .nb-light-done').tap(); pg.wait_for_timeout(300)
     pg.wait_for_timeout(500); pg.locator('.nb-menu-mark').first.tap(); pg.wait_for_timeout(400)
     print('the item page\'s own circle back:', [t.replace('\n',' ') for t in pg.locator('.nb-menu button:visible').all_inner_texts()][:6]); pg.locator('.nb-menu-mark').first.tap(); pg.wait_for_timeout(300)
     print('tile shows the drawing:', pg.locator('.obs-quad-photos .photo-open .nb-light-ink path').count()>0)

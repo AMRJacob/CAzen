@@ -2064,6 +2064,12 @@ label.stack select, .obs-row select, .obs-more select, .obs-head-row select {
 
 /* The gallery, a photograph at a time, and the observation form: both over the page. */
 .nb-light { position: fixed; inset: 0; z-index: 70; background: rgba(22, 24, 23, 0.88); display: grid; place-items: center; padding: 16px; }
+/* The window is never wider than the screen, whatever the photograph's own size (12/3: on a phone
+   a wide photo pushed the row with Done off to the right). */
+.nb-light { grid-template-columns: minmax(0, 1fr); }
+.nb-light-in { min-width: 0; }
+.nb-light-img { min-width: 0; max-width: 100%; }
+.nb-light-img > .zp { max-width: 100%; }
 .nb-light-in { display: flex; flex-direction: column; gap: 12px; width: min(100%, 980px); max-height: 100%; }
 .nb-light-img { flex: 1; min-height: 0; display: grid; place-items: center; }
 .nb-light-img img { max-width: 100%; max-height: calc(100dvh - 170px); border-radius: 6px; display: block; }
@@ -2072,6 +2078,8 @@ label.stack select, .obs-row select, .obs-more select, .obs-head-row select {
 .nb-light-row button { border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; color: inherit; border-radius: 999px; min-width: 42px; height: 42px; padding: 0 14px; font-size: 14px; }
 .nb-light-row button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
 .nb-light-row button:disabled { opacity: 0.25; }
+.nb-light-row .nb-light-done { background: #f4f1e8; color: #1c1f1d; border-color: #f4f1e8; font-weight: 600; min-width: 96px; }
+.nb-light-phone { justify-content: space-between; }
 .nb-light-row button.on { background: var(--moss); border-color: var(--moss); }
 .nb-light-foot { justify-content: flex-end; font-size: 13px; }
 .nb-light-foot span { margin-right: auto; opacity: 0.75; }
@@ -4597,7 +4605,7 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 [data-title-menu] :is(.nb-z-top, .nb-agenda-top) :is(button, input, textarea, select, a, label) { cursor: auto; }
 
 /* CAzen's own camera screen, on Android only (src/lib/camera.tsx): the rear lens, full screen. */
-.cam { position: fixed; inset: 0; z-index: 1000; background: #000; display: flex; flex-direction: column; touch-action: none; }
+.cam { position: fixed; inset: 0; z-index: 1300; background: #000; display: flex; flex-direction: column; touch-action: none; }
 .cam-video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
 .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: cam-flash .25s ease-out; pointer-events: none; }
 @keyframes cam-flash { from { opacity: .8; } to { opacity: 0; } }
@@ -4607,3 +4615,15 @@ button.pending-switch.on { background: #fbf1e3; border-color: #d9a35a; color: #7
 .cam-shutter:active:not(:disabled) { transform: scale(.93); }
 .cam-shutter:disabled { opacity: .35; }
 .cam-trouble { position: absolute; left: 20px; right: 20px; top: 30%; color: #fff; text-align: center; display: grid; gap: 14px; justify-items: center; }
+
+/* The photo window has its own buttons (Draw on it, Retake, Remove, Done — 12/3), so the circle
+   menu is put away while it is open. */
+body:has(.photo-viewer) .phone-nav { display: none !important; }
+.photo-viewer.on-phone { padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+.nb-light-foot { flex-wrap: wrap; row-gap: 8px; }
+.photo-viewer.on-phone .nb-light-foot { justify-content: space-between; gap: 6px; }
+.photo-viewer.on-phone .nb-light-foot button { padding: 0 11px; flex: 1 1 auto; }
+.photo-viewer.on-phone .nb-light-img img { max-height: calc(100dvh - 200px); }
+/* On a phone the page never slides sideways (12/3: after a photo the page sat panned to the left,
+   the circle half off the screen). Wide lists slide inside their own frames. */
+@media (max-width: 760px) { html, body { overflow-x: clip; } }

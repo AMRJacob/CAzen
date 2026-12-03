@@ -79,13 +79,15 @@ export async function keepPhoto(project: ProjectStore, file: File | Blob, about:
     // A project kept in a folder on this computer: written straight there, no network involved.
     const written = await putFile(project, bytes, cloudPath, folder, 'image/jpeg')
     await cacheFile(written, project.id, blob).catch(() => {})
-    await recordPhoto(project.id, written, { ...from, takenAt }).catch(() => {})
+    void recordPhoto(project.id, written, { ...from, takenAt }).catch(() => {})
     return written
   }
   // This copy is, for now, the only one. If the device won't keep it, that is said.
   await cacheFile(path, project.id, blob)
   await queue(project.id, { kind: 'file.put', path, storage: project.storage ?? null, type: 'image/jpeg' })
-  await recordPhoto(project.id, path, { ...from, takenAt }).catch(() => {})
+  // Who took it and when is recorded alongside, not waited for: it can wait on the network
+  // (the sign-in, a first look at the server), and the photo window should open at once (12/3).
+  void recordPhoto(project.id, path, { ...from, takenAt }).catch(() => {})
   return path
 }
 

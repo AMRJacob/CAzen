@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { NotePad, PadStill } from './NotePad'
-import { usePhoneActions } from '../lib/phoneActions'
 import { ZoomPhoto } from './ZoomPhoto'
 import { isPicture, listMarks, newPad, setPad, type NotePad as Pad, type PadMark } from '../lib/pads'
 import { forgetPhotoPads, PHOTO_PAD, photoPadsOf } from '../lib/photoInk'
@@ -70,7 +69,9 @@ function usePhone(): boolean {
   return on
 }
 
-export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo, onClose, onRemove, day, cover }: {
+export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo, onClose, onRemove, onRetake, day, cover }: {
+  /** Take this photograph again: the camera opens, and the new one takes its place once it is kept (12/3). */
+  onRetake?: (path: string, caption: string) => void
   project: ProjectStore
   paths: string[]
   path: string
@@ -91,6 +92,9 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
   const [drawing, setDrawing] = useState<Pad | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const phone = usePhone()
+  const captionBox = useRef<HTMLInputElement | null>(null)
+  // Put back square when the window closes, should anything have panned the page sideways under it (12/3).
+  useEffect(() => () => { if (window.scrollX) window.scrollTo(0, window.scrollY) }, [])
   const at = paths.indexOf(path)
   const remove = () => {
     if (!onRemove) return
@@ -99,14 +103,9 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
     const go = rest[Math.min(at, rest.length - 1)]
     if (go) onGo(go); else onClose()
   }
-  // The circle menu's buttons while it is open on a phone: Draw on it, Remove, Cover, Done.
-  usePhoneActions(phone && !drawing && at >= 0 ? [
-    { label: pads[path] ? 'Draw again' : 'Draw on it', icon: 'draw', act: () => void draw() },
-    ...(onRemove ? [{ label: 'Remove', icon: 'delete' as const, act: remove }] : []),
-    ...(cover ? [{ label: cover.on ? 'Cover' : 'Make cover', icon: 'cover' as const, act: cover.set, disabled: cover.on }] : []),
-    { label: 'Done', icon: 'save', act: onClose, primary: true },
-  ] : null)
   if (at < 0) return null
+  // What is typed in the caption, kept when a button ends the window (blur alone may come too late).
+  const keepCaption = () => { const box = captionBox.current; if (box && box.value.trim() !== label(path)) onLabel(path, box.value) }
 
   async function draw() {
     // The caption's keyboard put away first, so the pad opens on the whole screen.
@@ -144,22 +143,21 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
         {trouble && <p className="notice">{trouble}</p>}
         <div className="nb-light-row">
           <button disabled={at <= 0} onClick={() => onGo(paths[at - 1])} aria-label="Previous photograph">‹</button>
-          <input key={path} autoFocus={fresh} defaultValue={label(path)} placeholder="What does it show?"
+          <input key={path} ref={captionBox} autoFocus={fresh} defaultValue={label(path)} placeholder="What does it show?"
             aria-label="Label" enterKeyHint="done"
             onKeyDown={(e) => { if (e.key === 'Enter') { onLabel(path, e.currentTarget.value); onClose() } }}
             onBlur={(e) => { if (e.target.value.trim() !== label(path)) onLabel(path, e.target.value) }} />
           <button disabled={at >= paths.length - 1} onClick={() => onGo(paths[at + 1])} aria-label="Next photograph">›</button>
         </div>
-        {/* On a phone these are on the circle menu; what was taken when and by whom is on a photo's tile when hovered. */}
-        {!phone && (
-          <div className="nb-light-row nb-light-foot">
-            <span>{at + 1} of {paths.length}</span>
-            {cover && <button className={cover.on ? 'on' : ''} onClick={cover.set}>{cover.on ? 'Cover' : 'Make cover'}</button>}
-            <button onClick={() => void draw()}>{pads[path] ? 'Draw on it again' : 'Draw on it'}</button>
-            {onRemove && <button onClick={remove}>Remove</button>}
-            <button onClick={onClose}>Done</button>
-          </div>
-        )}
+        {/* Draw on it, Retake, Remove, Done — plain buttons on every screen (Jacob, 12/3), not the circle menu. */}
+        <div className="nb-light-row nb-light-foot">
+          {!phone && <span>{at + 1} of {paths.length}</span>}
+          <button onClick={() => void draw()}>{pads[path] ? 'Draw again' : 'Draw on it'}</button>
+          {onRetake && <button onClick={() => { keepCaption(); onRetake(path, captionBox.current?.value.trim() ?? label(path)) }}>Retake</button>}
+          {onRemove && <button onClick={remove}>Remove</button>}
+          {cover && <button className={cover.on ? 'on' : ''} onClick={cover.set} disabled={cover.on}>{cover.on ? 'Cover' : 'Make cover'}</button>}
+          <button className="nb-light-done" onClick={() => { keepCaption(); onClose() }}>Done</button>
+        </div>
       </div>
     </div>, document.body)
 }

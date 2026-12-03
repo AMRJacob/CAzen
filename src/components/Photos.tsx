@@ -1,4 +1,5 @@
 import { PhotoViewer, InkedThumb, usePhotoPads } from './PhotoViewer'
+import { photoOpens, watchMovedOn, type PhotoPlace } from '../lib/photoOpen'
 import { takePhoto } from '../lib/camera'
 import { useRef, useState } from 'react'
 import { keepPhoto } from '../lib/photos'
@@ -12,7 +13,9 @@ import type { ProjectStore } from '../lib/files'
  * what is kept is a resized JPEG, because thirty full-resolution photographs of sealant joints
  * is a morning of uploading for no gain in what anybody can see.
  */
-export function Photos({ project, paths, about, editable, onChange, onTrouble, cover, onCover, labels, onLabels, day }: {
+export function Photos({ project, paths, about, editable, onChange, onTrouble, cover, onCover, labels, onLabels, day, place = 'field' }: {
+  /** Which setting decides whether the photo window opens after a photo is taken (12/3). */
+  place?: PhotoPlace
   project: ProjectStore
   paths: string[]
   /** What the photographs are of, used to name the files. */
@@ -43,9 +46,13 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
   const library = useRef<HTMLInputElement | null>(null)
   const [busy, setBusy] = useState(0)
 
+  // A photo being retaken from the photo window (12/3): the next one kept takes its place.
+  const retaking = useRef<{ path: string; caption: string } | null>(null)
   async function take(files: FileList | null) {
+    const redo = retaking.current; retaking.current = null
     if (!files?.length) return
     setBusy(files.length)
+    const since = watchMovedOn()
     const kept: string[] = []
     for (const file of Array.from(files)) {
       try {
@@ -53,10 +60,15 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
       } catch (e) { onTrouble(message(e)) }
       setBusy((n) => n - 1)
     }
-    if (kept.length) onChange([...paths, ...kept])
+    if (kept.length && redo && paths.includes(redo.path)) {
+      const [first, ...more] = kept
+      onChange([...paths.map((x) => (x === redo.path ? first : x)), ...more])
+      if (onLabels) { const n = { ...(labels ?? {}) }; delete n[redo.path]; if (redo.caption) n[first] = redo.caption; onLabels(n) }
+    } else if (kept.length) onChange([...paths, ...kept])
     // The photo tools open as soon as a photograph is taken or brought in (Jacob, 12/1), on the
     // first of them, asking what it shows; ‹ › go through the rest.
-    if (kept.length && onLabels) setViewing({ path: kept[0], fresh: true })
+    since.stop()
+    if (kept.length && onLabels && photoOpens(place) && !since.moved()) setViewing({ path: kept[0], fresh: true })
     if (input.current) input.current.value = ''
     if (library.current) library.current.value = ''
   }
@@ -96,7 +108,8 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
       {viewing && paths.includes(viewing.path) && (
         <PhotoViewer project={project} paths={paths} path={viewing.path} fresh={viewing.fresh} day={day ?? new Date().toISOString().slice(0, 10)}
           label={label} onLabel={onLabels ? setLabel : () => {}} onGo={(p) => setViewing({ path: p, fresh: false })} onClose={() => setViewing(null)}
-          onRemove={editable ? (p) => { onChange(paths.filter((x) => x !== p)); if (labels?.[p] && onLabels) { const n = { ...labels }; delete n[p]; onLabels(n) } } : undefined} />
+          onRemove={editable ? (p) => { onChange(paths.filter((x) => x !== p)); if (labels?.[p] && onLabels) { const n = { ...labels }; delete n[p]; onLabels(n) } } : undefined} 
+          onRetake={editable ? (p, caption) => { retaking.current = { path: p, caption }; setViewing(null); takePhoto(input.current, (f) => void take(f)) } : undefined} />
       )}
       <input ref={input} type="file" accept="image/*" capture="environment" hidden
         onChange={(e) => void take(e.target.files)} />

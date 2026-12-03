@@ -50,10 +50,10 @@ with sync_playwright() as p:
           '| camera still running:',pg.evaluate('!!document.querySelector("video")'))
     pg.screenshot(path='/tmp/cam_after.png')
     print('errors:',errs)
-    # Not Android: the input is clicked as before (a file chooser).
+    # A computer: the input is clicked as before (a file chooser).
     ctx2=b.new_context(**PHONE); install(ctx2,extra); signed_in(ctx2); q=ctx2.new_page()
     q.goto(BASE); q.wait_for_selector('text=Stand-in Office'); q.locator('td.p-name, .p-card').first.click(); q.wait_for_timeout(400)
     q.goto(BASE+'#/field-notes/punch'); q.wait_for_selector('.pb-list'); q.locator('.pb-list:has-text("List A")').tap(); q.wait_for_selector('.pb-page'); q.wait_for_timeout(400)
     with q.expect_file_chooser() as fc: q.locator('.pb-with[title="Take a photo"]').tap()
-    print('iPhone-style browser: file chooser, capture =',q.evaluate('document.querySelector(\'input[capture]\').getAttribute("capture")'),'| CAzen camera shown:',q.locator('.cam').count())
+    print('A computer: file chooser, capture =',q.evaluate('document.querySelector(\'input[capture]\').getAttribute("capture")'),'| CAzen camera shown:',q.locator('.cam').count())
     b.close()

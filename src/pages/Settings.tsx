@@ -1,4 +1,5 @@
 import { addToProject, invite, listFirmPeople, listProjectAccess, PROJECT_ROLES, removeFromFirm, removeFromProject, setFirmRole, type FirmPerson, type ProjectRole } from '../lib/access'
+import { usePhotoOpens } from '../lib/photoOpen'
 import { BuildLine } from '../components/BuildNote'
 import { InviteMail } from '../components/InviteMail'
 import { PhoneInput } from '../components/PhoneInput'
@@ -227,6 +228,10 @@ export default function Settings() {
       </div>
       </Group>
 
+      <Group id="photos" title="Photos" hint="Whether the caption and sketch window opens after each photo — yours, on this device">
+      <PhotoPreferences />
+      </Group>
+
       <Group id="storage" title="File storage" hint="How much is used, and the limits">
       <StorageCard firm={firm} isAdmin={isAdmin} onSaved={reload} />
       </Group>
@@ -252,6 +257,26 @@ export default function Settings() {
  * These are not saved to the database and nobody else sees them, which is why they are not
  * behind the admin check.
  */
+/** Whether the photo window opens by itself after a photo is taken (Jacob, 12/3). Per device, like Your view. */
+function PhotoPreferences() {
+  const [punch, setPunch] = usePhotoOpens('punch')
+  const [field, setField] = usePhotoOpens('field')
+  return (
+    <div className="card">
+      <h2>After taking a photo</h2>
+      <p className="muted small">Just for you, on this device. Off, a photo goes straight onto the item or page; tap it later to caption or sketch on it.</p>
+      <label className="check">
+        <input type="checkbox" checked={punch} onChange={(e) => setPunch(e.target.checked)} />
+        Open the caption and sketch window on punch lists
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={field} onChange={(e) => setField(e.target.checked)} />
+        Open the caption and sketch window in field notes and observations
+      </label>
+    </div>
+  )
+}
+
 function ViewPreferences() {
   const [grouped, setGrouped] = usePref(PREFS.groupSheetList, true)
   const [widths, setWidths] = usePref<Record<string, number>>(PREFS.registerWidths, {})

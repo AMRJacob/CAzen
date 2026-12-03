@@ -1,4 +1,5 @@
 import { sketchPicture } from '../lib/sketchPicture'
+import { photoOpens, watchMovedOn } from '../lib/photoOpen'
 import { takePhoto } from '../lib/camera'
 import { RecoverPhotos } from './RecoverPhotos'
 import { useVisibleLift } from '../lib/phoneActions'
@@ -791,6 +792,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const [working, setWorking] = useState(false)
   /** The photograph open in the gallery, and whether its label is waiting to be typed. */
   const [viewing, setViewing] = useState<{ path: string; fresh: boolean } | null>(null)
+  const retaking = useRef<{ path: string; caption: string } | null>(null)
   const [recovering, setRecovering] = useState(false)
   /** The observation being written or changed, in the same form the sheets and the list use. */
   const [observing, setObserving] = useState<Observation | 'new' | null>(null)
@@ -1000,12 +1002,14 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   }
 
   async function taken(files: FileList | null) {
+    const redo = retaking.current; retaking.current = null
     const list = Array.from(files ?? [])
     if (list.length) toTab('photos')
     if (camera.current) camera.current.value = ''
     if (library.current) library.current.value = ''
     if (!list.length) return
     setWorking(true)
+    const since = watchMovedOn()
     const kept: string[] = []
     for (const file of list) {
       try { kept.push(await keepPhoto(project, file, page.title || 'Site visit', page.photos.length + kept.length + 1)) }
@@ -1013,10 +1017,17 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
     }
     setWorking(false)
     if (!kept.length) return
-    change({ photos: [...page.photos, ...kept] })
+    if (redo && page.photos.includes(redo.path)) {
+      // A retake (12/3): the new photo takes the old one's place, caption and cover.
+      const [first, ...more] = kept
+      const labels = { ...(page.photo_labels ?? {}) }; delete labels[redo.path]; if (redo.caption) labels[first] = redo.caption
+      change({ photos: [...page.photos.map((x) => (x === redo.path ? first : x)), ...more], photo_labels: labels, ...(cover === redo.path ? { cover_photo: first } : {}) })
+    } else change({ photos: [...page.photos, ...kept] })
     // The photo tools open as soon as a photograph is taken or brought in (Jacob, 12/1), on the
-    // first of them, asking what it shows; ‹ › go through the rest.
-    setViewing({ path: kept[0], fresh: true })
+    // first of them, asking what it shows; ‹ › go through the rest — unless this person has
+    // turned that off for field notes (Settings → Photos, 12/3).
+    since.stop()
+    if (photoOpens('field') && !since.moved()) setViewing({ path: kept[0], fresh: true })
   }
 
   const label = (path: string) => page.photo_labels?.[path] ?? ''
@@ -1313,6 +1324,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             const next = { ...(page.photo_labels ?? {}) }; delete next[p]
             change({ photos: page.photos.filter((x) => x !== p), photo_labels: next })
           }}
+          onRetake={(p, caption) => { retaking.current = { path: p, caption }; setViewing(null); takePhoto(camera.current, (f) => void taken(f)) }}
           cover={{ on: cover === viewing.path, set: () => change({ cover_photo: viewing.path }) }} />
       )}
 

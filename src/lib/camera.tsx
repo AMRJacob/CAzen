@@ -6,9 +6,9 @@ import { createRoot } from 'react-dom/client'
  * opened the selfie camera).
  *
  * Every camera button asks for the rear camera with `<input capture="environment">`. iOS honours
- * that. On Android, Chrome hands the request to the phone's own camera app, and Android's camera
+ * that, but its camera then asks Retake / Use Photo after every shot. On Android, Chrome hands the request to the phone's own camera app, and Android's camera
  * intent has no standard way to say which lens — so the camera app opens on whichever it chooses,
- * often the one used last. On Android, then, CAzen opens its own camera screen and asks the
+ * often the one used last. On a phone or tablet, then, CAzen opens its own camera screen and asks the
  * browser for the rear lens directly (`getUserMedia`, facingMode environment). Everywhere else the
  * input is clicked as before.
  *
@@ -18,8 +18,15 @@ import { createRoot } from 'react-dom/client'
  */
 
 const android = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+// An iPhone or iPad (iPadOS reports itself as a Mac, with a touch screen).
+const apple = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+/**
+ * Android (12/3: the selfie lens) and iPhone / iPad (12/3: the camera's own Retake / Use Photo step
+ * slows a punch walk; one press of CAzen's shutter and the photo is kept, with Retake in the photo
+ * window instead). A computer keeps the file chooser.
+ */
 export const wantsInAppCamera = () =>
-  android() && typeof window !== 'undefined' && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia
+  (android() || apple()) && typeof window !== 'undefined' && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia
 
 /** Open the rear camera: CAzen's own screen on Android, the input (the phone's camera) elsewhere. */
 export function takePhoto(input: HTMLInputElement | null, onFiles: (files: FileList) => void) {

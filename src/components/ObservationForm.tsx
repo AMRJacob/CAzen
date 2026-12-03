@@ -1,4 +1,5 @@
 import { byDivision, divisionHeading } from '../lib/tradeDivisions'
+import type { PhotoPlace } from '../lib/photoOpen'
 import { usePhoneActions, type PhoneAction } from '../lib/phoneActions'
 import { ObsFor } from './ObsPlaces'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -49,7 +50,9 @@ const LAST_BUILDING = (projectId: string) => `cazen.pref.lastBuilding.${projectI
  * fills in are what it is and what kind of thing it is. Everything else is there when it
  * matters and out of the way when it doesn't.
  */
-export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted, initial, label, buildings: withBuildings = true }: {
+export function ObservationForm({ project, types, existing, pin, day, visitId, fromPage, known, onSaved, onCancel, onTrouble, onMark, onDeleted, initial, label, buildings: withBuildings = true, photoPlace = 'field' }: {
+  /** Opened from a punch list or elsewhere: which photo-window setting applies (12/3). */
+  photoPlace?: PhotoPlace
   /** What the window is headed with in place of the observation's own number (an item's number on a punch list). */
   label?: string
   /** Whether a building is offered — off from a punch list not kept by building (Jacob, 12/1). One already set still shows. */
@@ -492,7 +495,7 @@ export function ObservationForm({ project, types, existing, pin, day, visitId, f
           <span className="obs-attach-label">Photos</span>
           <Photos project={project} paths={photos} about={title.trim() || 'Observation'}
             editable onChange={setPhotos} onTrouble={onTrouble}
-            labels={photoLabels} onLabels={setPhotoLabels} day={observedOn} />
+            labels={photoLabels} onLabels={setPhotoLabels} day={observedOn} place={photoPlace} />
           {/* Where else a photo can come from, as small buttons (Jacob, 12/2). */}
           <span className="obs-photo-from">
             {fromPage && fromPage.photos.length > 0 && (

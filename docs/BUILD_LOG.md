@@ -11,6 +11,42 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-03, mid-morning (the photo window: at once, its own buttons, Retake; can be turned off)
+
+Jacob, 09:06–09:17: on a punch list the photo window closed the camera, then popped up a moment later
+over the item title being typed; on an iPhone its Draw and Done weren't to be seen; some people would
+rather skip it; it should be Draw on it / Retake / Remove / Done instead of the circle menu, with the
+camera's own Retake step gone; and after a photo the page sat slid to the left, the circle half off.
+
+- **Why it came late**: keeping a photo waited on recording who took it — a look at the sign-in (which can
+  wait on a token refresh) and, once a session, a look at the server. Both now happen alongside
+  (`recordPhoto` no longer awaited; the name and id come from the session kept on the device). Measured in
+  the test browser at phone size: shutter to window 0.4 s with 8 s of network latency, 0.45 s with no
+  signal. On a punch list the window opens on the first photo as soon as it is kept, not after all.
+- **Never over typing**: if a key is pressed, the screen touched, or a box entered between the photo
+  arriving and it being kept, the window stays shut (`watchMovedOn`, `src/lib/photoOpen.ts`); the photo
+  is on the item, tap it to caption or draw. Punch list, field-notes page and observation form alike.
+- **Draw on it / Retake / Remove / Done** as buttons on the window on every screen; the circle menu is put
+  away while the window is open. A field-notes page also has Cover. Retake opens the camera and the new
+  photo takes the old one's place and caption (and cover); closed without a shot, the old one stays.
+- **The window is never wider than the screen.** A wide photo made it wider, which put Done off the right
+  edge — the likely reason it couldn't be seen on the iPhone, and the likely reason the page sat panned
+  sideways afterwards (iOS lets the page slide under a too-wide window). Also: on a phone the page can no
+  longer slide sideways at all (`overflow-x: clip` under 760 px), and closing the window squares it.
+  **The panned page was not reproduced here**; this is the cause as read from the screenshot.
+- **CAzen's camera on iPhone and iPad too** (it was Android only, this morning): one press of the shutter,
+  no Retake / Use Photo step; Retake is in the window instead. A computer keeps the file chooser. Safari
+  and Chrome on iOS ask for the camera permission; **how often iOS asks again for a home-screen app was
+  not looked up** — if it asks every time, that is the browser's setting (Settings → the site → Camera).
+- **Settings → Photos** (each person, on their device): *Open the caption and sketch window on punch
+  lists* / *…in field notes and observations*, on by default. Off, the photo goes straight on the item or
+  page. An observation opened from a punch list follows the punch list's choice.
+
+`checks/t_photoquick.py` (Android and iPhone browsers, stand-in camera): timings above; window inside
+402 px with the four buttons and no circle; Retake replaces the photo, caption carried; Done keeps the
+caption; typing the title before the photo is kept → no window, title intact; the setting off → no
+window, photo on the item. `t_punchphotos`, `t_drawon` updated for the window's buttons; `t_punchsend`,
+`t_punchsel` rerun clean. **Not tried on a real iPhone or Android phone.**
 ## 2026-12-03 — Photo viewer: click to zoom, drag to pan
 
 - The magnifying-glass cursor now does what it says: a click zooms 2.5× in where it lands and a click again goes back out (Jacob's choice, 12/3); once zoomed the cursor is a magnifying glass with − and dragging pans (a drag is never a click). The wheel still zooms about the pointer, two fingers pinch, and − / + / Fit — or Escape, which no longer closes the viewer while zoomed — go back out. Double-click is no longer used (with click-to-zoom it zoomed in and straight back out). A tap with a finger or pen does not zoom.

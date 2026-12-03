@@ -1,4 +1,4 @@
-import { db, whoAmI } from './supabase'
+import { db, storedSession, whoAmI } from './supabase'
 import { queue } from './offline/outbox'
 
 /**
@@ -27,8 +27,9 @@ const keepLocal = (path: string, i: PhotoInfo) => {
 /** The person signed in, as a name to show. */
 async function myName(): Promise<string | null> {
   try {
-    const { data } = await db().auth.getSession()
-    const u = data.session?.user
+    // The session kept on this device answers without the network; asking the library can wait
+    // on a token refresh with a weak signal.
+    const u = storedSession()?.user ?? (await db().auth.getSession()).data.session?.user
     const meta = (u?.user_metadata ?? {}) as { full_name?: string; name?: string }
     return meta.full_name || meta.name || u?.email || null
   } catch { return null }
@@ -96,7 +97,7 @@ export async function recordPhoto(projectId: string, path: string, from?: { take
   const info: PhotoInfo = { takenAt: from?.takenAt ?? now, keptAt: now, byName: from?.byName ?? await myName(), known: true }
   keepLocal(path, info)
   if (!(await serverKeeps())) return
-  const by = from && 'by' in from ? from.by ?? null : await whoAmI()
+  const by = from && 'by' in from ? from.by ?? null : storedSession()?.user.id ?? await whoAmI()
   await queue(projectId, { kind: 'row.put', table: 'photo_info', row: { id: crypto.randomUUID(), project_id: projectId, path, taken_at: info.takenAt, kept_at: now, ...(by ? { taken_by: by } : {}), by_name: info.byName } })
     .catch(() => { /* remembered here; the photo itself still goes */ })
 }

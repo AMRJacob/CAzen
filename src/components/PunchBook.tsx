@@ -1,4 +1,5 @@
 import { byDivision, divisionHeading } from '../lib/tradeDivisions'
+import { photoOpens, watchMovedOn } from '../lib/photoOpen'
 import { takePhoto } from '../lib/camera'
 import { usePhoneActionsShown } from '../lib/phoneActions'
 import { listProjectPeople } from '../lib/access'
@@ -345,19 +346,33 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   const library = useRef<HTMLInputElement>(null)
   const groupsOfTrades = useMemo(() => byTrade(custom), [custom])
   const qMark = markOf(qTrade, title, custom)
+  // A photo being retaken from the photo window (12/3): the next one kept takes its place.
+  const retaking = useRef<{ path: string; caption: string } | null>(null)
   const takePhotos = async (files: FileList | null) => {
+    const redo = retaking.current; retaking.current = null
     if (!files?.length) return
     const list = [...files]
     setKeeping((n) => n + list.length)
-    const kept: string[] = []
+    // The photo tools open as soon as the first photograph is kept (Jacob, 12/1), asking what it
+    // shows; ‹ › go through the rest as they arrive. Unless this person has turned that off for
+    // punch lists (Settings → Photos, 12/3): then the photo is simply on the item.
+    const opens = photoOpens('punch')
+    const since = watchMovedOn()
+    let first = true
     for (const f of list) {
-      try { const path = await keepPhoto(project, f, title.trim() || 'Punch item', qPhotos.length + 1); kept.push(path); setQPhotos((ps) => [...ps, path]) }
+      try {
+        const path = await keepPhoto(project, f, title.trim() || 'Punch item', qPhotos.length + 1)
+        if (first && redo) {
+          setQPhotos((ps) => (ps.includes(redo.path) ? ps.map((x) => (x === redo.path ? path : x)) : [...ps, path]))
+          setQLabels((l) => { const n = { ...l }; delete n[redo.path]; if (redo.caption) n[path] = redo.caption; return n })
+        } else setQPhotos((ps) => [...ps, path])
+        if (first && opens && !since.moved()) setQViewing({ path, fresh: true })
+        first = false
+      }
       catch (e) { onTrouble(message(e)) }
       finally { setKeeping((n) => n - 1) }
     }
-    // The photo tools open as soon as a photograph is taken or brought in (Jacob, 12/1), on the
-    // first of them, asking what it shows; ‹ › go through the rest.
-    if (kept.length) setQViewing({ path: kept[0], fresh: true })
+    since.stop()
   }
 
   const items = useMemo(() => all.filter((o) => onList(o, page.id)), [all, page.id])
@@ -796,7 +811,7 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
   if (editing) {
     return (
       <section className="pb pb-form">
-        <ObservationForm project={project} types={types} known={all} visitId={page.id} day={today()} buildings={withBuildings}
+        <ObservationForm project={project} types={types} known={all} visitId={page.id} day={today()} buildings={withBuildings} photoPlace="punch"
           existing={editing === 'new' ? undefined : editing}
           label={editing === 'new' ? undefined : `Item ${noOf(editing) ?? ''} · ${page.title || 'Punch list'}`}
           initial={editing === 'new' ? { room, title } : undefined}
@@ -875,7 +890,8 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
               onLabel={(p, t) => setQLabels((l) => { const n = { ...l }; if (t.trim()) n[p] = t.trim(); else delete n[p]; return n })}
               onGo={(p) => setQViewing({ path: p, fresh: false })}
               onClose={() => { setQViewing(null); titleBox.current?.focus() }}
-              onRemove={(p) => setQPhotos((ps) => ps.filter((x) => x !== p))} />
+              onRemove={(p) => setQPhotos((ps) => ps.filter((x) => x !== p))}
+              onRetake={(p, caption) => { retaking.current = { path: p, caption }; setQViewing(null); takePhoto(camera.current, (f) => void takePhotos(f)) }} />
           )}
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
           <input ref={library} type="file" accept="image/*" multiple hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
