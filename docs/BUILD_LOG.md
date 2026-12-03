@@ -128,6 +128,24 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 14:45 CST (signing with the Apple Pencil)
+
+Jacob, 14:04: needs to sign with the Apple Pencil to certify pay applications.
+
+- **The signature pad** (Settings → Signature, and in Certify and sign) was already drawn with pointer
+  events; it is now made for a pencil: one stroke from one pointer at a time; once a pen has written
+  on it, touches are ignored, so a palm on the glass leaves no mark; line weight follows the pencil's
+  pressure; every sample between frames is drawn; and scrolling, the copy / look-up bubble, the
+  context menu and text selection are all stopped on the pad. A finger or mouse still signs when no
+  pencil has been used. Taller on a phone or tablet.
+- **Sign again** in the certify bar opens the pad over a stored signature, so a certificate can be
+  signed fresh with the pencil; the new signature goes on the PDF and replaces the stored one.
+- `t_signature.py`: pen events inked the pad and a touch after them left nothing. **Simulated events
+  only — no Apple Pencil, iPad or iPhone was used.** Not known: how Safari or Chrome on iOS behaves
+  with a real pencil here, including double-tap and hover.
+
+---
+
 # Checkpoint — 2026-12-03, 14:25 CST (findings highlighted on the PDF; one look for the buttons)
 
 Jacob, 14:00.

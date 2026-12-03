@@ -9,6 +9,7 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_obs.py           # a run of observations kept offline and sent on reconnect
     python3 t_pay.py           # set a contract up by hand from a pasted schedule of values
     python3 make_payapps.py && python3 t_payreview.py   # pay applications: drop PDFs, the review, mark a line down, sign, certify on the PDF (PREMIG=1: before migration 0062; PDFS=a.pdf,b.pdf: other applications)
+    python3 t_signature.py     # signing with a pencil: pen strokes ink the pad, a palm after the pencil leaves nothing, Keep stores it
     node --experimental-strip-types payreview.test.ts   # the review's arithmetic: the math, the carry, what is billed, the amount certified
     python3 t_notebook.py      # the field-notes and meeting-notes books on desk and phone
     python3 t_arrange.py       # arrange a notebook page: desk, tablet, phone; text boxes and checklists

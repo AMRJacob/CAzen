@@ -34,6 +34,7 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
   const [error, setError] = useState<string | null>(null)
   const [ratio, setRatio] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  const [resign, setResign] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   // The page is shown as large as the window allows, in its own shape.
@@ -123,6 +124,7 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
             <button className="link" onClick={() => resize(1.12)} aria-label="Larger signature">+</button>
           </span>
         )}
+        {signature && !resign && <button className="link" onClick={() => setResign(true)}>Sign again</button>}
         <span className="certify-go">
           <button className="link" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="primary-lite" disabled={!valid || busy || signature === undefined} onClick={() => void certify()}>
@@ -137,11 +139,11 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
           <button className="link" onClick={() => { void navigator.clipboard?.writeText(explain).then(() => setCopied(true)) }}>{copied ? 'Copied' : 'Copy'}</button>
         </div>
       )}
-      {signature === null && (
+      {(signature === null || resign) && (
         <div className="card certify-sign">
           <strong>Your signature</strong>
-          <span className="muted small"> — kept with your account for next time (Settings → Signature).</span>
-          <SignatureBox start onChange={setSignature} />
+          <span className="muted small"> — sign with a pencil, finger or mouse. Kept with your account for next time (Settings → Signature).</span>
+          <SignatureBox key={resign ? 'again' : 'first'} start draw={resign} onChange={(x) => { setSignature(x); if (x && resign) setResign(false) }} onCancel={resign ? () => setResign(false) : undefined} />
         </div>
       )}
       <div className="certify-page" ref={room}>

@@ -47,6 +47,10 @@ with sync_playwright() as p:
     pg.mouse.up(); pg.click('button:has-text("Keep this signature")'); pg.wait_for_selector('.certify-sheet img.certify-mark'); pg.wait_for_timeout(400)
     sheet=pg.locator('.certify-sheet').bounding_box(); cv=pg.evaluate("(()=>{const c=document.querySelector('.certify-sheet canvas');return c.width/c.height})()")
     print('signature kept with the account:',bool(be.signature),'| in this browser:',bool(pg.evaluate("localStorage.getItem('cazen.signature')")),'| page shown in its own shape:',abs(sheet['width']/sheet['height']-cv)<0.01)
+    was=be.signature; pg.click('.certify-bar button:has-text("Sign again")'); pg.wait_for_selector('.sig-pad'); box=pg.locator('.sig-pad').bounding_box(); pg.mouse.move(box['x']+40,box['y']+60); pg.mouse.down()
+    for i in range(1,50): pg.mouse.move(box['x']+40+i*6,box['y']+60+30*math.cos(i/4.0))
+    pg.mouse.up(); pg.click('button:has-text("Keep this signature")'); pg.wait_for_selector('.certify-sheet img.certify-mark'); pg.wait_for_timeout(400)
+    print('signed again while certifying:',be.signature!=was,'| pad closed:',pg.locator('.sig-pad').count()==0)
     # drag the date a little, as on a form laid out differently
     d=pg.locator('.certify-text').nth(1).bounding_box(); pg.mouse.move(d['x']+10,d['y']+5); pg.mouse.down(); pg.mouse.move(d['x']+40,d['y']+5,steps=4); pg.mouse.up()
     print('date dragged:',round(pg.locator('.certify-text').nth(1).bounding_box()['x']-d['x']))

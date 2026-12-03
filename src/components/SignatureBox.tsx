@@ -6,7 +6,11 @@ import { inkOnly, mySignature, saveSignature, signatureOnThisComputer } from '..
  * A person's own signature: drawn here, or taken from a picture of one, and kept with their
  * account. It is put on the pay applications they certify, and nobody else can see or use it.
  */
-export function SignatureBox({ onChange, start }: {
+export function SignatureBox({ onChange, start, draw, onCancel }: {
+  /** Open on the pad even when there is a signature already: to sign afresh. */
+  draw?: boolean
+  /** Told when signing afresh is called off. */
+  onCancel?: () => void
   /** Told the signature whenever it is loaded, kept or removed. */
   onChange?: (image: string | null) => void
   /** Open ready to draw when there is none yet. */
@@ -25,10 +29,10 @@ export function SignatureBox({ onChange, start }: {
   useEffect(() => {
     let live = true
     mySignature()
-      .then((s) => { if (live) { setImage(s); told.current?.(s); if (!s && start) setDrawing(true) } })
+      .then((s) => { if (live) { setImage(s); if (!draw) told.current?.(s); if ((!s && start) || draw) setDrawing(true) } })
       .catch((e) => { if (live) { setImage(null); setError(message(e)) } })
     return () => { live = false }
-  }, [start])
+  }, [start, draw])
 
   // The pad: ink follows the pen, mouse or finger, smoothed through the midpoints between samples.
   useEffect(() => {
@@ -41,31 +45,47 @@ export function SignatureBox({ onChange, start }: {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1b2d6b'
     inked.current = false
     let last: { x: number; y: number } | null = null, mid: { x: number; y: number } | null = null
+    // One stroke at a time, from one pointer. Once a pencil has written here, fingers and the heel
+    // of the hand are ignored, so a palm resting on the glass leaves no mark.
+    let active: number | null = null, pencil = false
     const at = (e: PointerEvent) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr } }
+    const width = (e: PointerEvent) => (e.pointerType === 'pen' && e.pressure > 0 ? 1.2 + e.pressure * 2.8 : 2.4) * dpr
     const down = (e: PointerEvent) => {
-      e.preventDefault(); c.setPointerCapture(e.pointerId)
+      if (e.pointerType === 'pen') pencil = true
+      if (active != null || (pencil && e.pointerType === 'touch') || (e.pointerType === 'mouse' && e.button !== 0)) return
+      e.preventDefault()
+      active = e.pointerId
+      try { c.setPointerCapture(e.pointerId) } catch { /* the pointer is already gone */ }
       last = at(e); mid = last
-      ctx.lineWidth = 2.4 * dpr
+      ctx.lineWidth = width(e)
       ctx.beginPath(); ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill()
       inked.current = true
     }
     const move = (e: PointerEvent) => {
-      if (!last || !mid) return
+      if (e.pointerId !== active || !last || !mid) return
       e.preventDefault()
-      for (const s of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
+      // Every sample the pencil took since the last frame, not just the latest: fast strokes stay smooth.
+      const samples = e.getCoalescedEvents?.() ?? []
+      for (const s of samples.length ? samples : [e]) {
         const p = at(s)
         const m = { x: (last.x + p.x) / 2, y: (last.y + p.y) / 2 }
-        ctx.lineWidth = (s.pointerType === 'pen' && s.pressure ? 1.4 + s.pressure * 2.4 : 2.4) * dpr
+        ctx.lineWidth = width(s)
         ctx.beginPath(); ctx.moveTo(mid.x, mid.y); ctx.quadraticCurveTo(last.x, last.y, m.x, m.y); ctx.stroke()
         last = p; mid = m
       }
     }
-    const up = () => { last = null; mid = null }
+    const up = (e: PointerEvent) => { if (e.pointerId === active) { active = null; last = null; mid = null } }
+    // Nothing of the system's while signing: no scrolling under the pencil, no copy / look-up bubble, no menu.
+    const stop = (e: Event) => e.preventDefault()
     c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move)
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up)
+    c.addEventListener('touchstart', stop, { passive: false }); c.addEventListener('touchmove', stop, { passive: false })
+    c.addEventListener('contextmenu', stop); c.addEventListener('selectstart', stop)
     return () => {
       c.removeEventListener('pointerdown', down); c.removeEventListener('pointermove', move)
       c.removeEventListener('pointerup', up); c.removeEventListener('pointercancel', up)
+      c.removeEventListener('touchstart', stop); c.removeEventListener('touchmove', stop)
+      c.removeEventListener('contextmenu', stop); c.removeEventListener('selectstart', stop)
     }
   }, [drawing])
 
@@ -105,11 +125,11 @@ export function SignatureBox({ onChange, start }: {
       {signatureOnThisComputer && image && <p className="muted small">Kept on this computer for now; it moves to your account once the database is updated.</p>}
       {drawing ? (
         <>
-          <canvas ref={pad} className="sig-pad" aria-label="Sign here" />
+          <canvas ref={pad} className="sig-pad" aria-label="Sign here, with a pencil, finger or mouse" />
           <div className="sig-actions">
             <button className="primary-lite" disabled={busy} onClick={keepDrawn}>{busy ? 'Keeping…' : 'Keep this signature'}</button>
             <button className="link" onClick={clear}>Clear</button>
-            <button className="link" onClick={() => { setDrawing(false); setError(null) }}>Cancel</button>
+            <button className="link" onClick={() => { setDrawing(false); setError(null); onCancel?.() }}>Cancel</button>
           </div>
         </>
       ) : (

@@ -4905,3 +4905,14 @@ button.payrev-step-to:disabled { opacity: 0.4; cursor: default; }
 .ps-mark.show { border: 2px solid #d99a1c; background: rgba(245, 197, 66, 0.28); border-radius: 3px; pointer-events: none; animation: ps-mark-in 1.1s ease-out 1; }
 @keyframes ps-mark-in { from { box-shadow: 0 0 0 14px rgba(245, 197, 66, 0.45); } to { box-shadow: 0 0 0 0 rgba(245, 197, 66, 0); } }
 @media (prefers-reduced-motion: reduce) { .ps-mark.show { animation: none; } }
+
+/* Signing with a pencil: nothing of the system's gets in the way, and room to write on a small screen (12/3) */
+.sig-pad { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: contain; }
+.certify-sign .sig-box { max-width: 720px; }
+@media (max-width: 899px) {
+  .sig-pad { height: 200px; }
+  .certify { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .certify-bar { gap: 10px 12px; }
+  .certify-bar input { width: 140px; }
+  .certify-go { margin-left: 0; width: 100%; justify-content: flex-end; }
+}
