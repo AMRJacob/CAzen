@@ -4,7 +4,7 @@ import type { HeaderField } from '../lib/punchPdf'
 /**
  * A punch list's settings (Jacob, 12/1): kept out of the list itself so it stays simple. Rows of
  * its own for the PDF's header — a client's project number,
- * the contractor, who walked it — added whenever, and printed under DATE and LOCATION.
+ * the contractor, who walked it — added whenever, and printed under DATE.
  */
 const OFFERED = ['Client project no.', 'Contractor', 'Attendees']
 
@@ -29,7 +29,7 @@ export function PunchSettings({ fields, buildings, onSave, onClose }: {
       <div className="take-card pb-settings" onClick={(e) => e.stopPropagation()}>
         <h3>Punch list settings</h3>
         <div className="pb-set-h">In the PDF header</div>
-        <p className="muted small">Printed under DATE and LOCATION, in this order. Leave a value blank to keep the row off the PDF.</p>
+        <p className="muted small">Printed under DATE, in this order. Leave a value blank to keep the row off the PDF.</p>
         {rows.map((r, i) => (
           <div key={i} className="pb-set-row">
             <input className="pb-set-label" value={r.label} placeholder="Label" aria-label="Label" onChange={(e) => set(i, { label: e.target.value })} />

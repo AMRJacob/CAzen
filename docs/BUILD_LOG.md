@@ -11,6 +11,18 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-03, 11:05 (no LOCATION on the punch list PDF)
+
+Jacob, 11:02: the punch list export's heading has a LOCATION line nobody knows the purpose of — remove it.
+It was the field report's LOCATION row, carried over from the title block the punch list borrows, and
+filled with the project's address. The punch list header now takes LOCATION out as it already took out
+TIME and WEATHER — the field and its label (a firm's layout draws it as its own text) — and the rows added
+in the punch list's Settings sit straight under DATE. Field reports and meeting notes keep theirs.
+`checks/t_punchhead.py` on the built-in layout and on AMR's saved field report layout: no LOCATION, DATE
+then the added rows.
+
+---
+
 ## 2026-12-03 — Letterhead red and bars
 
 - AMR's accent colour was #C8323A. Set to AMR Red, #ED2124 (RGB 237/33/36, CMYK 0/99/100/0), from AMR's 2024 Brand Graphic Standards, in the firm's settings; every letterhead's title and bars use it. (For a few minutes it was #FF0000, sampled from the logo file, which is itself pure red rather than the standard.)

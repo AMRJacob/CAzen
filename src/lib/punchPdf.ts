@@ -38,10 +38,10 @@ export function punchHeader(fr: Layout, valueAt?: number): { first: Layout; late
   for (const e of fr.elements) {
     if (e === flow) continue
     if (e.type === 'field' && e.field === 'doc.page') { pageEl = e; continue }
-    if (e.type === 'field' && /^(fr\.weather|fr\.time|fr\.participants|fr\.names|mn\.)/.test(e.field)) { gone.push(e); continue }
+    if (e.type === 'field' && /^(fr\.weather|fr\.time|fr\.location|fr\.participants|fr\.names|mn\.)/.test(e.field)) { gone.push(e); continue }
     if (e.type === 'table') { gone.push(e); continue }
     if (e.type === 'text') {
-      if (e.text.length > 120 || /^(weather|time|participants)\b/i.test(e.text.trim())) { gone.push(e); continue }
+      if (e.text.length > 120 || /^(weather|time|location|participants)\b/i.test(e.text.trim())) { gone.push(e); continue }
       if (/field report|meeting minutes/i.test(e.text)) { out.push({ ...e, text: 'Punch List' }); continue }
     }
     out.push(e)
@@ -53,9 +53,9 @@ export function punchHeader(fr: Layout, valueAt?: number): { first: Layout; late
   // DATE row start, and the same margin on the right, so both sides match.
   const margin = marginOf(kept, flow?.y ?? PAGE_H * 0.6)
 
-  // The punch list's name goes where the report's DATE row starts, and the rows left under it —
-  // DATE, LOCATION — close up beneath it, one after another, where TIME and WEATHER were taken
-  // out (Jacob, 12/1). The items start straight after.
+  // The punch list's name goes where the report's DATE row starts, and DATE closes up beneath
+  // it where TIME and WEATHER were taken out (Jacob, 12/1) — and LOCATION, which said nothing a
+  // punch list needs (12/3). The items start straight after.
   // DATE is its own text on a firm's layout, or the date field's own label on the built-in one.
   const date = kept.find((e) => e.type === 'text' && /^date\b/i.test(e.text.trim()))
     ?? kept.find((e) => e.type === 'field' && e.field === 'fr.date')
@@ -171,7 +171,7 @@ export async function punchPdf(doc: PunchDoc, opts: { layout: Layout; letterhead
 
   // Where everything goes, before anything is drawn: so the pages can be counted for "Page 1 of N".
   const lineH = (size: number) => size * 1.28
-  // The list's own header rows, under DATE and LOCATION; the items start under them.
+  // The list's own header rows, under DATE; the items start under them.
   const R = head.rows
   const labelFont = R.labelBold ? bold : font
   const added: { label: string[]; ls: number; lines: string[]; y: number }[] = []

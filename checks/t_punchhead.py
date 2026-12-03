@@ -1,5 +1,5 @@
 """Punch list PDF (12/1): ribbons line up with the header's left edge and keep the same margin on the right;
-a settings window adds rows to the header (client project no., contractor, attendees) under DATE/LOCATION.
+a settings window adds rows to the header (client project no., contractor, attendees) under DATE (12/3: LOCATION taken off).
 Run with FR_LAYOUT=/tmp/amr_fr.json for the firm's own layout."""
 import sys; sys.argv=sys.argv[:1]
 exec(open('t_punch.py').read().split('\nwith sync_playwright')[0])

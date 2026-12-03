@@ -138,7 +138,7 @@ export function PunchExport({ project, page, groups, numberOf, custom, summary, 
         values: {
           'project.name': project.name ?? '', 'project.number': project.number ?? '', 'project.owner': project.owner_name ?? '',
           ...firmValues(kit!.brand),
-          'fr.date': day, 'fr.location': (page.location ?? '').split('\n')[0] || (project.address ?? ''),
+          'fr.date': day,
         },
       },
     )
