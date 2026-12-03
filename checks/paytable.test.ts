@@ -119,6 +119,16 @@ ok('totals', () => {
   assert.match(r.totalNotes[0], /Line 1 accounts for it/)
 })
 
+// stray letters a scan put before an item number, on a sheet numbered in plain numbers (UCA Pay App 7: "RN1")
+ok('letters before an item number', () => {
+  const f = (c: string, g: string) => [c, '0.00', g, '0.00', g, '50.00%', g, '0.00']
+  // Item numbers are printed right-aligned, so the longer word ends where the others do.
+  const first = row(70, 'RN1', 'Tie-in', f('100.00', '50.00')).map((w) => (w.text === 'RN1' ? { ...w, x: 8 } : w))
+  const p = [...header, ...first, ...row(84, '2', 'General Conditions', f('200.00', '100.00')), ...row(98, '3', 'Concrete', f('300.00', '150.00')),
+    ...row(112, '4', 'Steel', f('400.00', '200.00')), ...row(126, '5', 'Roofing', f('500.00', '250.00')), ...row(140, '6', 'Paint', f('600.00', '300.00'))]
+  assert.deepEqual(readTable([p]).rows.map((r) => r.item), ['1', '2', '3', '4', '5', '6'])
+})
+
 // the cover sheet's figures as a scan leaves them (UCA Pay Apps 6 and 7, 12/3)
 ok('cover sheet from a scan', () => {
   const g = g702From([

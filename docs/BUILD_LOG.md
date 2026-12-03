@@ -128,6 +128,33 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 12:30 CST (the full sheet banded, changed rows in yellow, the sheet's own headings; "RN1")
+
+Jacob, 11:53 and 11:57.
+
+- **The full sheet**: alternate rows shaded; a row whose scheduled value is new or changed since the
+  application before is yellow, with a key above the table.
+- **The sheet's own headings** (`sectionsOf`, `payReview.ts`): contractors print a heading — a scope, a
+  change order — as a row of zeros like any line worth nothing, so a heading is told by what follows:
+  a row of zeros named for a change order or proposal request and nothing else ("PR 001"); a row of
+  zeros after which the descriptions start over ("General Conditions" again); and lines in a run that
+  all begin with the same change order's name ("CO 001 Contingency"…), which make a section with no
+  heading row. Shown two ways: **cards** under Billed this period — name, % complete with the bar (what
+  was there, what this application adds), dollars of dollars, billed this period; a card opens to its
+  lines — and **heading rows** in the full sheet with the section's totals. A sheet with no sections
+  shows neither. On UCA 10: Chilled Water Tie-in (lines 2–12), Balance of Work (14–49), PR 001 (51–77),
+  CO 001 (78–83); on UCA 4, before the schedule was broken out, none. **A heading printed with no
+  figures at all is not a row to the reader and is not picked up.**
+- **"RN1"** was line 1 of Pay App 7, a scan: stray letters read in front of the number. On a sheet
+  numbered in plain numbers, letters before a number that fits the run of its neighbours are dropped
+  (`readTable`). Applications already read keep what was read until their PDF is read again.
+- Seen while checking: on UCA 7–10 the lines under the change order headings add up to $1,703,999, and
+  the cover sheet's line 2 is $1,682,671 — $21,328 apart. Not reported by the app as a finding.
+
+`payreview.test.ts` (sections), `paytable.test.ts` (letters before a number), `t_payreview.py`.
+
+---
+
 # Checkpoint — 2026-12-03, 12:05 CST (the cover sheet as read, to check against the PDF)
 
 Jacob, 11:51: is the PDF-to-app reading sure enough not to need double-checking; and an option in the

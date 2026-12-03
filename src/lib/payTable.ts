@@ -630,6 +630,16 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     // An item number read into the name, its own column having been missed: "59, Misc Flashings".
     if (r.item) r.name = r.name.replace(new RegExp(`^${r.item}[.,:;)\\]]*\\s+`), '')
   }
+  // Stray letters a scan put in front of a number ("RN1" for 1), on a sheet numbered in plain
+  // numbers: where the number left fits the run of its neighbours, the letters go.
+  if (numbered.filter((r) => r.item && /^\d+$/.test(r.item)).length >= numbered.length * 0.8) {
+    for (let i = 0; i < numbered.length; i++) {
+      const m = numbered[i].item?.match(/^[A-Za-z]{1,4}[-.]?(\d{1,4})$/)
+      if (!m) continue
+      const d = Number(m[1]), prev = num(numbered[i - 1]), next = num(numbered[i + 1])
+      if ((next != null && next === d + 1) || (prev != null && prev === d - 1)) { numbered[i].item = String(d); numbered[i].itemFixed = true }
+    }
+  }
   // What should be there and is not.
   const missing: string[] = []
   const seq = numbered.map(num).filter((n): n is number => n != null)

@@ -1,6 +1,6 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, sheetFromTable, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
 import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
@@ -121,5 +121,16 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
   // Words the PDF carries are never mended: the same figures off a printed PDF are reported.
   assert.equal(sheetFromTable(table([tr('1', 'Sitework', [1000, 0, 400, 0, 400, 600]), tr('2', 'Specialties', [74, 0, 0, 0, 0, 874]), tr('3', 'Grand Totals', [1074, 0, 400, 0, 400, 674], 'total')], false)).rows[1].H, 874)
   assert.match(checkMath(slip)[0].text, /Line 2: balance to finish isn’t scheduled value less completed and stored/)
+}
+// The sheet's own headings: a row of zeros after which the trades start over, a row named for a
+// change order, and lines that share a change order's name; a line worth nothing is not a heading.
+{
+  const z = (item: string, name: string) => row(item, name, 0, 0, 0, 0, { I: 0, pct: 0 })
+  const s = sheet([z('1', 'Tie-in'), row('2', 'General Conditions', 100, 100, 0), z('3', 'Testing'), row('4', 'Concrete', 50, 0, 25),
+    z('5', 'Balance of Work'), row('6', 'General Conditions', 400, 0, 100), z('7', 'Testing'), row('8', 'Concrete', 300, 0, 0),
+    z('9', 'PR 001'), row('10', 'Steel', 80, 0, 40), row('11', 'CO 002 Bond', 10, 10, 0), row('12', 'CO 002 Fee', 30, 0, 0)])
+  assert.deepEqual(sectionsOf(s).map((x) => [x.name, x.heading, x.rows, x.scheduled, x.toDate]),
+    [['Tie-in', 0, [1, 2, 3], 150, 125], ['Balance of Work', 4, [5, 6, 7], 700, 100], ['PR 001', 8, [9], 80, 40], ['CO 002', null, [10, 11], 40, 10]])
+  assert.deepEqual(sectionsOf(one), [], 'a plain sheet has no sections')
 }
 console.log('payreview: ok')
