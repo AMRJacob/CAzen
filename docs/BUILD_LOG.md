@@ -73,6 +73,98 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, midday (pay applications rebuilt: drop the PDFs, one review page, certify and sign)
+
+Jacob, 10:00–10:02: the pay app screens were overwhelming — hard to tell what the errors were, the PDF
+against the form, the look of the continuation sheets. Keep the PDF scan (it works well). What matters:
+check the math, and whether the contractor is asking the right money for the progress seen on site (%
+complete first, then the amount against the total). A stored personal signature put on the uploaded PDF
+to certify and download. UCA is a construction-manager job whose schedule of values was rewritten once
+the drawings were priced; that kind of job has to be easy.
+
+**The change in idea.** Before, CAzen kept its own schedule of values and arithmetic and reported every
+place the contractor's PDF differed from it, sorted by cause. Now **the contractor's PDF is the
+application**: its sheet is kept row by row as printed, and checked on its own terms and against the
+application before it. Nothing has to be matched, rounded or decided before an application can be
+reviewed, and a schedule that is rewritten between applications is simply listed as what changed.
+
+- **Pay applications page** (`src/pages/PayApps.tsx`): the contract's figures (from the latest
+  application's cover sheet), one box to drop PDFs on — **one or several at once**, each filed under the
+  application number printed on it — and a list: number, date, asked, certified, and "Adds up" / "n to
+  look at" / "Certified · signed". A project with no contract is set up by its first PDF (original sum
+  from line 1; retainage as it is being held). A PDF for an application that already has one asks before
+  replacing. Tabs, the New application panel, the "Against the contractor's PDFs" table and the
+  scheduled-values notice are gone.
+- **The review** (`src/components/PayReview.tsx`), one page:
+  1. **The math** — each row (D+E+F=G, C−G=H, G÷C=%, billed past its value), each column against the
+     printed grand total, the cover sheet against the sheet and itself (1+2=3, 3=ΣC, 4=ΣG, 5=ΣI, 4−5=6,
+     6−7=8, 3−6=9), retainage held against the contract's rates; then against the application before:
+     "from previous" line by line and line 7. Each finding is one sentence with **Show on the PDF** (the
+     PDF docked beside, at that page). A cover figure the reader missed is worked from the others, not
+     flagged. If the application before isn't in CAzen it says so. Schedule-of-values changes since the
+     last application are a folded list.
+  2. **Billed this period** — only the lines being billed (9 of 83 on UCA 10): scheduled, this period, a
+     bar from where it stood to where it says it is, and **Certify at** — type a lower % to certify less
+     on a line. The full sheet is one click away, quiet.
+  3. **Certify** — the amount follows the lines marked down (the cut, net of the retainage that would be
+     held on it; never below what earlier applications paid). **Certify and sign** shows the cover sheet
+     with the amount, signature and date where the form asks for them, each draggable; then writes them
+     on the contractor's own PDF, downloads it ("<their file name> - Signed.pdf") and keeps a copy with
+     the project's files. When the amount isn't what was asked, the reason is written out to copy.
+- **Signature** (`SignatureBox.tsx`, `lib/signature.ts`, Settings → Signature, and inline the first time
+  something is certified): sign in the box or use a picture of a signature (paper made clear, cropped to
+  the ink). Kept per person in `user_signatures`, readable only by them.
+- **The logic** is `src/lib/payReview.ts` (pure; `checks/payreview.test.ts`): `sheetFromTable`,
+  `checkMath`, `checkCarry`, `pairRows` (rows followed by number, then by name, across a renumbered
+  schedule), `scheduleChanges`, `billedLines`, `certifiedAmount`, `explanation`.
+- **Filing** (`src/lib/payFile.ts`): the sheet goes in `pay_apps.pdf_read.sheet` (plus `total`, `g702`,
+  `certAt`). The schedule of values the Schedule page, trade board and Overview read is brought into line
+  without questions: rows matched by number and name, lines the PDF has and the schedule lacks added (only
+  from a sheet whose scheduled values add up to its own total), and each line's work this period set to
+  whatever brings its completed work to the PDF's (`syncLedger`) — right however the contractor moves
+  money between columns, and whichever order the PDFs are dropped in. Applications read before today
+  (old `pdf_read.lines`) and ones entered by hand are reviewed on the same page from what is on record.
+- **The reader** (kept): `payTable.ts` now also finds where the architect's certificate is filled in
+  (`certifyWhere`: the "AMOUNT CERTIFIED" label that starts a line, and the By/Date line under
+  "ARCHITECT:"); `payText.ts` takes the cover sheet's figures, dates and number from the file's own words
+  when it has them, even when the sheet itself is read from the picture. `PdfStrip` no longer scrolls to a
+  page before every page's shape is known (it opened a page late on a PDF with a sideways cover).
+- **Writing on the PDF** (`src/lib/pdf/certify.ts`, pdf-lib): places are fractions of the page as looked
+  at, turned into the PDF's own coordinates for a page rotated 0/90/180/270 — UCA 10's cover is a scan
+  stored sideways.
+- **Entered by hand**: the old G702/G703 sheet is `src/pages/PayLedger.tsx`, reached from "Enter an
+  application by hand" and "Edit the figures" on an application with no PDF. Its right-click rounding,
+  change-order grouping and line menus are unchanged there. On PDF applications they no longer exist.
+- **Migration 0062** (`pay_apps.review`, `user_signatures`) — additive. **Not applied to production from
+  this session** (the tool call was refused). Until it is, the app keeps the review beside the PDF's
+  figures (`pdf_read.review`) and the signature in the browser, and moves both over by itself afterwards
+  (`setReview`, `notMigrated`); `PREMIG=1 python3 t_payreview.py` runs that path.
+- Help: "Add pay applications from the contractor's PDFs", "Review, certify and sign an application",
+  change orders and contract setup rewritten.
+
+**Against the real UCA applications** (read here in a test browser from the Cert-Pay folder, nothing
+written to production): Pay App 10 — 83 lines read, cover and sheet agree, carries on from Pay App 9;
+**one finding**: lines 21 and 58 (Insulation) show $14,709 as stored material while the grand total
+counts it as work this period (This Period total $711,022, rows add to $696,313; Stored total $0, rows
+add to $14,709). Pay App 9 has the same pattern on lines 23 and 60 ($15,441). Nine lines billed on 10.
+Signed copy written on the rotated cover and checked by rendering it.
+
+Checks: `payreview.test.ts`; `t_payreview.py` on two made-up applications (`make_payapps.py`; the second
+has three planted errors, all three found and nothing else), both with and without migration 0062;
+`paystand.py` is a stand-in backend that remembers. Old sheet checks ported to the new way in
+(`by_hand` in `common.py`): `t_co_line`, `t_cohead`, `t_heading`, `t_round`, `t_money`, `t_pay_delete`,
+`t_contract2`, `t_pay`. Removed with their screens: `t_paynew`, `t_payread`, `t_pdffirst`, `t_svnotice`,
+`t_whose`, `t_beside`, `t_pay_summary`, `t_scheduled`. `rounding.test.ts` has one failure that was there
+before this work ("the change order group says which approval date put it here"); `oxlint` reports two
+`rules-of-hooks` errors in the old sheet (`useFixing`), also there before.
+
+**Not done / not known:** not tried in Jacob's own browser or on production data; a drawn signature was
+only drawn with a test mouse; the amount and date are written in Helvetica (the signed Pay App 9 used a
+script face for the date); "Show on the PDF" opens the page, not the row; change orders are not broken
+out on PDF applications beyond the cover sheet's line 2; no check was run on a phone beyond the layout.
+
+---
+
 # Checkpoint — 2026-12-03, mid-morning (the photo window: at once, its own buttons, Retake; can be turned off)
 
 Jacob, 09:06–09:17: on a punch list the photo window closed the camera, then popped up a moment later

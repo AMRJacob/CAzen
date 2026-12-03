@@ -13,8 +13,8 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.click('td.p-name'); pg.wait_for_selector('.overview'); pg.goto(BASE+'#/pay'); pg.wait_for_timeout(1500)
     tabs=lambda: [t for t in pg.locator('.tabs').first.locator('button').all_inner_texts()]
     print('tabs:',tabs())
-    pg.locator('.tabs button').filter(has_text=re.compile('1')).first.click(); pg.wait_for_timeout(500); print('application 1 delete disabled:',pg.locator('.pay-delete').is_disabled())
-    pg.locator('.tabs button').filter(has_text=re.compile('2')).first.click(); pg.wait_for_timeout(500); print('application 2 delete disabled:',pg.locator('.pay-delete').is_disabled())
+    by_hand(pg, 1); pg.wait_for_timeout(500); print('application 1 delete disabled:',pg.locator('.pay-delete').is_disabled())
+    by_hand(pg, 2); pg.wait_for_timeout(500); print('application 2 delete disabled:',pg.locator('.pay-delete').is_disabled())
     pg.click('.pay-delete'); pg.wait_for_timeout(300); pg.screenshot(path='pay_delete.png'); print('asks:',pg.locator('.confirm-delete').inner_text().replace('\n',' | ')[:230])
     pg.click('.confirm-delete button.danger'); pg.wait_for_timeout(900)
     print('server told to delete:',gone,'| tabs now:',tabs(),'| errors:',errs); b.close()

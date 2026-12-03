@@ -7,7 +7,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(channel='chrome'); ctx=b.new_context(viewport={'width':1440,'height':900}); install(ctx,ex); signed_in(ctx)
     pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.click('td.p-name'); pg.wait_for_selector('.overview'); pg.goto(BASE+'#/pay'); pg.wait_for_timeout(1500)
-    pg.locator('.tabs button').filter(has_text=re.compile('2')).first.click(); pg.wait_for_timeout(600)
+    by_hand(pg, 2); pg.wait_for_timeout(600)
     box=pg.locator('input[aria-label="This period for Sitework"]')
     print('as loaded:',box.input_value())
     box.click(); pg.keyboard.press('Control+a'); pg.keyboard.press('Backspace')

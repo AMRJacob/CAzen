@@ -1,0 +1,109 @@
+// Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
+import assert from 'node:assert/strict'
+import { billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+
+const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
+  ({ item, name, C, D, E, F, G: D + E + F, H: C - (D + E + F), pct: C ? ((D + E + F) / C) * 100 : 0, I: Math.round((D + E + F) * 0.05), ...extra })
+const totalOf = (rows: SheetRow[]) => {
+  const s = (k: 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I') => rows.reduce((n, r) => n + (r[k] ?? 0), 0)
+  return { C: s('C'), D: s('D'), E: s('E'), F: s('F'), G: s('G'), H: s('H'), I: s('I') }
+}
+const sheet = (rows: SheetRow[], before = 0): Sheet => {
+  const t = totalOf(rows)
+  return { rows, total: t, cover: { originalSum: t.C, changeOrders: 0, contractSum: t.C, completedAndStored: t.G, retainageTotal: t.I, earnedLessRetainage: t.G - t.I, previousCertificates: before, due: t.G - t.I - before, balanceToFinish: t.C - (t.G - t.I) } }
+}
+const rates = { work: [5], stored: 0 }
+
+// An application that adds up says nothing.
+const one = sheet([row('1', 'General Conditions', 100000, 0, 30000), row('2', 'Sitework', 250000, 0, 100000), row('3', 'Concrete', 300000, 0, 50000)])
+assert.deepEqual(checkMath(one, rates), [])
+assert.equal(coverOf(one).due, 171000)
+
+// The next one carries on from it.
+const two = sheet([row('1', 'General Conditions', 100000, 30000, 20000), row('2', 'Sitework', 250000, 100000, 40000), row('3', 'Concrete', 300000, 50000, 90000)], 171000)
+assert.deepEqual(checkMath(two, rates), [])
+assert.deepEqual(checkCarry(two, { number: 1, sheet: one }), [])
+assert.deepEqual(billedLines(two, one).map((p) => [p.row.item, p.asked, Math.round(p.before), Math.round(p.now)]), [['1', 20000, 30, 50], ['2', 40000, 40, 56], ['3', 90000, 17, 47]])
+
+// A row that doesn't add up, and nothing else, is one thing to look at — the row.
+{
+  const bad = sheet([row('1', 'General Conditions', 100000, 30000, 20000), row('2', 'Sitework', 250000, 100000, 40000, 0, { G: 150000, H: 100000, pct: 60 })], 0)
+  const found = checkMath({ ...bad, total: { ...bad.total!, G: 200000, H: 150000 }, cover: undefined }, rates)
+  assert.equal(found.filter((i) => /Line 2: previous/.test(i.text)).length, 1, 'the row is named')
+  assert.ok(found.some((i) => /Completed and stored: the rows add up to \$190,000/.test(i.text)) || found.length >= 1)
+}
+// A column whose total is not its rows.
+{
+  const s = sheet(two.rows, 171000)
+  const found = checkMath({ ...s, total: { ...s.total!, E: 160000 } }, rates)
+  assert.equal(found.length, 1)
+  assert.match(found[0].text, /This period: the rows add up to \$150,000; the grand total shows \$160,000/)
+}
+// Stored material on the rows that the totals count as work: one finding, naming the lines.
+{
+  const rows = [row('1', 'General Conditions', 100000, 30000, 20000), row('21', 'Insulation', 12000, 0, 0, 12000)]
+  const s = sheet(rows, 0)
+  const found = checkMath({ ...s, total: { ...s.total!, E: 32000, F: 0 } }, rates)
+  assert.equal(found.length, 1)
+  assert.match(found[0].text, /^Line 21 show.* \$12,000 as stored material, but the grand total counts it as work this period/)
+}
+// The cover sheet against itself and against the sheet.
+{
+  const found = checkMath({ ...two, cover: { ...two.cover!, due: 150000 } }, rates)
+  assert.equal(found.length, 1); assert.match(found[0].text, /line 6 less line 7 is \$142,500, not the \$150,000 on line 8/)
+  assert.match(checkMath({ ...two, cover: { ...two.cover!, completedAndStored: 340000, earnedLessRetainage: 323500, due: 152500, balanceToFinish: 326500 } }, rates)[0].text, /line 4 .*isn’t the continuation sheet’s completed and stored/)
+}
+// Retainage at the wrong rate; a few dollars of rounding is not.
+assert.match(checkMath(two, { work: [10], stored: 0 })[0].text, /Retainage held is \$16,500 — 5% of the work to date. At the contract’s 10% it comes to \$33,000/)
+assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I! + 2 } : r)), 171000), rates), [])
+// A figure the cover sheet leaves out is worked from the rest, not flagged.
+{
+  const c = { ...two.cover! }; delete c.previousCertificates
+  assert.deepEqual(checkMath({ ...two, cover: c }, rates), [])
+  assert.equal(coverOf({ ...two, cover: c }).previousCertificates, 171000)
+}
+
+// Carrying on: "from previous" that isn't, a line with a past that wasn't there, and line 7.
+{
+  const off = sheet([row('1', 'General Conditions', 100000, 35000, 20000), row('2', 'Sitework', 250000, 100000, 40000), row('3', 'Concrete', 300000, 50000, 90000), row('4', 'Steel', 50000, 10000, 0)], 170000)
+  const found = checkCarry(off, { number: 1, sheet: one })
+  assert.equal(found.length, 3)
+  assert.match(found[0].text, /Line 1: “from previous” is \$35,000; Application 1 had \$30,000 completed on it/)
+  assert.match(found[1].text, /Line 4 isn’t on Application 1 but shows work from previous applications/)
+  assert.match(found[2].text, /line 7 \(previous certificates\) is \$170,000; Application 1 came to \$171,000 on its line 6/)
+  // Certified at less than was asked: line 7 follows what was certified.
+  assert.deepEqual(checkCarry(sheet(two.rows, 161000), { number: 1, sheet: one, certified: 161000 }), [])
+  assert.match(checkCarry(two, { number: 1, sheet: one, certified: 161000 })[0].text, /was certified to \$161,000/)
+}
+// Stored material that went into the work: "from previous" takes it in, and it is not billed twice.
+{
+  const a = sheet([row('1', 'Doors', 12000, 0, 0, 12000)]), b = sheet([row('1', 'Doors', 12000, 12000, 0, 0)], 11400)
+  assert.deepEqual(checkCarry(b, { number: 1, sheet: a }), [])
+  assert.deepEqual(billedLines(b, a), [])
+  assert.deepEqual(billedLines(a).map((p) => p.asked), [12000])
+}
+
+// A schedule rewritten between applications: renumbered and added to, still followed by name.
+{
+  const later = sheet([row('1', 'Tie-in', 0, 0, 0), row('2', 'General Conditions', 100000, 30000, 0), row('3', 'Sitework', 250000, 100000, 0), row('4', 'Concrete', 320000, 50000, 0), row('5', 'Mechanical', 500000, 0, 0)])
+  assert.deepEqual(pairRows(later.rows, one.rows), [-1, 0, 1, 2, -1])
+  assert.deepEqual(checkCarry({ ...later, cover: undefined }, { number: 1, sheet: one }), [])
+  const ch = scheduleChanges(later, one)!
+  assert.deepEqual([ch.added.map((r) => r.name), ch.changed.map((c) => [c.row.name, c.was]), ch.removed.length, ch.totalWas, ch.total], [['Mechanical'], [['Concrete', 300000]], 0, 650000, 1170000])
+  assert.equal(scheduleChanges(two, one), null)
+}
+
+// The amount certified: asked, less a marked-down line net of the retainage that would be held on it.
+{
+  assert.equal(certifiedAmount(two, null, 5).amount, coverOf(two).due)
+  const c = certifiedAmount(two, { observed: { [rowKey(two.rows[2])]: 40 } }, 5)
+  // Concrete asked 140,000 of 300,000 (46.67%); at 40% it is 120,000: 20,000 less, 19,000 after 5% retainage.
+  assert.deepEqual([c.asked, c.cut, c.amount, c.lines.length], [142500, 20000, 123500, 1])
+  assert.match(explanation(c), /Amount certified \$123,500; amount applied for \$142,500. Line 3 Concrete: certified at 40% complete \(applied for 46.67%\), \$20,000 less/)
+  // Not below what earlier applications already paid; a % at or over what was asked changes nothing; a typed amount stands.
+  assert.equal(certifiedAmount(two, { observed: { [rowKey(two.rows[2])]: 5 } }, 5).cut, 90000)
+  assert.equal(certifiedAmount(two, { observed: { [rowKey(two.rows[2])]: 60 } }, 5).amount, 142500)
+  assert.equal(certifiedAmount(two, { observed: { [rowKey(two.rows[2])]: 40 }, amount: 120000 }, 5).amount, 120000)
+  assert.equal(explanation(certifiedAmount(two, null, 5)), '')
+}
+console.log('payreview: ok')

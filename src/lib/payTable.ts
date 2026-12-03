@@ -69,6 +69,8 @@ export interface TableRead {
   g702?: G702Read
   /** Where on the PDF each of those figures was read: the page (1-based) and the box, as fractions of the page. */
   g702At?: Partial<Record<G702Key | CoKey, FigureAt>>
+  /** Where the architect's certificate is filled in on the cover sheet: the amount, the signature and its date. */
+  certAt?: CertAt
   /** Lines of a description with no figures on them — a name run onto a second line — with the rows above and below. */
   wraps: { text: string; above: number | null; below: number | null }[]
 }
@@ -93,6 +95,48 @@ export type G702Read = Partial<Record<G702Key | CoKey, number>>
 
 /** Where a figure was read: its page (1-based), and its box as fractions of the page's width and height. */
 export interface FigureAt { page: number; x: number; y: number; w: number; h: number }
+
+/** Where writing starts: x and the baseline y as fractions of the page, and the height of the label beside it. */
+export interface Spot { x: number; y: number; h: number }
+export interface CertAt { page: number; amount?: Spot; by?: Spot; date?: Spot }
+
+/**
+ * Where an architect fills in the certificate on a G702: after the "AMOUNT CERTIFIED" label that
+ * starts a line (the phrase also runs through two sentences of the form), and on the "By: … Date: …"
+ * line under "ARCHITECT:" — the contractor's own By line is the one above it.
+ */
+export function certifyWhere(words: PlacedWord[], page: number, size: { w: number; h: number }): CertAt | undefined {
+  const sameLine = (a: PlacedWord, b: PlacedWord) => Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) < Math.max(a.h, b.h) * 0.7
+  const spot = (x: number, w: PlacedWord, h = w.h): Spot => ({ x: x / size.w, y: (w.y + w.h) / size.h, h: h / size.h })
+  const out: CertAt = { page }
+  let amountY = -Infinity
+  for (const w of words) {
+    const t = w.text.trim()
+    if (/^AMOUNT\s+CERTIFIED:?$/.test(t)) { out.amount = spot(w.x + w.w + w.h, w); amountY = w.y; break }
+    if (t !== 'AMOUNT') continue
+    const next = words.find((n) => n !== w && sameLine(n, w) && n.x > w.x && n.x - (w.x + w.w) < w.h * 2.5 && /^CERTIFIED:?$/.test(n.text.trim()))
+    const led = words.some((n) => n !== w && sameLine(n, w) && n.x < w.x && w.x - (n.x + n.w) < w.h * 3)
+    if (next && !led) { out.amount = spot(next.x + next.w + w.h, next); amountY = w.y; break }
+  }
+  const heads = words.filter((w) => /^ARCHITECT:?$/.test(w.text.trim())).sort((a, b) => a.y - b.y)
+  const head = heads.find((w) => w.y > amountY) ?? heads[heads.length - 1]
+  if (head) {
+    const by = words.filter((w) => /^By\b:?/.test(w.text.trim()) && w.y > head.y - head.h).sort((a, b) => a.y - b.y)[0]
+    if (by) {
+      const t = by.text.trim()
+      // The label's own height: a reader takes the rule and a signature over it into the word's box.
+      const h = Math.min(by.h, head.h)
+      const base: PlacedWord = { ...by, y: by.y + by.h - h, h }
+      const merged = t.length > 4
+      out.by = spot(merged ? by.x + (by.w * 3) / t.length : by.x + by.w, base, h)
+      const at = t.indexOf('Date')
+      const date = words.find((w) => w !== by && sameLine(w, base) && w.x > by.x && /^Date:?$/.test(w.text.trim()))
+      if (merged && at > 0) out.date = spot(by.x + (by.w * (at + 5)) / t.length, base, h)
+      else if (date) out.date = spot(date.x + date.w, { ...date, y: date.y + date.h - h, h }, h)
+    }
+  }
+  return out.amount || out.by ? out : undefined
+}
 
 const CO_PAIRS: [RegExp, CoKey, CoKey][] = [
   [/previous\s*months/i, 'coPreviousAdditions', 'coPreviousDeductions'],
@@ -414,6 +458,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
   const wraps: TableRead['wraps'] = []
   let tablePages = 0, application: string | undefined, g702: G702Read | undefined, periodTo: string | undefined, appliedOn: string | undefined
   let g702At: TableRead['g702At']
+  let certAt: CertAt | undefined
   pages.forEach((all, pi) => {
     const words = all.filter((w) => w.text.trim() && !JUNK.test(w.text.trim()))
     if (!words.length) return
@@ -425,6 +470,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
         g702 = { ...found, ...g702 }
         const size = sizes?.[pi]
         if (size) g702At = { ...g702Where(lines, found, pi + 1, size), ...g702At }
+        if (size && !certAt) certAt = certifyWhere(all, pi + 1, size)
       }
     }
     for (const l of lines) {
@@ -568,7 +614,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       totals.push({ col, printed, added, agree: near(printed, added) })
     }
   }
-  return { rows, pages: tablePages, missing, totals, wraps, ...(application ? { application } : {}), ...(g702 ? { g702 } : {}), ...(g702At ? { g702At } : {}),
+  return { rows, pages: tablePages, missing, totals, wraps, ...(application ? { application } : {}), ...(g702 ? { g702 } : {}), ...(g702At ? { g702At } : {}), ...(certAt ? { certAt } : {}),
     ...(periodTo ? { periodTo } : {}), ...(appliedOn ? { appliedOn } : {}) }
 }
 

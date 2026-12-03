@@ -93,7 +93,19 @@ export async function payText(
     }
     const fromPicture = readTable(seen.map((w) => w ?? []), seenSizes)
     ;(globalThis as { __payText?: unknown }).__payText = { fromOwn, fromPicture, seen }
-    const table = score(fromPicture) >= score(fromOwn) ? fromPicture : fromOwn
+    let table = score(fromPicture) >= score(fromOwn) ? fromPicture : fromOwn
+    // The cover sheet's figures, dates and application number are taken from the file's own words
+    // wherever it has them: they are exact, and a picture's reading of "$1,682,671.00" is not always.
+    if (table === fromPicture) {
+      table = {
+        ...table,
+        ...(fromOwn.application ? { application: fromOwn.application } : {}),
+        ...(fromOwn.periodTo ? { periodTo: fromOwn.periodTo } : {}),
+        ...(fromOwn.appliedOn ? { appliedOn: fromOwn.appliedOn } : {}),
+        ...(fromOwn.g702 ? { g702: { ...table.g702, ...fromOwn.g702 }, g702At: { ...table.g702At, ...fromOwn.g702At } } : {}),
+        ...(fromOwn.certAt ? { certAt: fromOwn.certAt } : {}),
+      }
+    }
     return { table, pages, scanned }
   } finally {
     await ocr?.terminate().catch(() => {})

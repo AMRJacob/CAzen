@@ -1,6 +1,6 @@
 # CAzen — Executive Summary
 
-This file in the repository is the source; the project-knowledge copy "CAzen Executive Summary" is written from it (last updated 2026-11-19).
+This file in the repository is the source; the project-knowledge copy "CAzen Executive Summary" is written from it (last updated 2026-12-03).
 
 ## Purpose
 
@@ -16,7 +16,7 @@ Part of it covers ground BIM360/ACC already covers for CA (sheets, revisions, li
 2. **Contract library** — owner-contractor agreement, general and supplementary conditions, owner-architect agreement and other governing documents; read-only once executed.
 3. **Document creation** — field reports, ASIs, PRs, RFI responses and CCDs; auto-numbered, autofilled with override, CSI suggestions while typing. An ASI or PR prompts for its cover sheet and joins cover and attachments into one PDF to email. Field reports have separate Observations and Notes boxes, plus photo pages.
 4. **Submittals** — auto-generated cover sheet with the firm's action stamp; spec section and division suggested; resubmittal chain and consultant routing.
-5. **Pay applications** — new pay app with a date and editable auto number; carries forward the schedule of values; enter this period; checks the math; per-project line items and retainage rules; laid out like the AIA form for the contract type.
+5. **Pay applications** — drop the contractor's PDFs (one or many, printed or scanned); each is read and filed under its own number. One review page per application: whether the math adds up and carries on from the last application, the lines billed this period against how far along they say they are, and the amount to certify. Certifying writes the amount, the reviewer's stored signature and the date on the contractor's own PDF.
 6. **Markups** — one tool for everything drawn on a sheet: freehand, arrows, boxes, revision clouds, notes and dimensions, in five colours. Markups belong to the sheet rather than to the revision they were drawn on, so they survive a reissue; the revision is recorded as provenance, the viewer says when a markup predates what is on screen, and they can be brought forward once checked. Scale is set per sheet by drawing a line along something of known length, and every dimension reads from it. Anyone on the project may draw and may retype a note; only the author may remove a markup.
 7. **Punch list** — a document of its own, under its own menu item, not a kind of markup. Items are numbered, carry a status and a trade, and reference a sheet and the rectangle of it they are about, so the document shows a clip of the drawing beside each item. On a sheet they appear as a layer that can be turned on and off, and they are added by their own method rather than through the markup tools.
 8. **Firm branding and form templates** — one firm per deployment, editable in Settings; logo, letterhead and accent colour; template editor per form type; templates can be started from a firm's existing PDF forms.
@@ -75,6 +75,7 @@ As of 2026-11-19. The running record of how each piece was built is `docs/BUILD_
 | Pay applications: differences from the contractor's PDF explained by cause; the PDF's period and date taken; retainage rounded application by application | Live once pushed (2026-11-24); checked against production data read locally |
 | Help: a searchable how-to manual in the app (25 topics: drawings and manual, notebooks and observations, pay applications and schedule), pictures with arrows retaken from each build, "Show me" tours over the real screen; CI fails when a topic points at something the app no longer has | Live (2026-12-01); test browser only |
 | Schedule chart: a line added on the edge between two rows (lit on hover, opened as a milestone to type over); rows and headings dragged up and down into other headings; hand-added lines keep their place when the next issue is read | Live once pushed (2026-12-03); checked in a test browser only |
+| Pay applications rebuilt around the contractor's PDF: drop several at once; one review page (the math, billed this period with a % to certify per line, the amount); schedule-of-values changes between applications listed, nothing to match by hand; certify and sign on the PDF with a per-person signature (Settings → Signature) | Live once pushed (2026-12-03); checked in a test browser against UCA Pay Apps 9 and 10; migration 0062 not yet applied (the app works without it, keeping the signature in the browser until it is) |
 | AI access to project content | Planned |
 
 ## Decisions made

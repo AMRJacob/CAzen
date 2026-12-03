@@ -116,6 +116,24 @@ export async function setScheduledHere(payAppId: string, sovLineId: string, sche
   }
 }
 
+/** Every line of one application at once, as its PDF has them. */
+export async function setLinesMany(payAppId: string, rows: { id: string; this_period: number; stored: number; scheduled: number | null }[]): Promise<void> {
+  if (!rows.length) return
+  const { error } = await db()
+    .from('pay_app_lines')
+    .upsert(rows.map((r) => ({ pay_app_id: payAppId, sov_line_id: r.id, this_period: r.this_period, stored: r.stored, scheduled: r.scheduled })), { onConflict: 'pay_app_id,sov_line_id' })
+  if (error) throw error
+}
+
+/** Lines added to a schedule of values in one go; their ids come back in the order given. */
+export async function addSovLines(contractId: string, lines: { item_no: string | null; description: string; scheduled_value: number; sort: number }[]): Promise<string[]> {
+  if (!lines.length) return []
+  const { data, error } = await db().from('sov_lines').insert(lines.map((l) => ({ contract_id: contractId, ...l }))).select('id, sort')
+  if (error) throw error
+  const bySort = new Map(((data ?? []) as { id: string; sort: number }[]).map((r) => [Number(r.sort), r.id]))
+  return lines.map((l) => bySort.get(l.sort) ?? '')
+}
+
 /** Delete an application for payment; what was billed on it goes with it (the database cascades). */
 export async function removeApplication(id: string): Promise<void> {
   const { data, error } = await db().from('pay_apps').delete().eq('id', id).select('id')
@@ -125,6 +143,23 @@ export async function removeApplication(id: string): Promise<void> {
 
 export async function setApplication(id: string, patch: Partial<Application>): Promise<void> {
   const { error } = await db().from('pay_apps').update(patch).eq('id', id)
+  if (error) throw error
+}
+
+/** The database has not had migration 0062 yet: the column or table it adds is not there. */
+export const notMigrated = (e: unknown) => ['PGRST204', 'PGRST205', '42703', '42P01'].includes((e as { code?: string } | null)?.code ?? '')
+
+/**
+ * An application's review, with anything else to change on it in the same step. Until the
+ * database has the review column (migration 0062), the review is kept with what was read off the
+ * PDF instead — and read back from there — so reviewing and certifying work either way.
+ */
+export async function setReview(app: Application, review: import('./payReview').Review, patch: Partial<Application> = {}): Promise<void> {
+  const first = await db().from('pay_apps').update({ ...patch, review }).eq('id', app.id)
+  if (!first.error) return
+  if (!notMigrated(first.error)) throw first.error
+  const pdf = patch.pdf_read ?? app.pdf_read
+  const { error } = await db().from('pay_apps').update({ ...patch, ...(pdf ? { pdf_read: { ...pdf, review } } : {}) }).eq('id', app.id)
   if (error) throw error
 }
 

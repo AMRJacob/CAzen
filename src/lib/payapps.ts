@@ -104,6 +104,8 @@ export interface Application {
   moves?: Move[] | null
   /** What was read off the contractor's PDF, to set the arithmetic against (migration 0048). */
   pdf_read?: import('./payCompare').PdfRead | null
+  /** What whoever reviewed it decided: lines marked down, the amount, the signed PDF (migration 0062). */
+  review?: import('./payReview').Review | null
 }
 
 /** Scheduled value moved from one line to another on an application: an explanation, not a figure. */

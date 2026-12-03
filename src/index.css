@@ -4681,3 +4681,135 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 .gx-tools label.check { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
 .gx-row > .gx-tools { flex-wrap: wrap; row-gap: 4px; white-space: normal; }
 .psheet-fit { position: absolute; overflow: hidden; display: block; }
+
+/* ---------- Pay applications: drop, list, review (12/3) ---------- */
+.pay-drop { min-height: 96px; margin: 14px 0 6px; }
+.pay-first { margin: 4px 2px 0; }
+.pay-reading { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pay-reading li { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 7px 12px; border-radius: 8px; background: var(--wash); font-size: 13.5px; }
+.pay-reading li.done { background: var(--moss-soft); color: #3f5541; }
+.pay-reading li.failed { background: var(--danger-soft); color: var(--danger); }
+.pay-reading li.ask { background: #f8efd9; color: #6b5420; }
+.pay-reading-name { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.pay-reading-say { flex: 1; min-width: 160px; }
+.pay-reading-go { display: inline-flex; gap: 12px; }
+.pay-list { padding: 6px 10px; margin-top: 14px; }
+.pay-foot { display: flex; gap: 18px; margin-top: 14px; }
+.pay-more { margin-top: 14px; }
+.pay-more > .card { margin-top: 12px; }
+
+.payrev-table { width: 100%; border-collapse: collapse; }
+.payrev-table th { text-align: left; font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 8px 10px; }
+.payrev-table th.right { text-align: right; }
+.payrev-table td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.payrev-table tfoot td { font-weight: 500; border-top: 2px solid var(--line); }
+.payrev-item { color: var(--muted); width: 1%; white-space: nowrap; }
+.payrev-name .tag, .pay-apps .tag { margin-left: 8px; }
+.pay-apps tbody tr { cursor: pointer; }
+.pay-apps tbody tr:hover, .pay-apps tbody tr:focus-visible { background: var(--wash); outline: none; }
+.pay-apps td:first-child { font-size: 16px; }
+
+.payrev { display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
+.payrev-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 2px; }
+.payrev-tools { display: inline-flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.payrev-title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+.payrev-title h2 { margin: 0; font-size: 22px; font-weight: 500; }
+.payrev-figures { display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(3, minmax(150px, 1fr)); gap: 20px; align-items: start; }
+/* Beside the PDF, or on a narrow window: the figures two across, and the lines without their bars. */
+@container (max-width: 820px) {
+  .payrev-figures { grid-template-columns: 1fr 1fr; }
+  .payrev-ask { grid-column: 1 / -1; }
+  .payrev-issues li { flex-direction: column; gap: 6px; }
+  .payrev-table td, .payrev-table th { padding-left: 6px; padding-right: 6px; }
+}
+@media (min-width: 900px) { @container (max-width: 820px) {
+  .payrev-billed th:nth-child(3), .payrev-billed td:nth-child(3), .payrev-billed th:nth-child(5), .payrev-billed td.payrev-progress { display: none; }
+} }
+.payrev-ask { display: flex; flex-direction: column; gap: 2px; }
+.payrev-ask strong { font-size: 30px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.payrev-figures .pay-bar { margin: 4px 0 2px; }
+
+.payrev-step-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.payrev-step-head h3 { margin: 0; font-size: 16px; font-weight: 500; }
+.payrev-n { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.payrev-step.ok .payrev-n { border-color: var(--moss); color: var(--moss); }
+.payrev-verdict { font-size: 13px; padding: 2px 10px; border-radius: 10px; white-space: nowrap; }
+.payrev-verdict.ok { background: var(--moss-soft); color: #3f5541; }
+.payrev-verdict.look { background: #f8efd9; color: #6b5420; }
+.payrev-step p { margin: 6px 0; }
+.payrev-issues { list-style: none; margin: 4px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.payrev-issues li { display: flex; gap: 14px; align-items: baseline; justify-content: space-between; padding: 10px 14px; border-radius: 8px; background: #fbf5e6; border-left: 3px solid #d9b65c; }
+.payrev-issues li.read { background: var(--wash); border-left-color: var(--faint); }
+.payrev-issues li button { white-space: nowrap; flex: none; }
+.payrev-changes { margin-top: 8px; }
+.payrev-changes > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+.payrev-changes .payrev-table { margin-top: 6px; }
+
+.payrev-billed td { padding-top: 11px; padding-bottom: 11px; }
+.payrev-progress { width: 22%; min-width: 120px; }
+.payrev-bar { position: relative; display: block; height: 10px; border-radius: 5px; background: var(--wash); overflow: hidden; }
+.payrev-bar .was { position: absolute; left: 0; top: 0; bottom: 0; background: #b9c6b8; }
+.payrev-bar .now { position: absolute; top: 0; bottom: 0; background: var(--moss); }
+.payrev-says { white-space: nowrap; color: var(--muted); }
+.payrev-says strong { color: var(--ink); font-weight: 500; }
+.payrev-at { width: 108px; white-space: nowrap; }
+.payrev-at input.cell { width: 84px; padding: 5px 8px; }
+.payrev-at input.cell::placeholder { color: var(--faint); }
+.payrev-cut { display: block; font-size: 12px; color: var(--danger); margin-top: 2px; }
+.payrev-billed tr.cut td { background: #fdf8f6; }
+.payrev-table tr.flagged td:first-child { box-shadow: inset 3px 0 0 #d9b65c; }
+.payrev-all { margin-top: 10px; }
+.payrev-sheet { overflow-x: auto; margin-top: 8px; }
+.payrev-sheet .payrev-table { font-size: 13px; }
+.payrev-sheet td, .payrev-sheet th { padding: 5px 8px; white-space: nowrap; }
+.payrev-sheet td.payrev-name { white-space: normal; min-width: 180px; }
+.payrev-sheet tr:not(.moved) td { color: var(--muted); }
+.payrev-sheet tfoot td { color: var(--ink); }
+
+.payrev-certify { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.payrev-certify > .muted { flex: 1; min-width: 220px; }
+.payrev-certify-go { display: inline-flex; gap: 16px; align-items: center; }
+.payrev-certify-go .primary-lite { padding: 10px 20px; }
+
+/* Certifying on the PDF */
+.certify { position: fixed; inset: 0; z-index: 200; background: var(--paper); display: flex; flex-direction: column; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); gap: 10px; overflow: auto; }
+.certify-bar { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.certify-bar label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.certify-bar input { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); width: 170px; color: var(--ink); }
+.certify-bar input[aria-invalid="true"] { border-color: var(--danger); }
+.certify-size { display: inline-flex; align-items: center; gap: 6px; }
+.certify-size button { font-size: 18px; line-height: 1; padding: 2px 6px; }
+.certify-go { margin-left: auto; display: inline-flex; gap: 16px; align-items: center; }
+.certify-explain { display: flex; justify-content: space-between; gap: 14px; margin: 0; }
+.certify-sign { padding: 14px 18px; }
+.certify-page { flex: 1; min-height: 340px; display: flex; justify-content: center; overflow: hidden; }
+.certify-sheet { position: relative; container-type: size; flex: none; background: #fff; box-shadow: 0 2px 18px rgba(43, 45, 44, 0.14); align-self: flex-start; }
+.certify-sheet canvas { display: block; width: 100%; height: 100%; }
+.certify-mark { position: absolute; transform: translateY(-100%); cursor: grab; touch-action: none; user-select: none; outline: 1px dashed rgba(95, 122, 97, 0.55); outline-offset: 2px; border-radius: 2px; }
+.certify-mark:active { cursor: grabbing; }
+.certify-text { font-family: Helvetica, Arial, sans-serif; line-height: 1; white-space: nowrap; color: #1a2b6b; transform: translateY(calc(-100% + 0.2em)); }
+.certify-foot { margin: 0; text-align: center; }
+
+/* A signature */
+.sig-box { display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
+.sig-pad { width: 100%; height: 170px; border: 1px dashed var(--faint); border-radius: 8px; background: #fff linear-gradient(to bottom, transparent 74%, var(--line) 74%, var(--line) calc(74% + 1px), transparent calc(74% + 1px)); touch-action: none; cursor: crosshair; }
+.sig-shown { padding: 14px 18px; border: 1px solid var(--line); border-radius: 8px; background: #fff; align-self: flex-start; }
+.sig-shown img { display: block; max-width: 320px; max-height: 110px; }
+.sig-actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+
+@media (max-width: 899px) {
+  .payrev-figures { grid-template-columns: 1fr 1fr; }
+  .payrev-ask { grid-column: 1 / -1; }
+  .payrev-billed, .payrev-billed tbody, .payrev-billed tr, .payrev-billed td { display: block; }
+  .payrev-billed thead { display: none; }
+  .payrev-billed tr { border-top: 1px solid var(--line); padding: 10px 0; }
+  .payrev-billed td { border: 0; padding: 2px 0; display: flex; justify-content: space-between; gap: 14px; align-items: center; width: auto; }
+  .payrev-billed td::before { content: attr(data-label); color: var(--muted); font-size: 12.5px; }
+  .payrev-billed td.payrev-item { display: none; }
+  .payrev-billed td.payrev-name { display: block; font-weight: 500; }
+  .payrev-billed td.payrev-progress .payrev-bar { flex: 1; }
+  .payrev-issues li { flex-direction: column; gap: 6px; }
+  .pay-apps th:nth-child(2), .pay-apps td:nth-child(2) { display: none; }
+}
+.payrev-detail { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+@media (max-width: 899px) { .pay-drop.desk-only { display: none; } }

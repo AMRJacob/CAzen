@@ -25,6 +25,7 @@ import { r2Ready, storageUsage, type StorageUsage } from '../lib/files'
 import { useProject } from '../lib/project'
 import { FeedbackList } from '../components/Feedback'
 import { PREFS, usePref } from '../lib/prefs'
+import { SignatureBox } from '../components/SignatureBox'
 
 const SWATCHES = ['#5f7a61', '#4a6b82', '#8a6f4e', '#6b5b73', '#2f3a34', '#c8323a']
 
@@ -230,6 +231,10 @@ export default function Settings() {
         <TitleblockList firmId={firm.id} isAdmin={isAdmin} />
         <ViewPreferences />
       </div>
+      </Group>
+
+      <Group id="signature" title="Signature" hint="Yours alone — put on the pay applications you certify">
+      <SignatureBox />
       </Group>
 
       <Group id="storage" title="File storage" hint="How much is used, and the limits">
