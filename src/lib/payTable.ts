@@ -71,6 +71,8 @@ export interface TableRead {
   g702At?: Partial<Record<G702Key | CoKey, FigureAt>>
   /** Where the architect's certificate is filled in on the cover sheet: the amount, the signature and its date. */
   certAt?: CertAt
+  /** The rows were read from a picture of the page, not from words the PDF carries. */
+  scan?: boolean
   /** Lines of a description with no figures on them — a name run onto a second line — with the rows above and below. */
   wraps: { text: string; above: number | null; below: number | null }[]
 }

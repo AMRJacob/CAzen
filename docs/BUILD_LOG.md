@@ -106,7 +106,8 @@ Jacob, 11:04 (a screenshot of Application 6 on the old screen: line 1 read as $8
 - **A row figure a scan misread** (Pay App 6, line 65: balance 74.00 read as 874.00) is put right where
   the row's arithmetic and its column's printed total agree on which figure it is and what it should be
   (`mendFromTotals`, `payReview.ts`); a contractor's own slip breaks the row or the column, not both by
-  the same dollar, and is still reported.
+  the same dollar, and is still reported. Only on a scan proper — pages with no words of their own (`TableRead.scan`);
+  figures a PDF carries as words are the contractor's own and are never changed.
 - **Read again here, Pay Apps 5 through 10**: line 1 $8,000,000 and line 3 $9,682,671 on all six, line 9
   right on all six, every application carries on from the one before, and the only findings are stored
   material that the grand totals count as work this period — line 33 on 8 ($163,476), lines 23 and 60

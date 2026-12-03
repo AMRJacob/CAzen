@@ -112,12 +112,14 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
 {
   const tr = (item: string, name: string, v: [number, number, number, number, number, number], kind: 'line' | 'total' = 'line'): TableRow =>
     ({ page: 2, item: kind === 'line' ? item : null, name, kind, read: { C: v[0], D: v[1], E: v[2], F: v[3], G: v[4], H: v[5] }, value: { C: v[0], D: v[1], E: v[2], F: v[3], G: v[4], H: v[5] }, mended: [], text: name, y: Number(item) })
-  const table = (rows: TableRow[]): TableRead => ({ rows, pages: 1, missing: [], totals: [], wraps: [] })
+  const table = (rows: TableRow[], scan = true): TableRead => ({ rows, pages: 1, missing: [], totals: [], wraps: [], scan })
   const misread = sheetFromTable(table([tr('1', 'Sitework', [1000, 0, 400, 0, 400, 600]), tr('2', 'Specialties', [74, 0, 0, 0, 0, 874]), tr('3', 'Grand Totals', [1074, 0, 400, 0, 400, 674], 'total')]))
   assert.equal(misread.rows[1].H, 74)
   assert.deepEqual(checkMath(misread), [])
   const slip = sheetFromTable(table([tr('1', 'Sitework', [1000, 0, 400, 0, 400, 600]), tr('2', 'Specialties', [74, 0, 0, 0, 0, 874]), tr('3', 'Grand Totals', [1074, 0, 400, 0, 400, 1474], 'total')]))
   assert.equal(slip.rows[1].H, 874)
+  // Words the PDF carries are never mended: the same figures off a printed PDF are reported.
+  assert.equal(sheetFromTable(table([tr('1', 'Sitework', [1000, 0, 400, 0, 400, 600]), tr('2', 'Specialties', [74, 0, 0, 0, 0, 874]), tr('3', 'Grand Totals', [1074, 0, 400, 0, 400, 674], 'total')], false)).rows[1].H, 874)
   assert.match(checkMath(slip)[0].text, /Line 2: balance to finish isn’t scheduled value less completed and stored/)
 }
 console.log('payreview: ok')

@@ -93,12 +93,17 @@ export async function payText(
     }
     const fromPicture = readTable(seen.map((w) => w ?? []), seenSizes)
     ;(globalThis as { __payText?: unknown }).__payText = { fromOwn, fromPicture, seen }
-    let table = score(fromPicture) >= score(fromOwn) ? fromPicture : fromOwn
+    // A PDF that carries words on every page keeps them unless the picture reads strictly better:
+    // its figures are exact, and a sheet that does not add up may simply not add up.
+    let table = (own.every(Boolean) ? score(fromPicture) > score(fromOwn) : score(fromPicture) >= score(fromOwn)) ? fromPicture : fromOwn
     // The cover sheet's figures, dates and application number are taken from the file's own words
     // wherever it has them: they are exact, and a picture's reading of "$1,682,671.00" is not always.
     if (table === fromPicture) {
       table = {
         ...table,
+        // A scan proper: the sheet's pages carry no words of their own. (A printed PDF read from its
+        // picture because a row on it does not add up is still the contractor's own figures.)
+        ...(table.rows.some((r) => !own[r.page - 1]) ? { scan: true } : {}),
         ...(fromOwn.application ? { application: fromOwn.application } : {}),
         ...(fromOwn.periodTo ? { periodTo: fromOwn.periodTo } : {}),
         ...(fromOwn.appliedOn ? { appliedOn: fromOwn.appliedOn } : {}),

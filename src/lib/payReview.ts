@@ -78,7 +78,8 @@ export function sheetFromTable(table: TableRead): Sheet {
   }))
   const t = [...table.rows].reverse().find((r) => r.kind === 'total')
   const total = t ? Object.fromEntries(Object.entries(t.read).filter(([, v]) => v != null)) as Sheet['total'] : undefined
-  if (total) mendFromTotals(rows, total)
+  // Only a picture is misread; words the PDF carries are the contractor's own figures.
+  if (total && table.scan) mendFromTotals(rows, total)
   return { rows, ...(total ? { total } : {}), ...(table.g702 ? { cover: table.g702 } : {}), ...(table.missing.length ? { missing: table.missing } : {}) }
 }
 
