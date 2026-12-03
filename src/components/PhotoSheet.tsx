@@ -145,7 +145,7 @@ export function PhotoSheet({ project, state, onChange }: {
     const up = () => { window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', up) }
     window.addEventListener('pointermove', pm); window.addEventListener('pointerup', up)
   }
-  const autoHeight = (i: number) => onChange(withRows(handRows().map((r, n) => (n === i ? { ids: r.ids } : r))))
+  const autoHeight = (i: number) => onChange(withRows(handRows().map((r, n) => (n === i ? { ids: r.ids } : r))))  // back to showing its photographs whole
 
   const setItem = (path: string, change: Partial<SheetItem>) =>
     onChange({ ...state, items: state.items.map((i) => (i.path === path ? { ...i, ...change } : i)) })
@@ -198,7 +198,7 @@ export function PhotoSheet({ project, state, onChange }: {
               {waiting ? ` · opening ${waiting} more` : ''}
             </span>
           </div>
-          <p className="muted small">Click a photograph to crop it, caption it, or leave it out. Drag it to another place, or between rows for a row of its own; drag a row’s lower edge to make it taller or shorter.</p>
+          <p className="muted small">Click a photograph to crop it, caption it, or leave it out. Drag it to another place, or between rows for a row of its own; drag a row’s lower edge to make it taller or shorter — its photos trim evenly to keep the row across the page.</p>
 
           <div className={`psheet-pages${drag ? ' dragging' : ''}`} ref={pagesEl}>
             {Array.from({ length: pages }, (_, p) => (
@@ -215,10 +215,12 @@ export function PhotoSheet({ project, state, onChange }: {
                       <span className="psheet-photo" style={{
                         left: pct(b.px - b.x, b.w), top: pct(b.py - b.y, b.h), width: pct(b.pw, b.w), height: pct(b.ph, b.h),
                       }}>
-                        <img src={seen[b.id].url} alt="" data-photo={b.id} style={{
-                          width: `${100 / c.w}%`, height: `${100 / c.h}%`,
-                          left: `${-c.x / c.w * 100}%`, top: `${-c.y / c.h * 100}%`,
-                        }} />
+                        <span className="psheet-fit" style={{ left: pct(b.fx, b.pw), top: pct(b.fy, b.ph), width: pct(b.fw, b.pw), height: pct(b.fh, b.ph) }}>
+                          <img src={seen[b.id].url} alt="" data-photo={b.id} style={{
+                            width: `${100 / c.w}%`, height: `${100 / c.h}%`,
+                            left: `${-c.x / c.w * 100}%`, top: `${-c.y / c.h * 100}%`,
+                          }} />
+                        </span>
                       </span>
                       <span className="psheet-cap" style={{ top: pct(b.cy - b.y, b.h) }}>{captionOf(b.n, it.label)}</span>
                     </button>
@@ -226,7 +228,7 @@ export function PhotoSheet({ project, state, onChange }: {
                 })}
                 {rows.map((r, i) => r.page === p && (
                   <span key={`g${i}`} className="psheet-rowgrip" role="separator" aria-orientation="horizontal" aria-label={`Row ${i + 1} height`}
-                    title="Drag to make this row taller or shorter · double-click for its usual height"
+                    title="Drag to make this row taller or shorter (its photos trim to fit) · double-click to show them whole"
                     style={{ top: pct(top + r.y + r.total, PAGE_H), left: pct(SHEET.margin, PAGE_W), width: pct(PAGE_W - 2 * SHEET.margin, PAGE_W) }}
                     onPointerDown={(e) => startRow(e, i, r)} onDoubleClick={() => autoHeight(i)} />
                 ))}

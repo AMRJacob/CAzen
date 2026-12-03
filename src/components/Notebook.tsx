@@ -13,7 +13,7 @@ import { glowOf } from '../lib/tags'
 import { NoteBoard } from './NoteBoard'
 import { NoteSpread } from './NoteSpread'
 import { ArrangeMenu, CheckBlock, InFrame, PageGrid, shownBlocks, TextBlock, usePageLayout, useScreen } from './PageGrid'
-import { ADDED, BUILT_IN, COLS, holds, LABEL, ON, onOf, settle, SPREAD, spreadOf, widgetsForReport, type Block, type BlockKind, type Layout, type Widget, type Widgets } from '../lib/pageLayout'
+import { ADDED, BUILT_IN, COLS, holds, LABEL, ON, onOf, PHOTO_SHEET, sheetKept, settle, SPREAD, spreadOf, widgetsForReport, type Block, type BlockKind, type Layout, type Widget, type Widgets } from '../lib/pageLayout'
 import { tearOut } from '../lib/tearOut'
 import IssueForm from '../pages/IssueForm'
 import { usDate as usDateOf } from '../lib/templates/fields'
@@ -35,7 +35,7 @@ import { canRedo, canUndo, onHistory, record, recordDo, redo as redoStep, undo a
 import { readOutline } from '../lib/aiRevise'
 import { canLinkPages, REMOVED_EVENT } from '../lib/observations'
 import {
-  canHoldLocation, clockTime, coverOf, longDay, setVisit, shortDay, startVisit,
+  canHoldLocation, clockTime, coverOf, longDay, setVisit, setVisitWidget, shortDay, startVisit,
   canGroupPages, canHoldWidgets, type SiteVisit, type BookKind as VisitKind,
   PAGE_CHANGED,
 } from '../lib/visits'
@@ -535,6 +535,8 @@ function GroupExport({ kind, group, all, observations, onBack }: {
     ? usDateOf(new Date(`${first.visited_on}T12:00:00`))
     : `${usDateOf(new Date(`${first.visited_on}T12:00:00`))} – ${usDateOf(new Date(`${last.visited_on}T12:00:00`))}`
   const who = groupNames(pages)
+  // The photo table's arrangement is kept on the group's first page as made, whatever the order shown.
+  const keeper = [...group.pages].sort((a, b) => startOf(a as SiteVisit) - startOf(b as SiteVisit) || a.id.localeCompare(b.id))[0]
   const weather = pages.map((p) => p.weather?.trim()).find(Boolean)
   return (
     <article className="nb-paper nb-export">
@@ -563,6 +565,7 @@ function GroupExport({ kind, group, all, observations, onBack }: {
       {emptyNamed.length > 0 && <p className="notice nb-empty-warn">Left out — nothing under: {emptyNamed.join('; ')}.</p>}
       {kind === 'visit' && sketches === null ? <p className="muted">Getting the sketches ready…</p> : kind === 'visit' ? (
         <IssueForm key={`${group.id}:${pages.map((p) => p.id).join(',')}`} kind="field_report" sheetKey={`group:${group.id}`}
+          sheetStore={canHoldWidgets() ? { saved: sheetKept((keeper as SiteVisit).widgets), save: (sh) => { setVisitWidget(keeper.id, PHOTO_SHEET, { sheet: sh }).catch(() => { /* kept on this device meanwhile */ }) } } : undefined}
           photos={[...pages.flatMap((p) => p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '' }))), ...(sketches ?? [])]}
           observations={own}
           prefill={{
@@ -1102,6 +1105,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
         {empty.length > 0 && <p className="notice nb-empty-warn">Left out — nothing under {empty.length === 1 ? 'this category' : 'these categories'}: {empty.join(', ')}.</p>}
         {visit && sketch === undefined ? <p className="muted">Getting the sketch ready…</p> : visit ? (
           <IssueForm key={page.id} kind="field_report" sheetKey={page.id}
+            sheetStore={canHoldWidgets() ? { saved: sheetKept(page.widgets), save: (sh) => { setVisitWidget(page.id, PHOTO_SHEET, { sheet: sh }).catch(() => { /* kept on this device meanwhile */ }) } } : undefined}
             photos={[...page.photos.map((path) => ({ path, label: label(path) })), ...(sketch ? [{ path: sketch, label: 'Sketch', use: false }] : [])]}
             observations={own}
             prefill={{
@@ -1362,6 +1366,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
 function freshWidgets(w: Widgets | undefined): Widgets {
   const out: Widgets = {}
   for (const [id, v] of Object.entries(w ?? {})) {
+    if (id === PHOTO_SHEET) continue  // the day's photo table stays with its own report
     out[id] = 'items' in v ? { ...v, items: v.items.map((i) => ({ ...i, done: false })) }
       : 'agenda' in v ? { ...v, agenda: { ...v.agenda, old: v.agenda.old.map((i) => ({ ...i, done: false })), fresh: v.agenda.fresh.map((i) => ({ ...i, done: false })) } }
       : v

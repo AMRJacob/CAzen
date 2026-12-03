@@ -4680,3 +4680,4 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 .gx-row.gx-moving { opacity: 0.4; }
 .gx-tools label.check { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
 .gx-row > .gx-tools { flex-wrap: wrap; row-gap: 4px; white-space: normal; }
+.psheet-fit { position: absolute; overflow: hidden; display: block; }

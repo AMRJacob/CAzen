@@ -10,6 +10,8 @@ export interface SheetState {
   on: boolean; perRow: number; items: SheetItem[]
   /** Rows arranged by hand (12/3); none, and the rows are made by shape. */
   rows?: HandRow[] | null
+  /** When it was last changed, to tell the newer of two kept copies. */
+  at?: number
 }
 
 /** The dialog's state for a set of photographs, keeping what was decided about each before. */
@@ -28,5 +30,5 @@ export function sheetFor(photos: { path: string; label: string; use?: boolean }[
   // What was put in an order stays in it; photographs taken since go on the end.
   const order = new Map((kept?.items ?? []).map((i, n) => [i.path, n]))
   fresh.sort((a, b) => (order.get(a.path) ?? 1e6) - (order.get(b.path) ?? 1e6))
-  return { on: kept?.on ?? false, perRow: kept?.perRow ?? 2, items: fresh, ...(kept?.rows?.length ? { rows: kept.rows } : {}) }
+  return { on: kept?.on ?? false, perRow: kept?.perRow ?? 2, items: fresh, ...(kept?.rows?.length ? { rows: kept.rows } : {}), ...(kept?.at ? { at: kept.at } : {}) }
 }

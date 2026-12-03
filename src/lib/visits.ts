@@ -1,6 +1,7 @@
 import { db } from './supabase'
 import { today } from './dates'
 import { fieldDef } from './templates/fields'
+import { PHOTO_SHEET } from './pageLayout'
 import { all as localAll, get as localGet, put as localPut, remove as localRemove } from './offline/store'
 import { queue } from './offline/outbox'
 import { localFirst } from './offline/mirror'
@@ -174,10 +175,20 @@ export async function saveVisit(v: SiteVisit): Promise<void> {
 
 export async function setVisit(id: string, patch: Partial<Omit<SiteVisit, 'id' | 'project_id' | 'created_at'>>): Promise<void> {
   const had = await localGet<SiteVisit>('visits', id).catch(() => undefined)
+  // A page's blocks are saved whole from what the editor holds, which does not know of the report's
+  // photo table kept beside them (12/3); that is carried over, unless the change is to it.
+  const kept = (had?.widgets as Record<string, unknown> | null | undefined)?.[PHOTO_SHEET]
+  if (patch.widgets && kept !== undefined && !(PHOTO_SHEET in patch.widgets)) patch = { ...patch, widgets: { ...patch.widgets, [PHOTO_SHEET]: kept } as unknown as SiteVisit['widgets'] }
   if (had) await localPut('visits', { ...had, ...patch })
   await queue(had?.project_id ?? '', {
     kind: 'row.patch', table: 'site_visits', id, patch: { ...patch, updated_at: new Date().toISOString() },
   })
+}
+
+/** One of a page's widgets changed, against the page as it is kept now, so nothing else on it is lost. */
+export async function setVisitWidget(id: string, key: string, value: unknown): Promise<void> {
+  const had = await localGet<SiteVisit>('visits', id).catch(() => undefined)
+  await setVisit(id, { widgets: { ...(had?.widgets ?? {}), [key]: value } as SiteVisit['widgets'] })
 }
 
 export async function removeVisit(id: string): Promise<void> {

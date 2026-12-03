@@ -35,12 +35,15 @@ import { photosForPdf, sheetFor, type SheetState } from '../lib/photoSheetBytes'
 import { appendPhotoPages } from '../lib/templates/photoPages'
 import { remember, remembered } from '../lib/remembered'
 
+/** Where a report's photo table is kept: what was saved, and how to save it again. */
+export interface SheetStore { saved: unknown; save: (sheet: SheetState) => void }
+
 /** A photograph that could go in the report's photo table, and what it was labelled. */
 /** A photograph offered for the table behind a report; `use: false` offers it unticked (a sketch). */
 export interface ReportPhoto { path: string; label: string; use?: boolean }
 
 /** Fill in a form and download it on the firm's template. Most fields fill themselves in. */
-export default function IssueForm({ kind, prefill, photos, sheetKey, onIssued, observations }: {
+export default function IssueForm({ kind, prefill, photos, sheetKey, sheetStore, onIssued, observations }: {
   kind: FormKind
   /** A field report's observations, printed as ribbons under its body (Jacob, 12/1). */
   observations?: Observation[]
@@ -50,15 +53,17 @@ export default function IssueForm({ kind, prefill, photos, sheetKey, onIssued, o
   photos?: ReportPhoto[]
   /** What the table's crops and choices are remembered under — the page they belong to. */
   sheetKey?: string
+  /** Where the photo table's arrangement is kept with the report, to follow it to other devices. */
+  sheetStore?: SheetStore
   /** Told once the document has been issued and kept — a register that sent it here can move on. */
   onIssued?: () => void
 }) {
   return isConfigured
-    ? <SignedIn kind={kind} prefill={prefill} photos={photos} sheetKey={sheetKey} onIssued={onIssued} observations={observations} />
+    ? <SignedIn kind={kind} prefill={prefill} photos={photos} sheetKey={sheetKey} sheetStore={sheetStore} onIssued={onIssued} observations={observations} />
     : <Form kind={kind} brand={PLACEHOLDER_BRAND} layouts={{ general: defaultLayout('general'), [kind]: defaultLayout(kind) }} project={null} signer="" />
 }
 
-function SignedIn({ kind, prefill, photos, sheetKey, onIssued, observations }: { kind: FormKind; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; onIssued?: () => void; observations?: Observation[] }) {
+function SignedIn({ kind, prefill, photos, sheetKey, sheetStore, onIssued, observations }: { kind: FormKind; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; sheetStore?: SheetStore; onIssued?: () => void; observations?: Observation[] }) {
   const { firm } = useFirm()
   const { current } = useProject()
   const { session } = useAuth()
@@ -77,14 +82,14 @@ function SignedIn({ kind, prefill, photos, sheetKey, onIssued, observations }: {
     <>
       {current && <ProjectFolder project={current} compact />}
       <Form key={`${kind}-${current?.id ?? ''}`} kind={kind} brand={brand} layouts={layouts}
-        project={current} signer={signer} prefill={prefill} photos={photos} sheetKey={sheetKey} onIssued={onIssued} observations={observations} />
+        project={current} signer={signer} prefill={prefill} photos={photos} sheetKey={sheetKey} sheetStore={sheetStore} onIssued={onIssued} observations={observations} />
     </>
   )
 }
 
-function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey, onIssued, observations }: {
+function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey, sheetStore, onIssued, observations }: {
   kind: FormKind; brand: Brand; layouts: Record<string, Layout>; project: Project | null
-  signer: string; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; onIssued?: () => void
+  signer: string; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; sheetStore?: SheetStore; onIssued?: () => void
   observations?: Observation[]
 }) {
   // The report's observations as ribbons after its body, once their pictures are ready.
@@ -114,8 +119,20 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     return () => { gone = true }
   }, [project?.id, obsKey, brand.accent]) // eslint-disable-line react-hooks/exhaustive-deps
   const sheetAt = sheetKey ? `cazen.photoSheet.${sheetKey}` : null
-  const [sheet, setSheet] = useState<SheetState>(() => sheetFor(photos ?? [], sheetAt ? remembered<SheetState>(sheetAt) : null))
-  const changeSheet = (next: SheetState) => { setSheet(next); if (sheetAt) remember(sheetAt, next) }
+  // Kept with the report when it can be (Jacob, 12/3: save the arrangement), and on this device too.
+  const [sheet, setSheet] = useState<SheetState>(() => {
+    const there = sheetStore?.saved as SheetState | null, here = sheetAt ? remembered<SheetState>(sheetAt) : null
+    return sheetFor(photos ?? [], there && (!here || (there.at ?? 0) > (here.at ?? 0)) ? there : here)
+  })
+  const sheetSave = useRef<number>(0)
+  const changeSheet = (changed: SheetState) => {
+    const next = { ...changed, at: Date.now() }
+    setSheet(next)
+    if (sheetAt) remember(sheetAt, next)
+    // A row's height is dragged in many small steps; what it settles at is what is sent.
+    window.clearTimeout(sheetSave.current)
+    if (sheetStore) sheetSave.current = window.setTimeout(() => sheetStore.save(next), 600)
+  }
   // Captions written on the page while this is open print too (12/1).
   const photoKey = (photos ?? []).map((p) => `${p.path}=${p.label}`).join('|')
   useEffect(() => { setSheet((was) => sheetFor(photos ?? [], was)) }, [photoKey]) // eslint-disable-line react-hooks/exhaustive-deps

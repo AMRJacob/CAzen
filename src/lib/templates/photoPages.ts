@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { PDFDocument, StandardFonts, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb } from 'pdf-lib'
 import { captionOf, layOut, type HandRow, type SheetBox } from '../photoSheet'
 import { PAGE_H, PAGE_W } from './types'
 import { safe, wrap } from './render'
@@ -65,7 +65,13 @@ export async function appendPhotoPages(report: Uint8Array, photos: PagePhoto[], 
       const X = SHEET.margin + b.x, Y = PAGE_H - top - b.y
       page.drawRectangle({ x: X, y: Y - b.h, width: b.w, height: b.h, borderColor: rule, borderWidth: 0.5 })
       const img = images.get(b.id)
-      if (img) page.drawImage(img, { x: SHEET.margin + b.px, y: PAGE_H - top - b.py - b.ph, width: b.pw, height: b.ph })
+      if (img) {
+        // Drawn whole and cut to its cell, so a row higher or lower than its shapes trims evenly.
+        const cx = SHEET.margin + b.px, cy = PAGE_H - top - b.py - b.ph
+        page.pushOperators(pushGraphicsState(), rectangle(cx, cy, b.pw, b.ph), clip(), endPath())
+        page.drawImage(img, { x: cx + b.fx, y: cy + (b.ph - b.fy - b.fh), width: b.fw, height: b.fh })
+        page.pushOperators(popGraphicsState())
+      }
       const lines = wrap(text(b.n, b.id), font, SHEET.size, b.pw)
       lines.forEach((l, i) => {
         const w = font.widthOfTextAtSize(l, SHEET.size)

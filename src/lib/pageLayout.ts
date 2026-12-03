@@ -206,7 +206,16 @@ export type Widget = { title?: string; text: string } | { title?: string; items:
   | { title?: string; spread: Record<string, Spot> }
   /** `_punch`: a punch list's own settings — whether it is kept by building (Jacob, 12/1). */
   | { title?: string; buildings: boolean; numbers?: Record<string, number>; last?: number; seq?: string[]; fields?: { label: string; value: string }[] }
+  /** `_photos`: the field report's photo table as arranged — rows, order, crops — kept with its first page (12/3). */
+  | { title?: string; sheet: unknown }
 export type Widgets = Record<string, Widget>
+
+/** The photo table kept on a page, or none. */
+export const PHOTO_SHEET = '_photos'
+export const sheetKept = (w: Widgets | undefined): unknown => {
+  const x = w?.[PHOTO_SHEET]
+  return x && 'sheet' in x ? x.sheet : null
+}
 
 /** The page's own list of shown blocks, kept with what it holds; none on a page from before. */
 export const ON = '_on'

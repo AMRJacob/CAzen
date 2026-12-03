@@ -11,6 +11,14 @@ from it.
 
 ---
 
+## 2026-12-03 — Photo table: kept with the report, every row across the page
+
+- **Kept with the report.** The photo table as arranged (rows, order, heights, crops, captions, left-out photos) is saved on the report's page in `widgets._photos`, through the outbox, as well as on the device, so it follows the report to another computer or phone. The newer of the two copies is used. Saving a page's blocks carries it over (`setVisit`), so editing the page doesn't lose it, and a page carried forward to a new day doesn't take it with it.
+- **Every row spans the table, margin to margin** (Jacob's screenshot: a row of four portraits sat narrower than the rows above). The photos in a row share its width in proportion to their shapes and stand at one height. The automatic rows are weighed with that in mind, so the last photo isn't left alone and huge. A row dragged taller or shorter than its photos' own height keeps the full width, and each photo is trimmed evenly to its cell, in the preview and the PDF (clipped in the PDF). Double-click a row's edge to show its photos whole again. The squeeze that shrank a page's rows to take one more is gone, since it would now trim photos.
+- Checks: `checks/handrows.test.ts` (rows span at 1–4 across, trimmed evenly, whole at their own height), `checks/t_handrows.py` (saved to the report, opened on another device with the same order).
+
+---
+
 ## 2026-12-03 — Photo table arranged by hand
 
 On the field report's site photo pages, a photograph can be dragged to another place in its row, into another row, or between rows for a row of its own, which stands larger. A row's lower edge drags it taller or shorter, from 36 pt up to the height at which its photographs fill the width; double-click puts the height back. Once anything is arranged by hand, every row is kept as drawn, and photographs added later are laid out by shape after them. "Rows arranged by hand · back to automatic" undoes it, as does choosing how many go across a row. The preview and the PDF use the same layout. With a finger or pencil, hold a photograph a moment before dragging, so a swipe still scrolls. Checks: `checks/handrows.test.ts`, `checks/t_handrows.py`.
