@@ -13,7 +13,7 @@ from it.
 
 ## 2026-12-03 — Letterhead red and bars
 
-- AMR's accent colour was #C8323A, a darker red than the logo's #FF0000 (sampled from the logo ring). Set to #FF0000 in the firm's settings; every letterhead's title and bars use it.
+- AMR's accent colour was #C8323A. Set to AMR Red, #ED2124 (RGB 237/33/36, CMYK 0/99/100/0), from AMR's 2024 Brand Graphic Standards, in the firm's settings; every letterhead's title and bars use it. (For a few minutes it was #FF0000, sampled from the logo file, which is itself pure red rather than the standard.)
 - Template lines print as filled bars, not strokes (Jacob: the title block's wide vertical line wasn't printing). Drawn directly they were 3.6 pt, but a viewer with line weights turned off (Bluebeam, Acrobat) shows every stroke as a hairline, which is what his screenshot shows for both bars. A filled shape keeps its width in any viewer. Same place and size as before.
 
 ---
