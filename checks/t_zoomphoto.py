@@ -1,4 +1,5 @@
-"""Zooming into a notebook photograph at a desk: wheel about the pointer, drag, double-click, buttons, never off its frame."""
+"""Zooming into a notebook photograph at a desk: a click zooms in where it lands (12/3), drag pans, wheel about the pointer,
+buttons and Escape go back, never off its frame."""
 from common import *
 import base64
 from PIL import Image, ImageDraw
@@ -17,6 +18,12 @@ with sync_playwright() as p:
     pg.locator('.nb-gallery button, .nb-z-photos button.nb-thumb, .nb-z-photos li button').first.click(); pg.wait_for_selector('.zp'); pg.wait_for_timeout(400)
     tf=lambda: pg.locator('.zp-in').evaluate('e=>e.style.transform')
     bb=pg.locator('.zp').bounding_box(); cx,cy=bb['x']+bb['width']*0.7,bb['y']+bb['height']*0.3
+    pg.mouse.click(cx,cy); pg.wait_for_timeout(150)
+    print('one click (the magnifying glass):', tf(), '|', pg.inner_text('.zp-tools span'), '| cursor now:', pg.locator('.zp').evaluate('e=>getComputedStyle(e).cursor'))
+    pg.mouse.down(); pg.mouse.move(cx-150,cy+90,steps=6); pg.mouse.up(); pg.wait_for_timeout(100)
+    print('then dragged — panned, not zoomed further:', tf(), '|', pg.inner_text('.zp-tools span'))
+    pg.mouse.click(cx,cy); print('another click:', pg.inner_text('.zp-tools span'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(150); print('Escape:', tf(), '| viewer still open:', pg.locator('.photo-viewer').count()==1)
     pg.mouse.move(cx,cy)
     for _ in range(5): pg.mouse.wheel(0,-100); pg.wait_for_timeout(40)
     print('wheel in:', tf(), '|', pg.inner_text('.zp-tools span'))
@@ -25,7 +32,6 @@ with sync_playwright() as p:
     for _ in range(3): pg.mouse.down(); pg.mouse.move(cx+3000,cy+3000,steps=4); pg.mouse.up()
     print('dragged far — kept in frame:', tf())
     pg.click('.zp-tools button:has-text("Fit")'); print('fit:', tf())
-    pg.mouse.dblclick(cx,cy); print('double-click:', tf(), pg.inner_text('.zp-tools span')); pg.mouse.dblclick(cx,cy); print('again:', tf())
     pg.click('.zp-tools button[aria-label="Zoom in"]'); print('+ :', pg.inner_text('.zp-tools span'))
     print('label still there:', pg.locator('.nb-light-row input').input_value(), '| errors', errs)
     b.close()

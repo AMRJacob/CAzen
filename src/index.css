@@ -3878,6 +3878,7 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 /* ---------- A photograph that can be zoomed (ZoomPhoto.tsx) ---------- */
 .zp { position: relative; overflow: hidden; touch-action: none; line-height: 0; border-radius: 6px; cursor: zoom-in; user-select: none; -webkit-user-select: none; }
 .zp.zoomed { cursor: grab; }
+.zp.zoomed.full { cursor: grab; }
 .zp.zoomed:active { cursor: grabbing; }
 .zp-in { transform-origin: 0 0; will-change: transform; }
 .zp-in img { -webkit-user-drag: none; user-select: none; }
