@@ -11,6 +11,13 @@ from it.
 
 ---
 
+## 2026-12-03 — Letterhead red and bars
+
+- AMR's accent colour was #C8323A, a darker red than the logo's #FF0000 (sampled from the logo ring). Set to #FF0000 in the firm's settings; every letterhead's title and bars use it.
+- Template lines print as filled bars, not strokes (Jacob: the title block's wide vertical line wasn't printing). Drawn directly they were 3.6 pt, but a viewer with line weights turned off (Bluebeam, Acrobat) shows every stroke as a hairline, which is what his screenshot shows for both bars. A filled shape keeps its width in any viewer. Same place and size as before.
+
+---
+
 ## 2026-12-03 — Photo table: kept with the report, every row across the page
 
 - **Kept with the report.** The photo table as arranged (rows, order, heights, crops, captions, left-out photos) is saved on the report's page in `widgets._photos`, through the outbox, as well as on the device, so it follows the report to another computer or phone. The newer of the two copies is used. Saving a page's blocks carries it over (`setVisit`), so editing the page doesn't lose it, and a page carried forward to a new day doesn't take it with it.

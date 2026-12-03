@@ -426,9 +426,12 @@ function drawEl(c: Ctx, el: El, flowSlice?: RichLine[]) {
         ...(el.stroke !== 'none' ? { borderColor: c.colors[el.stroke], borderWidth: el.lineWidth } : { borderWidth: 0 }),
       })
     case 'line':
+      // Drawn as a filled bar, not a stroke (Jacob, 12/3: the title block's bars printed as hairlines).
+      // A viewer showing strokes without their weight (Bluebeam's and Acrobat's "line weights" off)
+      // thins every stroke to a hairline; a filled shape keeps its width whatever the viewer.
       return el.w >= el.h
-        ? c.page.drawLine({ start: { x: el.x, y: pdfY(el.y + el.h / 2) }, end: { x: el.x + el.w, y: pdfY(el.y + el.h / 2) }, thickness: el.lineWidth, color: c.colors[el.stroke] })
-        : c.page.drawLine({ start: { x: el.x + el.w / 2, y: pdfY(el.y) }, end: { x: el.x + el.w / 2, y: pdfY(el.y + el.h) }, thickness: el.lineWidth, color: c.colors[el.stroke] })
+        ? c.page.drawRectangle({ x: el.x, y: pdfY(el.y + el.h / 2) - el.lineWidth / 2, width: el.w, height: el.lineWidth, color: c.colors[el.stroke], borderWidth: 0 })
+        : c.page.drawRectangle({ x: el.x + el.w / 2 - el.lineWidth / 2, y: pdfY(el.y + el.h), width: el.lineWidth, height: el.h, color: c.colors[el.stroke], borderWidth: 0 })
     case 'logo': {
       if (!c.logo) return
       const r = Math.min(el.w / c.logo.width, el.h / c.logo.height)
