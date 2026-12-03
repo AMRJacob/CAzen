@@ -111,8 +111,12 @@ function mendFromTotals(rows: SheetRow[], total: NonNullable<Sheet['total']>): v
 // ── the checks ──
 
 export interface Issue {
-  /** math: the application does not add up. carry: it does not follow the one before. read: the reader could not be sure. */
-  kind: 'math' | 'carry' | 'read'
+  /**
+   * math: the application does not add up. carry: it does not follow the one before. read: the
+   * reader could not be sure. note: worth knowing, but no dollar is wrong — the money comes to the
+   * same either way.
+   */
+  kind: 'math' | 'carry' | 'read' | 'note'
   text: string
   /** The figures behind it, for whoever wants them. */
   detail?: string
@@ -180,10 +184,16 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
       const moved = r2(f.added - f.printed)
       // Which rows: the ones carrying stored material, when it is stored material the totals leave out.
       const exact = moved > 0 ? rows.filter((r) => r.F > 0) : []
+      // Not a wrong dollar: the row and the total put the same money in different columns, and
+      // completed-and-stored, retainage and the amount due come out the same either way.
+      const who = exact.length && exact.length <= 8 ? list(exact) : 'The rows'
+      const one = exact.length === 1
       out.push({
-        kind: 'math',
-        text: `${exact.length && exact.length <= 8 ? list(exact) : 'The rows'} ${exact.length === 1 ? 'shows' : 'show'} ${usd(Math.abs(moved))} as ${moved > 0 ? 'stored material' : 'work this period'}, but the grand total counts it as ${moved > 0 ? 'work this period' : 'stored material'}.`,
-        detail: `This period: total ${usd(e.printed)}, rows add to ${usd(e.added)}. Stored: total ${usd(f.printed)}, rows add to ${usd(f.added)}.`,
+        kind: 'note',
+        text: moved > 0
+          ? `${who} ${one ? 'lists' : 'list'} ${usd(moved)} as stored material; the grand total row still counts it as work this period.`
+          : `The rows list ${usd(-moved)} as work this period; the grand total row counts it as stored material.`,
+        detail: `Same money, different column: the total completed and stored (${usd(t.G ?? sum(rows.map((r) => r.G)))}) and the amount due are not affected. Column totals as printed — this period ${usd(e.printed)}, stored ${usd(f.printed)}; as the rows add up — this period ${usd(e.added)}, stored ${usd(f.added)}.`,
         ...at(exact.length <= 8 ? exact : []),
       })
       off.splice(off.indexOf(e), 1); off.splice(off.indexOf(f), 1)
@@ -416,6 +426,30 @@ export function billedLines(sheet: Sheet, before?: Sheet | null): Progress[] {
     if (near(r.E, 0, 0.005) && near(newStored, 0, 0.005)) return
     const pctOf = (n: number) => (r.C > 0 ? (n / r.C) * 100 : 0)
     out.push({ index, row: r, before: pctOf(r.G - r.E - newStored), now: pctOf(r.G), asked: r2(r.E + newStored) })
+  })
+  return out
+}
+
+/** A line with material in storage now, or that had some on the application before. */
+export interface Stored {
+  index: number
+  row: SheetRow
+  /** In storage on the application before (0 where there is none, or the line is new). */
+  was: number
+  now: number
+  /** Stored for the first time or added to; still there unchanged; partly or wholly gone into the work. */
+  change: 'new' | 'more' | 'same' | 'less' | 'gone'
+}
+
+/** Every line with stored material on this application or the one before: what has to be seen in storage, and what should now be in the work. */
+export function storedLines(sheet: Sheet, before?: Sheet | null): Stored[] {
+  const pair = before ? pairRows(sheet.rows, before.rows) : null
+  const out: Stored[] = []
+  sheet.rows.forEach((r, index) => {
+    const was = pair && pair[index] >= 0 ? before!.rows[pair[index]].F : 0
+    if (near(r.F, 0, 0.005) && near(was, 0, 0.005)) return
+    const change: Stored['change'] = near(was, 0, 0.005) ? 'new' : near(r.F, 0, 0.005) ? 'gone' : near(r.F, was, 0.005) ? 'same' : r.F > was ? 'more' : 'less'
+    out.push({ index, row: r, was, now: r.F, change })
   })
   return out
 }

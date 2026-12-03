@@ -117,6 +117,30 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 12:45 CST (stored materials on their own; the column mismatch said plainly)
+
+Jacob, 12:14, on Pay App 8 live: stored materials need verifying too, and need to be seen to be looked
+for; and the finding about line 33 didn't say what, if anything, was wrong.
+
+- **Stored materials** — a block of its own under Billed this period, shown whenever a line has material
+  in storage now or had on the application before: item, description, stored on the last application,
+  stored now, and what happened since — *Newly stored*, *more stored*, *Still in storage*, *out of
+  storage*, or *No longer stored — now counted as work completed*. Its heading gives the dollars in
+  storage and on how many lines. In the billed lines the tag now carries the amount ("$163,476 stored").
+  (`storedLines`, `payReview.ts`.)
+- **The line 33 finding** was true but read like an error in the money. It is not one: the row lists
+  $163,476 as stored material, the grand total row still counts it as work this period, and the total
+  completed and stored, retainage and amount due are the same either way (on the PDF the row was
+  edited by hand and the totals row left as printed). It is now a **note**, in grey, worded "Line 33
+  lists $163,476 as stored material; the grand total row still counts it as work this period. Same
+  money, different column: the total completed and stored and the amount due are not affected…", with
+  both sets of column totals. Notes are not counted in "n to look at"; the heading shows "Adds up" with
+  "1 note" beside it, and the list shows "Adds up — to certify".
+
+`payreview.test.ts` (the note; stored lines new / gone).
+
+---
+
 # Checkpoint — 2026-12-03, 12:30 CST (the full sheet banded, changed rows in yellow, the sheet's own headings; "RN1")
 
 Jacob, 11:53 and 11:57.

@@ -11,7 +11,7 @@ import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
 import { removeApplication, setReview as keepReview } from '../lib/payappsDb'
 import {
-  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, rowKey, scheduleChanges, sectionsOf,
+  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, rowKey, scheduleChanges, sectionsOf, storedLines,
   type Before, type Rates, type Review, type Sheet,
 } from '../lib/payReview'
 import type { Project } from '../lib/types'
@@ -57,7 +57,11 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const carry = useMemo(() => (before ? checkCarry(sheet, before) : []), [sheet, before])
   const changes = useMemo(() => (before ? scheduleChanges(sheet, before.sheet) : null), [sheet, before])
   const billed = useMemo(() => billedLines(sheet, before?.sheet), [sheet, before])
-  const issues = [...math, ...carry]
+  const found = [...math, ...carry]
+  // What needs looking at, and what is only worth knowing (no dollar is wrong).
+  const issues = found.filter((i) => i.kind !== 'note')
+  const notes = found.filter((i) => i.kind === 'note')
+  const inStorage = useMemo(() => storedLines(sheet, before?.sheet), [sheet, before])
   // The sheet's own headings — scopes, change orders — where it has them.
   const sections = useMemo(() => sectionsOf(sheet), [sheet])
   const [openSection, setOpenSection] = useState<number | null>(null)
@@ -178,7 +182,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const billedNow = billed.reduce((n, p) => n + p.asked, 0)
   const storedNow = billed.reduce((n, p) => n + Math.max(0, p.asked - p.row.E), 0)
   const workNow = billedNow - storedNow
-  const flagged = new Set(issues.flatMap((i) => i.rows ?? []))
+  const flagged = new Set(found.flatMap((i) => i.rows ?? []))
   const sectionHead = new Set(sections.map((x) => x.heading).filter((x): x is number => x != null))
   const asked = (app.pdf_read?.appliedOn ?? app.applied_on) || app.period_to
 
@@ -258,13 +262,16 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
           <span className={`payrev-verdict ${issues.length ? 'look' : 'ok'}`}>
             {source === 'hand' ? 'Worked out by CAzen' : issues.length ? `${issues.length} to look at` : '✓ Adds up'}
           </span>
+          <span className="muted small">
+            {source === 'pdf' && notes.length > 0 && (notes.length === 1 ? '1 note' : `${notes.length} notes`)}
+          </span>
         </div>
         {source === 'pdf' && !issues.length && (
-          <p className="muted small">Every row, the column totals and the cover sheet agree{before ? `, and it carries on from Application ${before.number}` : ''}.</p>
+          <p className="muted small">{notes.length ? 'The money adds up on every row and on the cover sheet' : 'Every row, the column totals and the cover sheet agree'}{before ? `, and it carries on from Application ${before.number}` : ''}.</p>
         )}
-        {issues.length > 0 && (
+        {found.length > 0 && (
           <ul className="payrev-issues">
-            {issues.map((i, k) => (
+            {[...issues, ...notes].map((i, k) => (
               <li key={k} className={i.kind}>
                 <span>{i.text}{i.detail && <span className="payrev-detail">{i.detail}</span>}</span>
                 {pdfPath && <button className="link" onClick={() => void show(i.page ?? 1)}>Show on the PDF</button>}
@@ -321,7 +328,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
                   return (
                     <tr key={key} className={`${cut ? 'cut' : ''}${flagged.has(p.index) ? ' flagged' : ''}`}>
                       <td className="mono payrev-item">{p.row.item}</td>
-                      <td className="payrev-name">{p.row.name}{p.row.F > 0 && <span className="tag muted" title={`${money(p.row.F)} of it is stored material`}>stored</span>}</td>
+                      <td className="payrev-name">{p.row.name}{p.row.F > 0 && <span className="tag payrev-stored-tag" title="Stored material, not yet in the work">{money(p.row.F)} stored</span>}</td>
                       <td className="right mono" data-label="Scheduled"><Money n={p.row.C} /></td>
                       <td className="right mono" data-label="This period"><Money n={p.asked} strong /></td>
                       <td className="payrev-progress" data-label="Progress">
@@ -347,6 +354,29 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
               </tbody>
             </table>
           </>
+        )}
+        {inStorage.length > 0 && (
+          <div className="payrev-stored" data-help="pay-stored">
+            <h4>Stored materials <span className="muted small">{(() => { const n = inStorage.filter((x) => x.now > 0); return n.length ? `${money(n.reduce((a, x) => a + x.now, 0))} in storage on ${n.length === 1 ? 'one line' : `${n.length} lines`}` : 'none in storage now' })()}</span></h4>
+            <table className="payrev-table">
+              <thead><tr><th>Item</th><th>Description</th>{before && <th className="right">Stored on {before.number}</th>}<th className="right">Stored now</th><th>Since the last application</th></tr></thead>
+              <tbody>
+                {inStorage.map((x) => (
+                  <tr key={x.index} className={x.now > 0 ? 'in' : 'out'}>
+                    <td className="mono payrev-item">{x.row.item}</td><td>{x.row.name}</td>
+                    {before && <td className="right mono"><Money n={x.was} /></td>}
+                    <td className="right mono"><Money n={x.now} strong={x.now > 0} /></td>
+                    <td>{!before ? 'In storage'
+                      : x.change === 'new' ? <span className="payrev-stored-new">Newly stored</span>
+                        : x.change === 'more' ? <span className="payrev-stored-new">{money(x.now - x.was)} more stored</span>
+                          : x.change === 'same' ? 'Still in storage'
+                            : x.change === 'less' ? `${money(x.was - x.now)} out of storage`
+                              : 'No longer stored — now counted as work completed'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {sections.length > 0 && (
           <div className="payrev-sections" data-help="pay-sections">
