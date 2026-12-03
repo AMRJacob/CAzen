@@ -18,6 +18,7 @@ import { afterIssue, diffSchedule, finishSlip, summary, type Change, type Line }
 import { keepVersion, listVersions, VersionsNotSetUp, type ScheduleVersion } from '../lib/scheduleVersions'
 import { usDate } from '../lib/dates'
 import { suggestLines } from '../lib/scheduleRead'
+import { issueOrder, makeRoom, moveBlock } from '../lib/scheduleMove'
 
 /**
  * The construction schedule.
@@ -99,6 +100,40 @@ export default function Schedule() {
     }
   }
 
+  /** Save what moving or making room changed, a few lines at a time. */
+  async function savePatches(patches: Map<string, { sort?: number; level?: number }>) {
+    const list = [...patches]
+    for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map(([id, patch]) => setActivity(id, patch)))
+  }
+
+  /** A new activity before `activities[at]`: a milestone dated today until it is told otherwise. */
+  async function insertAt(at: number, level: number): Promise<Activity | null> {
+    if (!projectId || !activities) return null
+    const room = makeRoom(activities, at, 1)
+    try {
+      const made = await addActivity({
+        project_id: projectId, contract_id: data?.contract.id ?? null, name: 'New activity', is_heading: false,
+        starts_on: today(), ends_on: today(), sort: room.sorts[0], level,
+      })
+      setActivities((all) => [...(all ?? []).map((a) => (room.renumbered.has(a.id) ? { ...a, sort: room.renumbered.get(a.id)! } : a)), made].sort((a, b) => a.sort - b.sort))
+      await savePatches(new Map([...room.renumbered].map(([id, sort]) => [id, { sort }])))
+      return made
+    } catch (e) {
+      if (e instanceof ScheduleNotSetUp) setNeedsSetUp(true)
+      else { setError(message(e)); load() }
+      return null
+    }
+  }
+
+  /** A line, with what is under it, taken to before `activities[at]`. */
+  function move(i: number, at: number, level: number) {
+    if (!activities) return
+    const m = moveBlock(activities, i, at, level)
+    if (!m.patches.size) return
+    setActivities(m.rows)
+    savePatches(m.patches).catch((e) => { setError(message(e)); load() })
+  }
+
   /** What was read from the contractor's schedule: new rows in one request, known ones updated. */
   async function keepImport(r: ImportResult) {
     if (!projectId) return
@@ -108,15 +143,18 @@ export default function Schedule() {
     const snapshot = afterIssue(before, r.issue.rows)
     // The schedule takes the order this issue prints its rows in — an outline means nothing out
     // of order. Rows already there that this issue does not have keep their order, after it.
+    // A row this issue does not have — one added by hand, or dropped by the contractor — stays
+    // behind the row it followed.
     const at = new Map<string, number>(), addAt = new Map<number, number>()
-    r.order.forEach((o, i) => { if ('id' in o) at.set(o.id, (i + 1) * 10); else addAt.set(o.add, (i + 1) * 10) })
-    const after = (r.order.length + 1) * 10
-    const rest = (activities ?? []).filter((a) => !at.has(a.id)).sort((a, b) => a.sort - b.sort)
-    rest.forEach((a, k) => at.set(a.id, after + k * 10))
+    const inIssue = new Set(r.order.flatMap((o) => ('id' in o ? [o.id] : [])))
+    const seq = issueOrder((activities ?? []).map((a) => a.id), r.order)
+    seq.forEach((o, i) => { if ('id' in o) at.set(o.id, (i + 1) * 10); else addAt.set(o.add, (i + 1) * 10) })
+    const after = (seq.length + 1) * 10
+    const rest = (activities ?? []).filter((a) => !inIssue.has(a.id))
     const made = await addActivities(r.add.map((a, i) => ({
       project_id: projectId, contract_id: data?.contract.id ?? null,
       name: a.name, is_heading: a.is_heading, starts_on: a.starts_on, ends_on: a.ends_on,
-      percent: a.percent, sort: addAt.get(i) ?? after + rest.length * 10 + i, lines: a.lines,
+      percent: a.percent, sort: addAt.get(i) ?? after + i * 10, lines: a.lines,
       level: a.level ?? 0, ref: a.no ?? null,
     })))
     const patched = new Map(r.update.map((u) => [u.id, { ...u.patch, sort: at.get(u.id)! }]))
@@ -212,14 +250,14 @@ export default function Schedule() {
             {!activities.length ? <p className="muted small">Nothing in the schedule yet.</p> : (
               <>
                 <p className="muted small">
-                  Right-click a line to change it.
+                  Click the edge between two lines to add one there. Drag a line up or down to move it, with what is under it. Right-click a line to change it.
                   {data && untied > 0 && (
                     <> {untied} {untied === 1 ? 'activity is' : 'activities are'} not yet tied to pay lines and so {untied === 1 ? 'is' : 'are'} not compared below. <button className="link" data-help="sched-ties" onClick={suggestTies}>Suggest ties from the names</button></>
                   )}
                 </p>
                 <Gantt activities={activities} today={today()} foldKey={projectId ? `cazen.schedule.fold.${projectId}` : undefined}
                   linesOf={(a) => (a.lines.length ? `${lineName(a.lines[0])}${a.lines.length > 1 ? ` +${a.lines.length - 1}` : ''}` : 'none')}
-                  onChange={change}
+                  onChange={change} onInsert={insertAt} onMove={move}
                   onCovers={(id) => setPicking(picking === id ? null : id)}
                   onRemove={(id) => {
                     setActivities((all) => (all ?? []).filter((x) => x.id !== id))

@@ -84,6 +84,8 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_sched.py         # read a scanned schedule (scan.pdf), tie it to pay lines, keep it
     node --experimental-strip-types notes.test.ts      # where a typed note is filed
     node --experimental-strip-types schedule.test.ts   # the schedule reader and the tie suggestions
+    python3 t_schedmove.py                          # schedule chart: click an edge to add a line there; drag lines and headings between categories
+    node --experimental-strip-types schedmove.test.ts  # where a moved or added schedule line goes, and what is saved for it
     node --experimental-strip-types sov.test.ts   # the schedule-of-values reader
 
 Needs Python Playwright and Chrome. Screenshots are written beside the scripts and are not kept.

@@ -4668,3 +4668,15 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 .psheet-rowgrip:hover::after { opacity: 1; }
 .psheet-pages.dragging .psheet-rowgrip { pointer-events: none; }
 .psheet-auto { font-size: 13px; margin-left: 6px; }
+
+/* ---------- Schedule: a line added on the edge between two rows; rows dragged up and down ---------- */
+.gx { position: relative; }
+.gx-slot { position: absolute; left: calc(42px + var(--lv, 0) * 14px); right: 0; height: 0; border-top: 2px solid var(--moss, #5c7a65); z-index: 5; pointer-events: none; }
+.gx-slot span { position: absolute; right: 10px; top: -10px; padding: 0 9px; border-radius: 999px; background: var(--moss, #5c7a65); color: #fff; font-size: 11px; line-height: 18px; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
+.gx-slot-move { border-top-color: #2b2d2c; }
+.gx-slot-move span { background: #2b2d2c; }
+.gx.gx-adding .gx-row, .gx.gx-adding .gx-row > .gx-chart { cursor: copy; }
+.gx.gx-dragging, .gx.gx-dragging .gx-row, .gx.gx-dragging .gx-row > .gx-chart { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.gx-row.gx-moving { opacity: 0.4; }
+.gx-tools label.check { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
+.gx-row > .gx-tools { flex-wrap: wrap; row-gap: 4px; white-space: normal; }

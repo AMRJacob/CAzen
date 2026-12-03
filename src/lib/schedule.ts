@@ -86,6 +86,7 @@ export async function addActivity(a: {
   starts_on?: string | null
   ends_on?: string | null
   sort: number
+  level?: number
 }): Promise<Activity> {
   try {
     const { data, error } = await db().from('schedule_activities').insert(a).select(COLUMNS).single()

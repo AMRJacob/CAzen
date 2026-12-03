@@ -74,6 +74,7 @@ As of 2026-11-19. The running record of how each piece was built is `docs/BUILD_
 | Addenda in the change documents register, with their own form; each change document downloadable as one PDF (cover, manual sections, sheets) | Live once pushed (2026-11-24); checked in a test browser |
 | Pay applications: differences from the contractor's PDF explained by cause; the PDF's period and date taken; retainage rounded application by application | Live once pushed (2026-11-24); checked against production data read locally |
 | Help: a searchable how-to manual in the app (25 topics: drawings and manual, notebooks and observations, pay applications and schedule), pictures with arrows retaken from each build, "Show me" tours over the real screen; CI fails when a topic points at something the app no longer has | Live (2026-12-01); test browser only |
+| Schedule chart: a line added on the edge between two rows (lit on hover, opened as a milestone to type over); rows and headings dragged up and down into other headings; hand-added lines keep their place when the next issue is read | Live once pushed (2026-12-03); checked in a test browser only |
 | AI access to project content | Planned |
 
 ## Decisions made
