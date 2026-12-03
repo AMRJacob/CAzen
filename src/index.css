@@ -4640,3 +4640,6 @@ body:has(.photo-viewer) .phone-nav { display: none !important; }
 .pbx-lists li > span:first-child { display: inline-block; min-width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pbx-how { border: none; padding: 0; margin: 0 0 6px; display: grid; gap: 6px; }
 .pbx-how label { display: flex; align-items: baseline; gap: 6px; cursor: pointer; }
+.ir-table-warn { background: #fff7e0; border-color: #e6c46a; }
+.ir-table-warn p { margin: 0 0 4px; }
+.ir-fit { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }

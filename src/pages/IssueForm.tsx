@@ -21,7 +21,7 @@ import { exportName } from '../lib/exportName'
 import { replaceIssued } from '../lib/issued'
 import { FORM_LABELS, firmValues, headingsIn, inputFieldsFor, outlineOf, tradeSuggestions, usDate, withHeading, type FieldDef } from '../lib/templates/fields'
 import { momentOf, weatherAt } from '../lib/weather'
-import { prependTo, renderForm, tailWidth, type TailBlock } from '../lib/templates/render'
+import { prependTo, renderForm, tailWidth, tableTrouble, FIT_TABLES, type TailBlock } from '../lib/templates/render'
 import { observationsTail } from '../lib/obsTail'
 import { LOOK_EVENT } from '../lib/ribbonLook'
 import { ArrangePhotos } from '../components/ArrangePhotos'
@@ -241,10 +241,19 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
 
   // What came with the form and is not one of its fields — who a submittal was routed to — is
   // kept with it, so the register still has it once the document is issued.
-  const values = () => ({
+  const values = (): Record<string, string> => ({
     ...Object.fromEntries(Object.entries(prefill ?? {}).filter(([k]) => !fields.some((f) => f.key === k))),
     ...Object.fromEntries(fields.map((f) => [f.key, value(f.key)])),
+    ...(overrides[FIT_TABLES] ? { [FIT_TABLES]: overrides[FIT_TABLES] } : {}),
   })
+  // Tables that will not show what is in them, said before issuing, with smaller type offered (12/3).
+  const [tableIssues, setTableIssues] = useState<Awaited<ReturnType<typeof tableTrouble>>>([])
+  const tableKey = JSON.stringify(values())
+  useEffect(() => {
+    let gone = false
+    const t = window.setTimeout(() => { tableTrouble(layout, values()).then((r) => { if (!gone) setTableIssues(r) }).catch(() => {}) }, 300)
+    return () => { gone = true; window.clearTimeout(t) }
+  }, [tableKey, layout]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string, v: string) => setOverrides((o) => ({ ...o, [k]: v }))
   const reset = (k: string) => setOverrides((o) => { const n = { ...o }; delete n[k]; return n })
 
@@ -343,6 +352,21 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
         <button role="tab" aria-selected={printed} className={printed ? 'on' : ''} onClick={() => showAs(true)}>As printed</button>
         <button role="tab" aria-selected={!printed} className={!printed ? 'on' : ''} onClick={() => showAs(false)}>List of fields</button>
       </div>
+      {(tableIssues.length > 0 || overrides[FIT_TABLES] === 'yes') && (
+        <div className="notice ir-table-warn" role="status">
+          {tableIssues.map((t, i) => (
+            <p key={i}>
+              <b>{t.label[0].toUpperCase() + t.label.slice(1)}</b>
+              {t.cut.length > 0 && <> — won’t fit and will be cut short: {t.cut.slice(0, 4).map((x) => `“${x}”`).join(', ')}{t.cut.length > 4 ? ` and ${t.cut.length - 4} more` : ''}.</>}
+              {t.rowsLeft > 0 && <> {t.rowsLeft} {t.rowsLeft === 1 ? 'row is' : 'rows are'} past the bottom of the table and won’t print.</>}
+            </p>
+          ))}
+          <label className="ir-fit">
+            <input type="checkbox" checked={overrides[FIT_TABLES] === 'yes'} onChange={(e) => (e.target.checked ? set(FIT_TABLES, 'yes') : reset(FIT_TABLES))} />
+            Make the table’s type smaller to fit{tableIssues.some((t) => t.shrinkHelps) ? '' : overrides[FIT_TABLES] === 'yes' ? '' : ' (won’t be enough on its own)'}
+          </label>
+        </div>
+      )}
       {tailState === 'making' && (
         // How far along the observations are (Jacob, 12/1: "it takes a minute … maybe show a progress bar").
         <div className="ir-progress" role="progressbar" aria-label="Getting the observations ready" aria-valuemin={0}
@@ -356,7 +380,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
       )}
       {printed && (
         <PrintedForm layout={layout} fields={shown} value={value}
-          stamp={JSON.stringify(fields.map((f) => value(f.key))) + (tail ? `|${tail.length}:${tailMade}` : '')}
+          stamp={JSON.stringify(fields.map((f) => value(f.key))) + (overrides[FIT_TABLES] ?? '') + (tail ? `|${tail.length}:${tailMade}` : '')}
           render={() => { const v = values(); return renderForm({ layout, letterhead: layouts.general, brand, values: { ...v, ...firmValues(brand), ...closing() }, tail }) }}
           input={one} />
       )}

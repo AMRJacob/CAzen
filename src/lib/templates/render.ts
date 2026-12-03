@@ -322,16 +322,60 @@ export function tableRows(value: string) {
   return value.split('\n').map((r) => r.trim()).filter(Boolean).map((r) => r.split(/\s*[|\t]\s*/))
 }
 
+/** Asked of a form's values: shrink a table's type when its words will not fit (Jacob, 12/3). */
+export const FIT_TABLES = 'doc.fit_tables'
+const PAD = 6
+
+/**
+ * A table's columns made to hold what is in them (Jacob, 12/3: names cut off in a field report's
+ * participants). The table's width stays; it is shared out by what each column needs — a column
+ * with room to spare gives it to one that is short. If that is not enough and `shrink` is asked,
+ * the type is made smaller, to no less than three quarters of its size. Returns what is still cut.
+ */
+export function fitTable(el: TableEl, rows: string[][], measure: (t: string, size: number, bold: boolean) => number, shrink: boolean) {
+  const cols = el.columns.length
+  const needAt = (size: number) => el.columns.map((col, i) => Math.max(
+    el.header ? measure(col.label, size, true) : 0,
+    ...rows.map((r) => measure(r[i] ?? '', size, false)), 8) + PAD)
+  let size = el.size
+  let need = needAt(size)
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+  if (shrink && sum(need) > el.w) {
+    size = Math.max(el.size * 0.75, Math.floor(el.size * (el.w / sum(need)) * 10) / 10)
+    need = needAt(size)
+  }
+  let widths: number[]
+  if (sum(need) <= el.w) {
+    // All fits: the room left over goes as the columns were drawn (their set widths).
+    const set = el.columns.map((c) => c.width), setSum = sum(set) || 1, spare = el.w - sum(need)
+    widths = need.map((n, i) => n + spare * (set[i] / setSum))
+  } else {
+    // Not all fits: each column gets what it needs up to an even share; what is left goes to those still short.
+    widths = new Array(cols).fill(0)
+    let left = el.w, open = need.map((_, i) => i)
+    while (open.length) {
+      const share = left / open.length
+      const fits = open.filter((i) => need[i] <= share)
+      if (!fits.length) { open.forEach((i) => { widths[i] = share }); break }
+      fits.forEach((i) => { widths[i] = need[i]; left -= need[i] })
+      open = open.filter((i) => !fits.includes(i))
+    }
+  }
+  const cut: string[] = []
+  rows.forEach((r) => r.forEach((t, i) => { if (i < cols && t && measure(t, size, false) > widths[i] - PAD + 0.01) cut.push(t) }))
+  return { widths, size, cut }
+}
+
 function drawTable(c: Ctx, el: TableEl) {
-  const s = el.size
+  const rowsAll = tableRows(c.value(el.field))
+  const measure = (t: string, size: number, bold: boolean) => (bold ? c.fonts.sansBold : c.fonts.sans).widthOfTextAtSize(safe(t), size)
+  const { widths, size: s } = fitTable(el, rowsAll, measure, c.value(FIT_TABLES) === 'yes')
   const rh = s * 1.55
-  const total = el.columns.reduce((a, col) => a + col.width, 0) || 1
-  const scale = Math.min(1, el.w / total)
   const xs: number[] = []
-  el.columns.reduce((x, col) => { xs.push(x); return x + col.width * scale }, el.x)
+  widths.reduce((x, w) => { xs.push(x); return x + w }, el.x)
   let y = el.y
   const cell = (t: string, i: number, font: PDFFont, color: RGB) => {
-    const w = el.columns[i].width * scale - 6
+    const w = widths[i] - PAD
     let str = safe(t)
     while (str && font.widthOfTextAtSize(str, s) > w) str = str.slice(0, -1)
     if (str) c.page.drawText(str, { x: xs[i], y: pdfY(y + s * 0.95), size: s, font, color })
@@ -340,11 +384,35 @@ function drawTable(c: Ctx, el: TableEl) {
     el.columns.forEach((col, i) => cell(col.label, i, c.fonts.sansBold, c.colors.muted))
     y += rh
   }
-  for (const row of tableRows(c.value(el.field))) {
+  for (const row of rowsAll) {
     if (y + rh > el.y + el.h + 1) break
     el.columns.forEach((_, i) => cell(row[i] ?? '', i, c.fonts.sans, c.colors.ink))
     y += rh
   }
+}
+
+/**
+ * What a form's tables will not show as filled in — words cut short, rows past the table's
+ * bottom — said before it is issued (Jacob, 12/3: "I need a warning if this is going to happen").
+ */
+export async function tableTrouble(layout: Layout, values: Record<string, string>): Promise<{ label: string; cut: string[]; rowsLeft: number; shrinkHelps: boolean }[]> {
+  const doc = await PDFDocument.create()
+  const sans = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold)
+  const measure = (t: string, size: number, b: boolean) => (b ? bold : sans).widthOfTextAtSize(safe(t), size)
+  const out: { label: string; cut: string[]; rowsLeft: number; shrinkHelps: boolean }[] = []
+  for (const el of layout.elements) {
+    if (el.type !== 'table') continue
+    const rows = tableRows(values[el.field] ?? '')
+    if (!rows.length) continue
+    const shrink = values[FIT_TABLES] === 'yes'
+    const now = fitTable(el, rows, measure, shrink)
+    const rowsFit = Math.max(0, Math.floor((el.h + 1) / (now.size * 1.55)) - (el.header ? 1 : 0))
+    const rowsLeft = Math.max(0, rows.length - rowsFit)
+    if (!now.cut.length && !rowsLeft) continue
+    const smaller = shrink ? now : fitTable(el, rows, measure, true)
+    out.push({ label: el.field.replace(/^[a-z]+\./, '').replace(/_/g, ' '), cut: now.cut, rowsLeft, shrinkHelps: !shrink && smaller.cut.length < now.cut.length })
+  }
+  return out
 }
 
 function drawEl(c: Ctx, el: El, flowSlice?: RichLine[]) {

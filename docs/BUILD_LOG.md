@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-03 — Tables that fit their names
+
+The participants table on a field report cut names short ("Kennedy Stockto"). Each column now takes the width its longest entry needs; spare width is shared out by the set column widths, and when there isn't enough, each column gets up to an even share. If something will still be cut, or rows run past the bottom of the table, a notice above the preview names it, with a box to make the table's type smaller (down to 75%). The notice says when smaller type alone won't be enough. Checks: `checks/tablefit.test.ts`, `checks/t_tablefit.py`.
+
+---
+
 ## 2026-12-03 — Title block: the firm's contact as a title block shows it
 
 - The firm's phone prints 501.375.0378 (ten digits with dots; anything else as typed) and its website without https:// or www. (amr-architects.com), each on a line of its own rather than "5013750378 · https://www…". The street line of the firm's address prints a touch larger than the city line. Applies wherever firm.contact / firm.address print (field reports, letters, forms); a letterhead imported from a PDF matches each contact line on its own.
