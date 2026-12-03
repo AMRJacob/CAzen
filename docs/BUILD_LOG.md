@@ -128,6 +128,29 @@ The participants table on a field report cut names short ("Kennedy Stockto"). Ea
 
 ---
 
+# Checkpoint — 2026-12-03, 14:25 CST (findings highlighted on the PDF; one look for the buttons)
+
+Jacob, 14:00.
+
+- **Show on the PDF highlights what the finding is about.** The reader now keeps where each row is on
+  its page and where each of its figures is (`TableRow.at`, `cellsAt`, fractions of the page), and the
+  sheet keeps them with the grand total's (`Sheet.totalAt`) and the cover sheet's (`coverAt`, from the
+  `g702At` already kept). Each finding says which rows, which grand-total columns and which cover lines
+  it is about (`Issue.rows`, `totals`, `cover`; `placesOf`). The PDF opens beside the review scrolled to
+  the first of them, each in an amber box that pulses once: a row as a band across the whole line, a
+  total or cover figure as a box on the figure. Stored-material lines have the same button. `PdfStrip`
+  and `PdfPreview` take `marks` — any number, display only — beside the single draggable `mark`.
+  Applications read before this have no places kept and open at the page, as before, until their PDF
+  is read again. On UCA Pay App 8 (a scan): line 33 banded on page 3, and the This Period and Stored
+  totals boxed on the last sheet.
+- **Buttons**: All applications, Previous / Next pay app, View / Replace the PDF, Delete (red text),
+  Show the cover sheet, Show on the PDF, Show all lines, Uncertify and the ones at the foot of the list
+  are one bordered button; Certify and sign stays the one filled button.
+
+`t_payreview.py` (a row band in view; a cover line; a column total).
+
+---
+
 # Checkpoint — 2026-12-03, 12:45 CST (stored materials on their own; the column mismatch said plainly)
 
 Jacob, 12:14, on Pay App 8 live: stored materials need verifying too, and need to be seen to be looked

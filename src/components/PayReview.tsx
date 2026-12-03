@@ -11,8 +11,8 @@ import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
 import { removeApplication, setReview as keepReview } from '../lib/payappsDb'
 import {
-  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, rowKey, scheduleChanges, sectionsOf, storedLines,
-  type Before, type Rates, type Review, type Sheet,
+  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines,
+  type Before, type Issue, type Place, type Rates, type Review, type Sheet,
 } from '../lib/payReview'
 import type { Project } from '../lib/types'
 
@@ -93,7 +93,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   // The contractor's PDF, beside the review.
   const pdfPath = app.pdf_read?.path
   const [bytes, setBytes] = useState<Uint8Array | null>(null)
-  const [showing, setShowing] = useState<{ bytes: Uint8Array; page: number; title: string } | null>(null)
+  const [showing, setShowing] = useState<{ bytes: Uint8Array; page: number; title: string; marks?: Place[]; ask: number } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   useEffect(() => { setBytes(null); setShowing(null) }, [app.id, pdfPath])
   useEffect(() => {
@@ -106,14 +106,16 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     setBusy('Opening the PDF…')
     try { const b = await readFile(project, pdfPath); setBytes(b); return b } catch (e) { onTrouble(message(e)); return null } finally { setBusy(null) }
   }
-  async function show(page = 1) {
+  async function show(page = 1, marks?: Place[]) {
     const b = await pdfBytes()
-    if (b) setShowing({ bytes: b, page, title: app.pdf_read?.file ?? `Application ${app.number}` })
+    if (b) setShowing((was) => ({ bytes: b, page, title: app.pdf_read?.file ?? `Application ${app.number}`, marks, ask: (was?.ask ?? 0) + 1 }))
   }
+  /** The PDF opened where an issue shows, with what it is about highlighted. */
+  const showIssue = (i: Issue) => { const at = placesOf(i, sheet); void show(at[0]?.page ?? i.page ?? 1, at) }
   async function showSigned() {
     if (!review.signedPath) return
     setBusy('Opening the PDF…')
-    try { const b = await readFile(project, review.signedPath); setShowing({ bytes: b, page: 1, title: signedName }) } catch (e) { onTrouble(message(e)) } finally { setBusy(null) }
+    try { const b = await readFile(project, review.signedPath); setShowing((was) => ({ bytes: b, page: 1, title: signedName, ask: (was?.ask ?? 0) + 1 })) } catch (e) { onTrouble(message(e)) } finally { setBusy(null) }
   }
 
   // Certifying.
@@ -191,8 +193,8 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
       <div className="payrev-top">
         <span className="payrev-nav">
           <button className="link" onClick={onBack}>← All applications</button>
-          <button className="payrev-step-to" disabled={!prev} onClick={prev?.go} title={prev ? `Application ${prev.number}` : 'This is the first application'}>‹ Previous pay app</button>
-          <button className="payrev-step-to" disabled={!next} onClick={next?.go} title={next ? `Application ${next.number}` : 'This is the latest application'}>Next pay app ›</button>
+          <button className="link" disabled={!prev} onClick={prev?.go} title={prev ? `Application ${prev.number}` : 'This is the first application'}>‹ Previous pay app</button>
+          <button className="link" disabled={!next} onClick={next?.go} title={next ? `Application ${next.number}` : 'This is the latest application'}>Next pay app ›</button>
         </span>
         <span className="payrev-tools">
           {busy && <span className="muted small" role="status">{busy}</span>}
@@ -274,7 +276,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
             {[...issues, ...notes].map((i, k) => (
               <li key={k} className={i.kind}>
                 <span>{i.text}{i.detail && <span className="payrev-detail">{i.detail}</span>}</span>
-                {pdfPath && <button className="link" onClick={() => void show(i.page ?? 1)}>Show on the PDF</button>}
+                {pdfPath && <button className="link" onClick={() => showIssue(i)}>Show on the PDF</button>}
               </li>
             ))}
           </ul>
@@ -363,7 +365,8 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
               <tbody>
                 {inStorage.map((x) => (
                   <tr key={x.index} className={x.now > 0 ? 'in' : 'out'}>
-                    <td className="mono payrev-item">{x.row.item}</td><td>{x.row.name}</td>
+                    <td className="mono payrev-item">{x.row.item}</td>
+                    <td>{x.row.name}{pdfPath && x.row.at && x.row.page && <button className="link payrev-inline" onClick={() => void show(x.row.page!, [{ page: x.row.page!, ...x.row.at! }])}>Show on the PDF</button>}</td>
                     {before && <td className="right mono"><Money n={x.was} /></td>}
                     <td className="right mono"><Money n={x.now} strong={x.now > 0} /></td>
                     <td>{!before ? 'In storage'
@@ -505,7 +508,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
         )}
       </div>
 
-      {showing && <PdfPreview key={`${showing.title}:${showing.page}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} onClose={() => setShowing(null)} />}
+      {showing && <PdfPreview key={`${showing.title}:${showing.ask}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} marks={showing.marks} onClose={() => setShowing(null)} />}
       {signing && (
         <CertifyPdf bytes={signing} at={app.pdf_read?.certAt} amount={cert.amount} asked={cert.asked} explain={explanation(cert)}
           title={`Certify Application ${app.number}`} onCertify={certify} onClose={() => setSigning(null)} />

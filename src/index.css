@@ -4889,3 +4889,19 @@ button.payrev-step-to:disabled { opacity: 0.4; cursor: default; }
 .payrev-stored tr.out td { color: var(--muted); }
 .payrev-stored-new { color: #6b5420; background: #f8efd9; padding: 1px 8px; border-radius: 9px; font-size: 13px; }
 .tag.payrev-stored-tag { background: #f8efd9; color: #6b5420; }
+
+/* Pay applications: one look for every button but the one that certifies; highlights on the PDF (12/3) */
+.payrev button.link, .pay-foot button.link, .pay-first button.link, .pay-reading button.link, .certify button.link {
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 5px 12px; border-radius: 8px;
+  text-decoration: none; font-size: 13.5px; line-height: 1.3; white-space: nowrap;
+}
+.payrev button.link:hover:not(:disabled), .pay-foot button.link:hover, .pay-first button.link:hover, .pay-reading button.link:hover, .certify button.link:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+.payrev button.link:disabled, .certify button.link:disabled { opacity: 0.4; cursor: default; }
+.payrev button.link.danger-link { color: var(--danger); }
+.payrev-nav .link { margin-right: 0; }
+.payrev-all { margin-top: 12px; }
+.payrev-inline { margin-left: 10px; }
+.payrev .payrev-cover-toggle { margin-left: auto; }
+.ps-mark.show { border: 2px solid #d99a1c; background: rgba(245, 197, 66, 0.28); border-radius: 3px; pointer-events: none; animation: ps-mark-in 1.1s ease-out 1; }
+@keyframes ps-mark-in { from { box-shadow: 0 0 0 14px rgba(245, 197, 66, 0.45); } to { box-shadow: 0 0 0 0 rgba(245, 197, 66, 0); } }
+@media (prefers-reduced-motion: reduce) { .ps-mark.show { animation: none; } }

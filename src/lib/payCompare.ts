@@ -19,6 +19,8 @@ export interface PdfRead {
   lines: Record<string, PdfLine>
   /** The continuation sheet row by row as printed, in the PDF's order (src/lib/payReview.ts). */
   sheet?: import('./payReview').SheetRow[]
+  /** Where the grand total row and its figures are on the PDF. */
+  totalAt?: import('./payReview').Sheet['totalAt']
   /** Item numbers that should have been on the sheet and were not read. */
   missing?: string[]
   /** The review, kept here only while the database has no column for it (see setReview). */

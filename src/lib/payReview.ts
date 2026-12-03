@@ -17,7 +17,7 @@
  *
  * Free of the database and of PDFs (`checks/payreview.test.ts`).
  */
-import type { G702Read, TableRead, TableRow } from './payTable.ts'
+import type { Box, G702Read, TableRead, TableRow } from './payTable.ts'
 import { matchTable } from './payRead.ts'
 
 export type SheetCol = 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'pct'
@@ -31,6 +31,9 @@ export interface SheetRow {
   /** % complete and retainage, where the sheet prints them. */
   pct?: number
   I?: number
+  /** Where the row is on its page, and each of its figures (fractions of the page), for pointing at it on the PDF. */
+  at?: Box
+  cellsAt?: Partial<Record<SheetCol, Box>>
   /** The reader could not make the row out for certain; why. */
   unsure?: string
   /** The schedule-of-values line this row is kept against, once filed. */
@@ -47,7 +50,14 @@ export interface Sheet {
   cover?: Cover
   /** Item numbers the run of numbers says should be there and were not read. */
   missing?: string[]
+  /** Where the grand total row is, and each of its figures. */
+  totalAt?: { page: number; at?: Box; cellsAt?: Partial<Record<SheetCol, Box>> }
+  /** Where each cover sheet figure is. */
+  coverAt?: Partial<Record<string, { page: number } & Box>>
 }
+
+/** A place on the PDF to point at. */
+export interface Place extends Box { page: number }
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const sum = (ns: number[]) => r2(ns.reduce((a, b) => a + b, 0))
@@ -72,6 +82,7 @@ export function sheetFromTable(table: TableRead): Sheet {
     C: val(r, 'C'), D: val(r, 'D'), E: val(r, 'E'), F: val(r, 'F'), G: val(r, 'G'), H: val(r, 'H'),
     ...(r.read.pct != null ? { pct: r.read.pct } : {}),
     ...(r.read.I != null ? { I: r2(r.read.I) } : {}),
+    ...(r.at ? { at: r.at, ...(r.cellsAt ? { cellsAt: r.cellsAt } : {}) } : {}),
     // A row whose figures were all read is left to the arithmetic to speak for; only one with a figure missing is in doubt.
     ...(r.doubt && (['C', 'D', 'E', 'F', 'G', 'H'] as const).some((c) => r.read[c] == null) ? { unsure: r.doubt } : {}),
   }))
@@ -79,7 +90,11 @@ export function sheetFromTable(table: TableRead): Sheet {
   const total = t ? Object.fromEntries(Object.entries(t.read).filter(([, v]) => v != null)) as Sheet['total'] : undefined
   // Only a picture is misread; words the PDF carries are the contractor's own figures.
   if (total && table.scan) mendFromTotals(rows, total)
-  return { rows, ...(total ? { total } : {}), ...(table.g702 ? { cover: table.g702 } : {}), ...(table.missing.length ? { missing: table.missing } : {}) }
+  return {
+    rows, ...(total ? { total } : {}), ...(table.g702 ? { cover: table.g702 } : {}), ...(table.missing.length ? { missing: table.missing } : {}),
+    ...(t?.at ? { totalAt: { page: t.page, at: t.at, ...(t.cellsAt ? { cellsAt: t.cellsAt } : {}) } } : {}),
+    ...(table.g702At ? { coverAt: table.g702At } : {}),
+  }
 }
 
 /**
@@ -124,6 +139,24 @@ export interface Issue {
   rows?: number[]
   /** The page of the PDF to look at. */
   page?: number
+  /** The grand total's columns the issue is about, and the cover sheet lines. */
+  totals?: SheetCol[]
+  cover?: string[]
+}
+
+const pad = (b: Box, page: number, by = 0.004): Place => ({ page, x: Math.max(0, b.x - by), y: Math.max(0, b.y - by), w: b.w + by * 2, h: b.h + by * 2 })
+
+/**
+ * Where an issue shows on the PDF: the rows it names (the whole line, so the description is in the
+ * box with the figures), the figures of the grand total it is about, and the cover sheet lines.
+ * Empty for an application read before places were kept — then only the page is known.
+ */
+export function placesOf(issue: Issue, sheet: Sheet): Place[] {
+  const out: Place[] = []
+  for (const i of issue.rows ?? []) { const r = sheet.rows[i]; if (r?.at && r.page) out.push(pad(r.at, r.page)) }
+  for (const k of issue.totals ?? []) { const b = sheet.totalAt?.cellsAt?.[k]; if (b && sheet.totalAt) out.push(pad(b, sheet.totalAt.page)) }
+  for (const k of issue.cover ?? []) { const b = sheet.coverAt?.[k]; if (b) out.push(pad(b, b.page)) }
+  return out
 }
 
 const label = (r: SheetRow) => (r.item ? `Line ${r.item}` : `“${r.name}”`)
@@ -193,30 +226,31 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
         text: moved > 0
           ? `${who} ${one ? 'lists' : 'list'} ${usd(moved)} as stored material; the grand total row still counts it as work this period.`
           : `The rows list ${usd(-moved)} as work this period; the grand total row counts it as stored material.`,
+        totals: ['E', 'F'],
         detail: `Same money, different column: the total completed and stored (${usd(t.G ?? sum(rows.map((r) => r.G)))}) and the amount due are not affected. Column totals as printed — this period ${usd(e.printed)}, stored ${usd(f.printed)}; as the rows add up — this period ${usd(e.added)}, stored ${usd(f.added)}.`,
         ...at(exact.length <= 8 ? exact : []),
       })
       off.splice(off.indexOf(e), 1); off.splice(off.indexOf(f), 1)
     }
-    for (const x of off) out.push({ kind: 'math', text: `${COL[x.k]}: the rows add up to ${usd(x.added)}; the grand total shows ${usd(x.printed)} (${usd(Math.abs(r2(x.printed - x.added)))} ${x.printed > x.added ? 'more' : 'less'}).` })
+    for (const x of off) out.push({ kind: 'math', totals: [x.k], text: `${COL[x.k]}: the rows add up to ${usd(x.added)}; the grand total shows ${usd(x.printed)} (${usd(Math.abs(r2(x.printed - x.added)))} ${x.printed > x.added ? 'more' : 'less'}).` })
   }
 
   // The cover sheet against the continuation sheet, and against itself.
   const c = sheet.cover
   if (c) {
-    const say = (ok: boolean, text: string) => { if (!ok) out.push({ kind: 'math', text, page: 1 }) }
+    const say = (ok: boolean, text: string, cover: string[] = [], totals: SheetCol[] = []) => { if (!ok) out.push({ kind: 'math', text, page: 1, cover, totals }) }
     const totalOf = (k: 'C' | 'G' | 'I') => t?.[k] ?? sum(rows.map((r) => r[k] ?? 0))
     if (c.originalSum != null && c.changeOrders != null && c.contractSum != null)
-      say(near(c.originalSum + c.changeOrders, c.contractSum), `Cover sheet: line 1 ${usd(c.originalSum)} + line 2 ${usd(c.changeOrders)} is ${usd(r2(c.originalSum + c.changeOrders))}, not the ${usd(c.contractSum)} on line 3.`)
-    if (c.contractSum != null && rows.length) say(near(c.contractSum, totalOf('C')), `Cover sheet line 3 (contract sum ${usd(c.contractSum)}) isn’t the continuation sheet’s scheduled values (${usd(totalOf('C'))}).`)
-    if (c.completedAndStored != null && rows.length) say(near(c.completedAndStored, totalOf('G')), `Cover sheet line 4 (${usd(c.completedAndStored)}) isn’t the continuation sheet’s completed and stored (${usd(totalOf('G'))}).`)
-    if (c.retainageTotal != null && (t?.I != null || rows.some((r) => r.I != null))) say(near(c.retainageTotal, totalOf('I')), `Cover sheet line 5 (retainage ${usd(c.retainageTotal)}) isn’t the continuation sheet’s retainage (${usd(totalOf('I'))}).`)
+      say(near(c.originalSum + c.changeOrders, c.contractSum), `Cover sheet: line 1 ${usd(c.originalSum)} + line 2 ${usd(c.changeOrders)} is ${usd(r2(c.originalSum + c.changeOrders))}, not the ${usd(c.contractSum)} on line 3.`, ['originalSum', 'changeOrders', 'contractSum'])
+    if (c.contractSum != null && rows.length) say(near(c.contractSum, totalOf('C')), `Cover sheet line 3 (contract sum ${usd(c.contractSum)}) isn’t the continuation sheet’s scheduled values (${usd(totalOf('C'))}).`, ['contractSum'], ['C'])
+    if (c.completedAndStored != null && rows.length) say(near(c.completedAndStored, totalOf('G')), `Cover sheet line 4 (${usd(c.completedAndStored)}) isn’t the continuation sheet’s completed and stored (${usd(totalOf('G'))}).`, ['completedAndStored'], ['G'])
+    if (c.retainageTotal != null && (t?.I != null || rows.some((r) => r.I != null))) say(near(c.retainageTotal, totalOf('I')), `Cover sheet line 5 (retainage ${usd(c.retainageTotal)}) isn’t the continuation sheet’s retainage (${usd(totalOf('I'))}).`, ['retainageTotal'], ['I'])
     if (c.completedAndStored != null && c.retainageTotal != null && c.earnedLessRetainage != null)
-      say(near(c.completedAndStored - c.retainageTotal, c.earnedLessRetainage), `Cover sheet: line 4 less line 5 is ${usd(r2(c.completedAndStored - c.retainageTotal))}, not the ${usd(c.earnedLessRetainage)} on line 6.`)
+      say(near(c.completedAndStored - c.retainageTotal, c.earnedLessRetainage), `Cover sheet: line 4 less line 5 is ${usd(r2(c.completedAndStored - c.retainageTotal))}, not the ${usd(c.earnedLessRetainage)} on line 6.`, ['completedAndStored', 'retainageTotal', 'earnedLessRetainage'])
     if (c.earnedLessRetainage != null && c.previousCertificates != null && c.due != null)
-      say(near(c.earnedLessRetainage - c.previousCertificates, c.due), `Cover sheet: line 6 less line 7 is ${usd(r2(c.earnedLessRetainage - c.previousCertificates))}, not the ${usd(c.due)} on line 8.`)
+      say(near(c.earnedLessRetainage - c.previousCertificates, c.due), `Cover sheet: line 6 less line 7 is ${usd(r2(c.earnedLessRetainage - c.previousCertificates))}, not the ${usd(c.due)} on line 8.`, ['earnedLessRetainage', 'previousCertificates', 'due'])
     if (c.contractSum != null && c.earnedLessRetainage != null && c.balanceToFinish != null)
-      say(near(c.contractSum - c.earnedLessRetainage, c.balanceToFinish), `Cover sheet: line 3 less line 6 is ${usd(r2(c.contractSum - c.earnedLessRetainage))}, not the ${usd(c.balanceToFinish)} on line 9.`)
+      say(near(c.contractSum - c.earnedLessRetainage, c.balanceToFinish), `Cover sheet: line 3 less line 6 is ${usd(r2(c.contractSum - c.earnedLessRetainage))}, not the ${usd(c.balanceToFinish)} on line 9.`, ['contractSum', 'earnedLessRetainage', 'balanceToFinish'])
   }
 
   // Retainage held against what the contract's rates come to on the work and stored material shown.
@@ -230,7 +264,7 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
     const tol = full.completedAndStored * 0.0005 + rows.length
     if (full.retainageTotal < lo - tol || full.retainageTotal > hi + tol) {
       const held = (full.retainageTotal / full.completedAndStored) * 100
-      out.push({ kind: 'math', page: 1, text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. At the contract’s ${work.length > 1 && lo !== hi ? `${pc(Math.min(...work))}–${pc(Math.max(...work))}` : pc(work[0])}${stored > 0.005 ? ` on work and ${rates.stored ? pc(rates.stored) : '0%'} on stored material` : ''} it comes to ${lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`}.` })
+      out.push({ kind: 'math', page: 1, cover: ['retainageTotal', 'completedAndStored'], text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. At the contract’s ${work.length > 1 && lo !== hi ? `${pc(Math.min(...work))}–${pc(Math.max(...work))}` : pc(work[0])}${stored > 0.005 ? ` on work and ${rates.stored ? pc(rates.stored) : '0%'} on stored material` : ''} it comes to ${lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`}.` })
     }
   }
   return out
@@ -314,7 +348,7 @@ export function checkCarry(sheet: Sheet, before: Before): Issue[] {
     const cut = before.certified != null ? r2(pcv.due - before.certified) : 0
     const expect = r2(pcv.earnedLessRetainage - cut)
     if (!near(c.previousCertificates, expect)) {
-      out.push({ kind: 'carry', page: 1, text: `Cover sheet line 7 (previous certificates) is ${usd(c.previousCertificates)}; Application ${before.number} ${cut ? `was certified to ${usd(expect)}` : `came to ${usd(expect)} on its line 6`}.` })
+      out.push({ kind: 'carry', page: 1, cover: ['previousCertificates'], text: `Cover sheet line 7 (previous certificates) is ${usd(c.previousCertificates)}; Application ${before.number} ${cut ? `was certified to ${usd(expect)}` : `came to ${usd(expect)} on its line 6`}.` })
     }
   }
   return out

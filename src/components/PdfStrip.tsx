@@ -12,7 +12,9 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 /** A box on one page, as fractions of it, that can be moved and resized (where a figure was read). */
 export interface StripMark { page: number; x: number; y: number; w: number; h: number; /** Changed to bring the box into view again. */ ask?: number }
 
-export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark }: {
+export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks }: {
+  /** Places only pointed at — any number, on any pages; the first is brought into view. */
+  marks?: StripMark[]
   mark?: StripMark | null
   /** The box moved or resized; without it the box is only shown. */
   onMark?: (m: StripMark) => void
@@ -94,8 +96,9 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark }: {
     const p = el?.querySelector<HTMLElement>(`.ps-page[data-n="${goTo.page}"]`)
     if (el && p) {
       // With a box on the page, bring the box to the middle of the window rather than the page's top.
-      const y = mark && mark.page === goTo.page ? p.offsetTop + (mark.y + mark.h / 2) * p.offsetHeight - el.clientHeight / 2 : p.offsetTop - GAP
-      const x = mark && mark.page === goTo.page ? p.offsetLeft + (mark.x + mark.w / 2) * p.offsetWidth - el.clientWidth / 2 : el.scrollLeft
+      const aim = mark && mark.page === goTo.page ? mark : marks?.find((m) => m.page === goTo.page)
+      const y = aim ? p.offsetTop + (aim.y + aim.h / 2) * p.offsetHeight - el.clientHeight / 2 : p.offsetTop - GAP
+      const x = aim ? p.offsetLeft + (aim.x + aim.w / 2) * p.offsetWidth - el.clientWidth / 2 : el.scrollLeft
       el.scrollTo({ top: Math.max(0, y), left: Math.max(0, x) }); answered.current = goTo.ask
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,6 +154,9 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark }: {
           <div key={n} className="ps-page" data-n={n} style={{ width: s.w, height: s.h }}>
             {near.has(n) && <PageCanvas pdf={pdf} n={n} width={s.w} />}
             {mark && mark.page === n && <MarkBox mark={mark} onMark={onMark} />}
+            {marks?.filter((m) => m.page === n).map((m, k) => (
+              <div key={k} className="ps-mark show" style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` }} />
+            ))}
           </div>
         )
       })}

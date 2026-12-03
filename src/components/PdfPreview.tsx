@@ -16,7 +16,9 @@ import { useDetailRender, usePageRender, usePageZoom } from '../lib/pdf/zoomPan'
 /** The gap kept between a page's edge and the window's when reading through. */
 const EDGE = 10
 
-export function PdfPreview({ bytes, title, onClose, onDownload, step, extra, flow, docked, startPage, onPageSeen, mark, onMark }: {
+export function PdfPreview({ bytes, title, onClose, onDownload, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks }: {
+  /** Places pointed at on the pages, shown as highlights. */
+  marks?: import('./PdfStrip').StripMark[]
   /** With flow: a box on a page (where a figure was read), brought into view when it changes page or is first given. */
   mark?: import('./PdfStrip').StripMark | null
   onMark?: (m: import('./PdfStrip').StripMark) => void
@@ -224,7 +226,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, step, extra, flo
       </div>
       {extra && <div className="pv-strip">{extra}</div>}
       <div className="sv-body" ref={body}>
-        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} />}
+        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} />}
         <div className="sv-scroll" ref={scroller} style={flow ? { display: 'none' } : undefined}>
           {busy && <p className="muted sv-msg">Drawing the page…</p>}
           {error && <div className="notice error sv-msg">{error}</div>}

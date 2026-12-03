@@ -49,7 +49,12 @@ export interface TableRow {
   /** The row as it appeared, for showing beside a doubtful figure. */
   text: string
   y: number
+  /** Where the row is on its page, as fractions of the page: the whole line, and each figure read on it. */
+  at?: Box
+  cellsAt?: Partial<Record<Col, Box>>
 }
+/** A box on a page, as fractions of the page. */
+export interface Box { x: number; y: number; w: number; h: number }
 
 export interface TableRead {
   rows: TableRow[]
@@ -593,7 +598,22 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
         // The item number read again at the start of the name ("59, Misc Flashings"), and scan specks.
         .replace(item ? new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.,:;)\\]]*\\s+`) : /^$/, '').replace(/^[:;.,'`]+/, '')
       const s = settle(read, {}, dotless)
+      // Where it all is on the page, for pointing at it on the PDF.
+      const pageSize = sizes?.[pi]
+      const boxOf = (ws: PlacedWord[]): Box | undefined => {
+        if (!pageSize || !ws.length) return undefined
+        const x0 = Math.min(...ws.map((w) => w.x)), x1 = Math.max(...ws.map((w) => w.x + w.w)), y0 = Math.min(...ws.map((w) => w.y)), y1 = Math.max(...ws.map((w) => w.y + w.h))
+        const f = (n: number) => Math.round(n * 1e4) / 1e4
+        return { x: f(x0 / pageSize.w), y: f(y0 / pageSize.h), w: f((x1 - x0) / pageSize.w), h: f((y1 - y0) / pageSize.h) }
+      }
+      const at = boxOf(r.line.words)
+      const cellsAt: Partial<Record<Col, Box>> = {}
+      if (pageSize) for (const [role, k] of Object.entries(roles) as [Col, number][]) {
+        const b = boxOf(r.line.words.filter((w) => cellOf(w) === k))
+        if (b) cellsAt[role] = b
+      }
       rows.push({
+        ...(at ? { at, cellsAt } : {}),
         page: pi + 1, item, name, kind: /\btotals?\b/i.test(name) && !item ? 'total' : 'line',
         read, value: s.value, mended: s.mended, ...(s.doubt ? { doubt: s.doubt } : {}),
         text: [item, name, ...r.cells.map((c) => c.join(''))].filter(Boolean).join(' '), y: r.line.y,

@@ -21,7 +21,7 @@ import { today } from './dates'
 export function sheetOf(app: Application, data: LoadedContract, figures: Figures | undefined): { sheet: Sheet; source: 'pdf' | 'hand' } {
   const pdf = app.pdf_read
   if (pdf?.sheet?.length) {
-    return { source: 'pdf', sheet: { rows: pdf.sheet, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}) } }
+    return { source: 'pdf', sheet: { rows: pdf.sheet, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}), ...(pdf.totalAt ? { totalAt: pdf.totalAt } : {}), ...(pdf.g702At ? { coverAt: pdf.g702At } : {}) } }
   }
   // A PDF read before sheets were kept whole: its lines, in the schedule's order.
   if (pdf && Object.keys(pdf.lines ?? {}).length) {
@@ -77,7 +77,7 @@ export async function fileApplication(project: ProjectStore, contractId: string,
     ...(table.application ? { application: table.application } : {}),
     ...(table.periodTo ? { periodTo: table.periodTo } : {}), ...(table.appliedOn ? { appliedOn: table.appliedOn } : {}),
     ...(table.g702 ? { g702: table.g702 } : {}), ...(table.g702At ? { g702At: table.g702At } : {}), ...(table.certAt ? { certAt: table.certAt } : {}),
-    ...(sheet.total ? { total: sheet.total } : {}), ...(sheet.missing ? { missing: sheet.missing } : {}),
+    ...(sheet.total ? { total: sheet.total } : {}), ...(sheet.totalAt ? { totalAt: sheet.totalAt } : {}), ...(sheet.missing ? { missing: sheet.missing } : {}),
     lines: Object.fromEntries(rows.filter((r) => r.id).map((r) => [r.id!, { C: r.C, D: r.D, E: r.E, F: r.F, G: r.G, H: r.H, ...(r.pct != null ? { pct: r.pct } : {}), ...(r.I != null ? { I: r.I } : {}) }])),
     sheet: rows,
   }

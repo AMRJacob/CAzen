@@ -29,6 +29,11 @@ with sync_playwright() as p:
     print('math:',pg.inner_text('.payrev-verdict >> nth=0')); [print('  -',t.replace('\n',' / ')) for t in pg.locator('.payrev-issues li').all_inner_texts()]
     print('billed:',[t.replace('\t',' | ').replace('\n',' ') for t in pg.locator('.payrev-billed tbody tr').all_inner_texts()])
     pg.click('.payrev-issues button >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked'); pg.wait_for_timeout(1200)
+    box=lambda sel: pg.locator(sel).first.bounding_box()
+    pg.wait_for_selector('.ps-mark.show'); m=box('.ps-mark.show'); v=box('.sheet-viewer.docked')
+    print('highlight on the PDF:',pg.locator('.ps-mark.show').count(),'| in view:',v['y']<=m['y'] and m['y']+m['height']<=v['y']+v['height'],'| a row-wide band:',m['width']>v['width']*0.5)
+    pg.locator('.payrev-issues li', has_text='line 7').locator('button').click(); pg.wait_for_timeout(1500); print('cover line 7 highlighted:',pg.locator('.ps-mark.show').count())
+    pg.locator('.payrev-issues li', has_text='This period:').locator('button').click(); pg.wait_for_timeout(1500); print('column total highlighted:',pg.locator('.ps-mark.show').count())
     print('PDF beside:',pg.locator('.sheet-viewer.docked').count()==1,'| the review still fits:',pg.evaluate("(()=>{const r=document.querySelector('.payrev-head').getBoundingClientRect(),v=document.querySelector('.sheet-viewer.docked').getBoundingClientRect();return r.right<=v.left+1})()"))
     pg.screenshot(path='payreview_beside.png'); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
     pg.click('.payrev-all'); pg.wait_for_selector('.payrev-sheet'); print('full sheet: banded',pg.evaluate("getComputedStyle(document.querySelector('.payrev-sheet tbody tr:nth-child(2) td')).backgroundColor!==getComputedStyle(document.querySelector('.payrev-sheet tbody tr:nth-child(1) td')).backgroundColor"),'| changed rows:',pg.locator('.payrev-sheet tr.changed').count(),'| section cards:',pg.locator('.payrev-section').count()); pg.click('.payrev-all')
