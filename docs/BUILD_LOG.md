@@ -5179,3 +5179,8 @@ Jacob, 14:34: the option to turn on the manual scan layer from the preview windo
 - The preview of a contractor's PDF — from the list's PDF column or inside a review — has a "Reading setup" button beside Download, for an application not yet certified (not on the signed copy). It opens the same screen as "Show where things are on this form", whether or not anything is off: asked for there, it is not held back.
 - `PdfPreview` takes `actions` (buttons beside Download). A docked preview's toolbar wraps onto a second line instead of running off the edge, which the extra button made it do.
 - `t_payreview.py`: Download and Reading setup in the preview; opening the setup from it checked by hand in the test browser.
+
+## 2026-12-04 — Pay applications: read again takes the dates too
+Jacob, 15:11: when a pay app is rescanned, the date needs to be rescanned as well.
+- Reading an application's PDF again replaced the figures and left `period_to` and `applied_on` as they were first filed — so an application first read before dates in words were understood kept the day it was uploaded. Now, where the PDF gives a period or an application date, both follow it (`fileApplication`, the `again` path). Where it gives neither, they stay. The review and certificate are untouched, as before.
+- `t_payreview.py`: dates set wrong, read again, back to the PDF's.

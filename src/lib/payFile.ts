@@ -120,7 +120,9 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   const patch = { period_to: period, applied_on: table.appliedOn ?? period, pdf_read: pdf }
   // A PDF put in another's place starts its review again; the same PDF read again does not, and
   // neither does a PDF added to an application that had none — what was certified on it stands.
-  if (again) await setApplication(id, { pdf_read: pdf } as never)
+  // Read again: its review and certificate stand, and its dates follow the PDF where the PDF gives
+  // them — an earlier reader may not have made them out (a date in words, say).
+  if (again) await setApplication(id, { pdf_read: pdf, ...(table.periodTo ?? table.appliedOn ? { period_to: period, applied_on: table.appliedOn ?? period } : {}) } as never)
   else if (existing?.pdf_read?.path) await setReview(existing, {}, { ...patch, status: 'draft', certified_sum: null })
   else await setApplication(id, patch as never)
 

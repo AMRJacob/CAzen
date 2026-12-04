@@ -29,7 +29,9 @@ with sync_playwright() as p:
     # read by an older reader: yellow, and Read again brings it up to date from the PDF on file, keeping its review
     be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; p1=be.apps[0]['pdf_read'].pop('path')
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(500); print('older read, and one with no PDF:',col(),'|',cls(0),'|',cls(1))
+    be.apps[-1]['period_to']=be.apps[-1]['applied_on']='2020-01-01'; be.apps[-1]['pdf_read'].pop('appliedOn',None)
     pg.click('button:has-text("Read again")'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
+    print('read again takes the dates from the PDF:',be.apps[-1]['period_to'],be.apps[-1]['applied_on'],be.apps[-1]['pdf_read'].get('appliedOn'))
     one=be.apps[-1]['pdf_read'].get('reader')
     # several out of date: one button reads them all
     for a in be.apps: a['pdf_read']['reader']=1
