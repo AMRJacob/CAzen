@@ -1,6 +1,6 @@
 // node --experimental-strip-types paytable.test.ts — the continuation sheet read as a table.
 import assert from 'node:assert/strict'
-import { figure, g702From, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
+import { figure, g702From, printedOver, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
 import { matchTable } from '../src/lib/payRead.ts'
 
 let n = 0
@@ -146,5 +146,25 @@ ok('cover sheet from a scan', () => {
   assert.equal(g702From(['9. Balance To Finish ...... $854,226 12/3/26']).balanceToFinish, 854226)
   assert.equal(g702From(['8. Current Payment Due ...... $8 500 copies']).due, 8)
 })
+
+// A figure the picture misread is put right from the file's own words; one typed over is left as seen.
+{
+  // The file's words, in points on a 792 x 612 page; the picture's, in pixels at 4x.
+  const own: PlacedWord[] = [
+    { text: '46', x: 55.9, y: 344.3, w: 10, h: 10 },
+    { text: '71,393.00', x: 534.9, y: 344.3, w: 40.4, h: 10 },
+    { text: '3,570.00', x: 719.7, y: 344.3, w: 35.3, h: 10 },
+    // Line 23: 12,606.00 typed over a 0.00 that is still in the file.
+    { text: '0.00', x: 489.4, y: 445.4, w: 17.6, h: 10 },
+    { text: '12,606.00', x: 467.3, y: 444.9, w: 40, h: 12.3 },
+    { text: '630.00', x: 727.3, y: 445.4, w: 27.7, h: 10 },
+  ]
+  const px = (text: string, x: number, y: number, w: number): PlacedWord => ({ text, x: x * 4, y: y * 4, w: w * 4, h: 40 })
+  const seen = [px('46', 55.9, 344.3, 10), px('71,393.00', 535, 344, 40), px('3,670.00', 720, 344.5, 35), px('12,608.00', 467.5, 445, 40), px('680.00', 727, 445.4, 28), px('Liability', 180, 344, 40)]
+  const out = printedOver(seen, { w: 792 * 4, h: 612 * 4 }, own, { w: 792, h: 612 })
+  assert.deepEqual(out.map((w) => w.text), ['46', '71,393.00', '3,570.00', '12,608.00', '630.00', 'Liability'])
+  // A page with no words of its own changes nothing.
+  assert.deepEqual(printedOver(seen, { w: 3168, h: 2448 }, [], { w: 792, h: 612 }), seen)
+}
 
 console.log(`paytable: ${n} checks pass`)

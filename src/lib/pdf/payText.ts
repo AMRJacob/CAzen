@@ -1,7 +1,7 @@
 import { getDocument } from './pdfjs'
 import { readPageText } from './pageText'
 import { reader, type Reader } from './scheduleText'
-import { readTable, type PlacedWord, type TableRead } from '../payTable'
+import { printedOver, readTable, type PlacedWord, type TableRead } from '../payTable'
 
 /**
  * A contractor's application for payment, read as a table — from the words the PDF carries where
@@ -88,6 +88,8 @@ export async function payText(
       seen[n - 1] = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)))
         .filter((w) => w.text.trim())
         .map((w) => ({ text: w.text.trim(), x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0, conf: w.confidence }))
+      // Where the page has words of its own, a digit the picture mistook is put right from them.
+      if (own[n - 1] && sizes[n - 1]) seen[n - 1] = printedOver(seen[n - 1]!, seenSizes[n - 1]!, own[n - 1]!, sizes[n - 1]!)
       const so_far = readTable(seen.slice(0, n).map((w) => w ?? []), seenSizes)
       if (so_far.pages > 0 && so_far.rows.some((r) => r.kind === 'total')) break
     }

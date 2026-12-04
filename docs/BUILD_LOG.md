@@ -5115,3 +5115,11 @@ Jacob, 10:15: adding a milestone from a meeting or an email put it at the bottom
 - Add activity / Add heading at the top still add at the bottom.
 - `checks/schedmove.test.ts` (30 cases); `checks/t_schedmove.py` (20: outline and flat, add, Escape, drag an activity, sideways, a heading with its lines, drag by the bar, pan unharmed, reload, renumbering, folded heading). Test browser only; a heading's own printed dates (where the PDF gave it some) are not changed by what is moved under it.
 
+
+## 2026-12-04 — Pay applications: a digit the picture misread is put right from the PDF's own words
+Jacob, 11:18: the app reports a $100 error on UCA Pay Apps 9 and 10 — is it real?
+- **Not the contractor's.** Both PDFs print line 46 (North & South Plant General Liability) retainage as 3,570.00 and a retainage total that the rows add up to ($188,121 / $223,672). The reading kept in the app had 3,670 on that line in both, so the rows came to $100 more than the printed total. Applications 5–8 were kept as 3,570.
+- **Why.** On 9 and 10 the contractor typed stored-material figures over the printed ones (lines 23/60, 21/58); the file carries both the old and new words at the same place, its own text does not hold together, and every page is read from its picture. The picture reading mistook a 5 for a 6 in Jacob's browser (not in the test browser).
+- **Fix** (`printedOver` in `payTable.ts`, used in `payText.ts`): on a page that has words of its own, a figure read from the picture is replaced by the file's own figure at the same place when that figure stands alone there and the two are the same length and differ by no more than two characters. A figure with another of the file's words lying across it was typed over; there the picture stands.
+- `READER` is 3, so applications read before today show as needing to be read again.
+- `checks/paytable.test.ts` (one more case). On the real PDFs in the test browser: 5–10 read as before; with 3,570.00 changed to 3,670.00 in the picture reading of 9 and 10 it is put back, and nothing else on the page changes. Nothing written to production.

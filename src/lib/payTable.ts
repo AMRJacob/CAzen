@@ -491,6 +491,41 @@ function rolesOf(cols: Column[], rows: (number | null)[][]): Roles | null {
   return best?.roles ?? null
 }
 
+/**
+ * Figures read from a page's picture, put right from the words the file itself carries at the
+ * same place. A printed PDF is read from its picture when its own words do not hold together —
+ * a contractor who types a new figure over an old one leaves both in the file — and the picture
+ * can mistake a digit (3,570.00 read as 3,670.00) anywhere on the page. The file's own figure is
+ * exact, so where one stands alone under a figure the picture read, and the two are the same
+ * length and all but the same, the file's is used. Where two of the file's words sit on top of
+ * each other the figure was typed over, and the picture — what is seen on the page — stands.
+ */
+export function printedOver(
+  seen: PlacedWord[], seenSize: { w: number; h: number },
+  own: PlacedWord[], ownSize: { w: number; h: number },
+): PlacedWord[] {
+  const isFigure = (t: string) => /\d/.test(t) && /^[-($]*[\d.,]+[%)]*$/.test(t)
+  const frac = (w: PlacedWord, s: { w: number; h: number }) => ({ x: w.x / s.w, y: w.y / s.h, w: w.w / s.w, h: w.h / s.h })
+  const figures = own.filter((w) => isFigure(w.text)).map((w) => ({ text: w.text, ...frac(w, ownSize) }))
+  const all = own.map((w) => frac(w, ownSize))
+  const over = (a: Box, b: Box) =>
+    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+  // A figure of the file's with another of its words lying across it has been typed over.
+  const alone = figures.filter((f) => all.filter((o) => over(f, o) > 0.2 * Math.min(f.w * f.h, o.w * o.h)).length === 1)
+  return seen.map((w) => {
+    if (!isFigure(w.text)) return w
+    const b = frac(w, seenSize)
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2
+    const under = alone.filter((f) => cx >= f.x && cx <= f.x + f.w && cy >= f.y - f.h * 0.5 && cy <= f.y + f.h * 1.5 && b.w > f.w * 0.6 && b.w < f.w * 1.6)
+    if (under.length !== 1) return w
+    const p = under[0].text
+    if (p === w.text || p.length !== w.text.length) return w
+    let differ = 0
+    for (let i = 0; i < p.length; i++) if (p[i] !== w.text[i]) differ++
+    return differ <= 2 ? { ...w, text: p } : w
+  })
+}
+
 /** Read every page's table into rows. Pages with no table (the G702, insurance certificates) give none. */
 export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number } | null)[]): TableRead {
   const rows: TableRow[] = []

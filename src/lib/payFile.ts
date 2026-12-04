@@ -49,8 +49,9 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
  * or getting right something it did not before, so an application read by an older one can be told
  * and read again from the PDF already on file.
  * 2 (12/3): cover figures off a scan, lines 5a/5b, where each row and figure is on the page.
+ * 3 (12/4): a printed PDF read from its picture has each figure put right from the file's own words.
  */
-export const READER = 2
+export const READER = 3
 
 /** How an application stands with its PDF: read by the current reader; read by an older one (or with nothing kept to show where things are); or with no PDF on file. */
 export function pdfState(app: Application): 'read' | 'stale' | 'none' {
