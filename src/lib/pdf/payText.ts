@@ -1,7 +1,7 @@
 import { getDocument } from './pdfjs'
 import { readPageText } from './pageText'
 import { reader, type Reader } from './scheduleText'
-import { printedOver, readTable, type PlacedWord, type TableRead } from '../payTable'
+import { mergeCover, printedOver, readTable, type PlacedWord, type TableRead } from '../payTable'
 
 /**
  * A contractor's application for payment, read as a table — from the words the PDF carries where
@@ -109,7 +109,13 @@ export async function payText(
         ...(fromOwn.application ? { application: fromOwn.application } : {}),
         ...(fromOwn.periodTo ? { periodTo: fromOwn.periodTo } : {}),
         ...(fromOwn.appliedOn ? { appliedOn: fromOwn.appliedOn } : {}),
-        ...(fromOwn.g702 ? { g702: { ...table.g702, ...fromOwn.g702 }, g702At: { ...table.g702At, ...fromOwn.g702At } } : {}),
+        ...(fromOwn.g702 ? (() => {
+          // The file's own figures, except one the cover's own sums show to be another line's.
+          const g702 = mergeCover(fromOwn.g702!, table.g702 ?? {})
+          const g702At = { ...table.g702At, ...fromOwn.g702At }
+          for (const k of Object.keys(g702) as (keyof typeof g702)[]) if (g702[k] !== fromOwn.g702![k] && table.g702At?.[k as keyof typeof g702At]) g702At[k as keyof typeof g702At] = table.g702At[k as keyof typeof g702At]
+          return { g702, g702At }
+        })() : {}),
         ...(fromOwn.certAt ? { certAt: fromOwn.certAt } : {}),
       }
     }

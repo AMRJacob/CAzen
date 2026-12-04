@@ -1,6 +1,6 @@
 // node --experimental-strip-types paytable.test.ts — the continuation sheet read as a table.
 import assert from 'node:assert/strict'
-import { figure, g702From, printedOver, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
+import { figure, g702From, isoOf, mergeCover, printedOver, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
 import { matchTable } from '../src/lib/payRead.ts'
 
 let n = 0
@@ -165,6 +165,49 @@ ok('cover sheet from a scan', () => {
   assert.deepEqual(out.map((w) => w.text), ['46', '71,393.00', '3,570.00', '12,608.00', '630.00', 'Liability'])
   // A page with no words of its own changes nothing.
   assert.deepEqual(printedOver(seen, { w: 3168, h: 2448 }, [], { w: 792, h: 612 }), seen)
+}
+
+// The application number off a scan: "oo I" is 1; a 0 is not a number and the next page's is used.
+{
+  const line = (text: string, y: number): PlacedWord[] => text.split(' ').map((t, i) => ({ text: t, x: 40 + i * 60, y, w: 50, h: 10 }))
+  const table = [...line('ITEM DESCRIPTION SCHEDULED PREVIOUS PERIOD STORED TOTAL BALANCE', 100), ...line('1 Mobilization 53,000.00 0.00 53,000.00 0.00 53,000.00 0.00', 120), ...line('2 Bond 47,000.00 0.00 47,000.00 0.00 47,000.00 0.00', 140)]
+  assert.equal(readTable([[...line('APPLICATION NO: oo I', 40), ...table]]).application, '1')
+  assert.equal(readTable([[...line('APPLICATION NO: oo', 40), ...table], [...line('APPLICATION NO: 001', 40), ...table]]).application, '1')
+  assert.equal(readTable([[...line('APPLICATION NO: 12 PERIOD TO: 3/1/26', 40), ...table]]).application, '12')
+  assert.equal(readTable([[...line('APPLICATION NO: 1 Invoice', 40), ...table]]).application, '1')
+}
+
+// The AIA form: line 9's figure is a line below its words, and the amount certified is on the words' line.
+{
+  const g = g702From([
+    '1. ORIGINAL CONTRACT SUM ......... $4,469,000.00 payments received from the Owner',
+    '2. NET CHANGE BY CHANGE ORDERS ......... $0.00',
+    '3. CONTRACT SUM TO DATE (Line 1 ± 2) ......... $4,469,000.00',
+    '4. TOTAL COMPLETED & STORED TO DATE (Column G on G703) ......... $190,450.00 State of: Arkansas',
+    'Total Retainage (Lines 5a + 5b or Total in Column I of G703) ......... $9,522.50',
+    '6. TOTAL EARNED LESS RETAINAGE ......... $180,927.50',
+    '7. LESS PREVIOUS CERTIFICATES FOR PAYMENT ......... $0.00',
+    '8. CURRENT PAYMENT DUE ......... $180,927.50 entitled to payment of the AMOUNT CERTIFIED.',
+    '9. BALANCE TO FINISH, INCLUDING RETAINAGE AMOUNT CERTIFIED ......... $ 180,927.50',
+    '(Line 3 less Line 6) $4,288,072.50 (Attach explanation if amount certified differs)',
+  ])
+  assert.equal(g.balanceToFinish, 4288072.5)
+  assert.deepEqual([g.contractSum, g.earnedLessRetainage, g.due], [4469000, 180927.5, 180927.5])
+  // A cover that really does not add up is left as printed.
+  const bad = g702From(['3. CONTRACT SUM TO DATE $1,000,000.00', '6. TOTAL EARNED LESS RETAINAGE $400,000.00', '9. BALANCE TO FINISH, INCLUDING RETAINAGE $650,000.00', '(Line 3 less Line 6)'])
+  assert.equal(bad.balanceToFinish, 650000)
+}
+
+// The file's own cover figures over the picture's, except one the cover's sums show to be wrong; dates in words.
+{
+  const own = { contractSum: 4469000, balanceToFinish: 180927.5, previousCertificates: 0 }
+  const picture = { contractSum: 4469000, earnedLessRetainage: 180927.5, due: 180927.5, balanceToFinish: 4288072.5 }
+  assert.deepEqual(mergeCover(own, picture), { contractSum: 4469000, earnedLessRetainage: 180927.5, due: 180927.5, balanceToFinish: 4288072.5, previousCertificates: 0 })
+  assert.equal(mergeCover({ contractSum: 1000, earnedLessRetainage: 400, balanceToFinish: 650 }, { balanceToFinish: 660 }).balanceToFinish, 650)
+  assert.equal(isoOf('February 24, 2026'), '2026-02-24')
+  assert.equal(isoOf('Sept. 3 2026'), '2026-09-03')
+  assert.equal(isoOf('6/30/26'), '2026-06-30')
+  assert.equal(isoOf('Arkansas 72202'), undefined)
 }
 
 console.log(`paytable: ${n} checks pass`)

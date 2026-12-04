@@ -82,9 +82,12 @@ export interface TableRead {
   wraps: { text: string; above: number | null; below: number | null }[]
 }
 
-/** "6/30/2026", "06/30/26", "6-30-26" as an ISO date; undefined if it is not a real date. */
+/** "6/30/2026", "06/30/26", "6-30-26", "June 30, 2026" as an ISO date; undefined if it is not a real date. */
 export function isoOf(t: string): string | undefined {
-  const m = t.replace(/\s+/g, '').match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
+  // "February 24, 2026", "Feb. 24 2026".
+  const w = t.trim().match(/^([A-Za-z]{3,9})\.?\s*(\d{1,2})\s*,?\s*(\d{4})$/)
+  const month = w ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(w[1].slice(0, 3).toLowerCase()) + 1 : 0
+  const m = w ? (month ? [t, String(month), w[2], w[3]] : null) : t.replace(/\s+/g, '').match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
   if (!m) return undefined
   const mo = Number(m[1]), d = Number(m[2]); let y = Number(m[3])
   if (y < 100) y += 2000
@@ -171,7 +174,9 @@ function g702Where(lines: { words: PlacedWord[] }[], found: G702Read, page: numb
       l.words.forEach((w, i) => { if (at < m.index + m[0].length) after = i + 1; at += w.text.length + 1 })
       // A change order deduction is the second figure after its label, the addition the first.
       const second = CO_PAIRS.some(([, , take]) => take === key)
-      const figs = l.words.slice(after).filter((w) => { const f = figure(w.text.replace(/[Oo]/g, '0')); return !!f && !f.pct })
+      // The figure may be printed on the line or two under the label's words (the AIA form's line 9).
+      const below = second ? [] : lines.slice(lines.indexOf(l) + 1, lines.indexOf(l) + 3).flatMap((x) => x.words)
+      const figs = [...l.words.slice(after), ...below].filter((w) => { const f = figure(w.text.replace(/[Oo]/g, '0')); return !!f && !f.pct })
       const hit = second ? figs[1] : figs.find((w) => Math.abs(Math.abs(figure(w.text.replace(/[Oo]/g, '0'))!.n) - Math.abs(v)) < 0.005)
       if (hit) { out[key] = { page, x: hit.x / size.w, y: hit.y / size.h, w: hit.w / size.w, h: hit.h / size.h }; break }
     }
@@ -218,6 +223,31 @@ function firstMoney(tokens: string[]): number | null {
   return null
 }
 
+/** The cover sheet's own sums. Each: the first is the second less the third (line 1 is line 3 less line 2). */
+const COVER_SUMS: [G702Key, G702Key, G702Key][] = [
+  ['originalSum', 'contractSum', 'changeOrders'],
+  ['earnedLessRetainage', 'completedAndStored', 'retainageTotal'],
+  ['due', 'earnedLessRetainage', 'previousCertificates'],
+  ['balanceToFinish', 'contractSum', 'earnedLessRetainage'],
+]
+const coverSumHolds = (v: G702Read, a: G702Key, b: G702Key, c: G702Key) =>
+  v[a] != null && v[b] != null && v[c] != null && Math.abs(v[a]! - (v[b]! - v[c]!)) < 1.005
+
+/**
+ * One reading of a cover sheet laid over another (the file's own words over the picture's): the
+ * first is taken wherever it has a figure, except where that leaves one of the cover's own sums
+ * not holding and the second's figure for one of its lines makes it hold.
+ */
+export function mergeCover(first: G702Read, second: G702Read): G702Read {
+  const out: G702Read = { ...second, ...first }
+  for (const [a, b, c] of COVER_SUMS) {
+    if (coverSumHolds(out, a, b, c)) continue
+    const fixes = [a, b, c].filter((k) => second[k] != null && second[k] !== out[k] && coverSumHolds({ ...out, [k]: second[k] }, a, b, c))
+    if (fixes.length === 1) out[fixes[0]] = second[fixes[0]]
+  }
+  return out
+}
+
 /**
  * The G702's figures, from the lines of text on its page: each label, and the first dollar figure
  * after it on the same line. The right half of the page (the certifications) shares those lines,
@@ -230,6 +260,7 @@ export function g702From(lines: string[]): G702Read {
     [/previous\s*months/i, 'coPreviousAdditions', 'coPreviousDeductions'],
     [/approved\s*this\s*month/i, 'coThisAdditions', 'coThisDeductions'],
   ]
+  const labelled: Partial<Record<G702Key, { line: number; after: number }>> = {}
   for (const line of lines) {
     for (const [label, add, take] of pairs) {
       if (out[add] != null) continue
@@ -252,6 +283,7 @@ export function g702From(lines: string[]): G702Read {
       if (!m) continue
       const n = firstMoney(line.slice(m.index + m[0].length).split(/\s+/))
       if (n != null) out[key] = n
+      labelled[key] = { line: lines.indexOf(line), after: m.index + m[0].length }
     }
     // 5a and 5b: "a. 5.00% of Completed Work $80,688.00" — the rate stands before the words, the amount after.
     for (const [label, amount, rate] of [[/of\s*completed\s*work/i, 'retainageWork', 'rateWork'], [/of\s*stored\s*materials?/i, 'retainageStored', 'rateStored']] as [RegExp, RetainageKey, RetainageKey][]) {
@@ -263,6 +295,33 @@ export function g702From(lines: string[]): G702Read {
       const pct = /(\d{1,2}(?:[.,]\d{1,2})?)\s*%\s*$/.exec(line.slice(0, m.index).replace(/[Oo](?=[.,]?\d|\s*%)/g, '0'))
       if (pct) out[rate] = Number(pct[1].replace(',', '.'))
     }
+  }
+  // The form's own sums say when the figure taken for a label is not that label's. On the AIA form
+  // line 9's figure is printed a line below its words, beside "(Line 3 less Line 6)", and the amount
+  // certified stands on the words' own line across the page. Where a sum does not hold — or a figure
+  // was not found — and one of the figures by a label, on its line or the two below, makes it hold,
+  // that one is the label's.
+  const near = (key: G702Key): number[] => {
+    const at = labelled[key]
+    if (!at) return []
+    const found: number[] = []
+    for (let i = at.line; i < Math.min(lines.length, at.line + 3); i++) {
+      const text = i === at.line ? lines[i].slice(at.after) : lines[i]
+      if (i > at.line && G702_LABELS.some(([, label]) => label.test(text))) break
+      const tokens = text.split(/\s+/)
+      for (let k = 0; k < tokens.length; k++) { const n = firstMoney(tokens.slice(k, k + 2)); if (n != null && !found.includes(n)) found.push(n) }
+    }
+    return found
+  }
+  for (const [a, b, c] of COVER_SUMS) {
+    const holds = (v: G702Read) => coverSumHolds(v, a, b, c)
+    if (holds(out) || [a, b, c].filter((k) => out[k] == null).length > 1) continue
+    const fixes: [G702Key, number][] = []
+    for (const key of [a, b, c]) {
+      if (out[key] != null && [a, b, c].some((k) => out[k] == null)) continue // one is missing: only it is looked for
+      for (const n of near(key)) if (n !== out[key] && holds({ ...out, [key]: n })) fixes.push([key, n])
+    }
+    if (fixes.length === 1) out[fixes[0][0]] = fixes[0][1]
   }
   return out
 }
@@ -549,14 +608,17 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     }
     for (const l of lines) {
       const s = l.words.map((w) => w.text).join(' ')
-      if (!periodTo) { const m = s.match(/PERIOD\s*TO\s*:?\s*(\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4})/i); if (m) periodTo = isoOf(m[1]) }
-      if (!appliedOn) { const m = s.match(/APPLICATION\s*DATE\s*:?\s*(\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4})/i); if (m) appliedOn = isoOf(m[1]) }
+      if (!periodTo) { const m = s.match(/PERIOD\s*TO\s*:?\s*(\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}|[A-Za-z]{3,9}\.?\s*\d{1,2}\s*,?\s*\d{4})/i); if (m) periodTo = isoOf(m[1]) }
+      if (!appliedOn) { const m = s.match(/APPLICATION\s*DATE\s*:?\s*(\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}|[A-Za-z]{3,9}\.?\s*\d{1,2}\s*,?\s*\d{4})/i); if (m) appliedOn = isoOf(m[1]) }
     }
     if (!application) {
       for (const l of lines) {
         const s = l.words.map((w) => w.text).join(' ')
-        const m = s.match(/APPLICATION\s*(?:NO|NUMBER|#)\.?\s*:?\s*([\dOoIl]{1,3})\b/i)
-        if (m) { application = String(Number(m[1].replace(/[Oo]/g, '0').replace(/[Il]/g, '1'))); break }
+        // A scan's guess at "001" can be "oo I": letters for digits, and a gap. No application is number 0,
+        // so a reading of 0 is no reading, and the next place the number is printed is tried.
+        const m = s.match(/APPLICATION\s*(?:NO|NUMBER|#)\.?\s*:?\s*([\dOoIl](?:\s?[\dOoIl]){0,3})(?![\w])/i)
+        const n = m ? Number(m[1].replace(/\s/g, '').replace(/[Oo]/g, '0').replace(/[Il]/g, '1')) : 0
+        if (n > 0) { application = String(n); break }
       }
     }
     const cols = columnsOf(lines, h)
