@@ -5,7 +5,7 @@ import { Money } from './Money'
 import { PdfPreview } from './PdfPreview'
 import { useAuth } from '../lib/auth'
 import { usDate } from '../lib/dates'
-import { message } from '../lib/errors'
+import { message, withRetry } from '../lib/errors'
 import { deleteStoredFiles, putFile, readFile, safeName, SECTIONS } from '../lib/files'
 import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
@@ -135,12 +135,13 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }
   const who = (session?.user.user_metadata?.full_name as string | undefined) || session?.user.email || ''
-  async function record(amount: number, signedPath?: string) {
+  async function record(amount: number, signedPath?: string, then: () => void = () => {}) {
     const today = new Date()
     const signedOn = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
     const next: Review = { ...review, amount, ...(signedPath ? { signedPath } : {}), signedBy: who, signedOn }
-    await keepReview(app, next, { status: 'certified', certified_sum: amount })
+    await withRetry(() => keepReview(app, next, { status: 'certified', certified_sum: amount }))
     setReview(next)
+    then()
     onChanged()
   }
   async function startCertify() {
@@ -149,16 +150,21 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     if (b) { setShowing(null); setSigning(b) }
   }
   async function certify(signed: Uint8Array, amount: number) {
-    // Downloaded first: it is in hand whatever happens to the copy kept with the project.
-    download(signed, signedName)
-    let path: string | undefined
+    // Kept with the project and recorded first, downloaded after: on an iPhone a download starting
+    // cuts off whatever requests are under way, and the certificate was left unrecorded. The
+    // download still happens whatever becomes of the rest, so the signed PDF is always in hand.
+    let handed = false
+    const hand = () => { if (!handed) { handed = true; download(signed, signedName) } }
     try {
-      path = await putFile(project, signed, `${project.id}/payapps/${app.id}-signed-${Date.now().toString(36)}.pdf`, {
-        dirs: [SECTIONS.payApps, `Application ${app.number}`], name: safeName(signedName.replace(/\.pdf$/i, '')) + '.pdf',
-      })
-    } catch (e) { onTrouble(`The signed PDF was downloaded but couldn’t be kept with the project: ${message(e)}`) }
-    await record(amount, path)
-    setSigning(null)
+      let path: string | undefined
+      try {
+        path = await withRetry(() => putFile(project, signed, `${project.id}/payapps/${app.id}-signed-${Date.now().toString(36)}.pdf`, {
+          dirs: [SECTIONS.payApps, `Application ${app.number}`], name: safeName(signedName.replace(/\.pdf$/i, '')) + '.pdf',
+        }))
+      } catch (e) { onTrouble(`The signed PDF was downloaded but couldn’t be kept with the project: ${message(e)}`) }
+      await record(amount, path, hand)
+      setSigning(null)
+    } finally { hand() }
   }
   const [undoing, setUndoing] = useState(false)
   async function uncertify() {

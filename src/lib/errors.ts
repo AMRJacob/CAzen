@@ -22,3 +22,20 @@ export function isMissingTable(e: unknown): boolean {
   if (!o || typeof o !== 'object') return false
   return o.code === '42P01' || /does not exist|schema cache/i.test(String(o.message ?? ''))
 }
+
+/** A request that never left, or was cut off — as a browser words it (Safari: "Load failed"). */
+export function isNetworkFailure(e: unknown): boolean {
+  return /load failed|failed to fetch|failed to send a request|networkerror|network request failed|the network connection was lost/i.test(message(e))
+}
+
+/**
+ * Do it, and once more after a moment if the request never got through. On an iPhone a download
+ * starting cuts off requests that are under way; they go through when sent again.
+ */
+export async function withRetry<T>(run: () => Promise<T>, wait = 900): Promise<T> {
+  try { return await run() } catch (e) {
+    if (!isNetworkFailure(e)) throw e
+    await new Promise((r) => setTimeout(r, wait))
+    return run()
+  }
+}

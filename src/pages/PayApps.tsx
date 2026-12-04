@@ -7,7 +7,7 @@ import { PayReview } from '../components/PayReview'
 import { PdfPreview } from '../components/PdfPreview'
 import { readFile } from '../lib/files'
 import { usDate } from '../lib/dates'
-import { message } from '../lib/errors'
+import { message, withRetry } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
 import { figure, type Application, type Billed, type Figures } from '../lib/payapps'
 import { createContract, listContracts, loadContract, newApplication, type LoadedContract } from '../lib/payappsDb'
@@ -165,7 +165,7 @@ export default function PayApps() {
 
   const load = useCallback(() => {
     if (!chosen) { setData(null); return }
-    loadContract(chosen).then(setData).catch((e) => setError(message(e)))
+    withRetry(() => loadContract(chosen)).then(setData).catch((e) => setError(message(e)))
   }, [chosen])
   useEffect(() => { load() }, [load])
 
