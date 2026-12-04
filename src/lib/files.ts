@@ -473,3 +473,11 @@ export async function strayPhotos(project: ProjectStore): Promise<{ path: string
     .filter((f) => !used.has(f.path) && !marksText.includes(f.path.slice(R2.length)))
     .sort((a, b) => (b.modified ?? '').localeCompare(a.modified ?? ''))
 }
+
+/** Hand a PDF held in the page to the person as a download, under a name. */
+export function downloadPdf(bytes: Uint8Array, name: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+  const a = document.createElement('a'); a.href = url; a.download = /\.pdf$/i.test(name) ? name : `${name}.pdf`
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}

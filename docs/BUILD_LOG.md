@@ -5168,3 +5168,8 @@ Jacob, 14:25: get the signature function implemented across devices.
 - A signature kept in a browser moves to the account the first time that browser opens the certify screen or Settings → Personal preferences, if the account has none yet; after that every device reads the account's. No signature was in the table at the time of writing.
 - Code: once the column is there it is the only place a review is read from (`app.review ?? pdf_read.review`), so a review emptied by uncertifying does not fall back to the old copy beside the PDF.
 - Checks: `t_signature.py`, `t_payreview.py` with and without the column (the stand-in for the old database no longer hands back an empty review).
+
+## 2026-12-04 — Pay applications: Download in the PDF preview
+Jacob, 14:32: download a signed pay app from the PDF preview screen.
+- The preview opened from the list's PDF column (the contractor's PDF and the signed copy) and the one opened inside a review now have a Download button (`PdfPreview`'s existing `onDownload`; `downloadPdf` in `files.ts`). The signed copy downloads as "<contractor's file name> - Signed.pdf".
+- `t_payreview.py`: a download from the preview.

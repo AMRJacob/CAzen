@@ -5,7 +5,7 @@ import { Money } from '../components/Money'
 import { PageTitle } from '../components/PageTitle'
 import { PayReview } from '../components/PayReview'
 import { PdfPreview } from '../components/PdfPreview'
-import { readFile } from '../lib/files'
+import { downloadPdf, readFile } from '../lib/files'
 import { usDate } from '../lib/dates'
 import { message, withRetry } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
@@ -49,13 +49,13 @@ export default function PayApps() {
   const chosenNow = useRef<string | null>(null)
   useEffect(() => { chosenNow.current = chosen }, [chosen])
   // A PDF opened from the list: the contractor's, or the signed one.
-  const [viewing, setViewing] = useState<{ bytes: Uint8Array; title: string; path: string } | null>(null)
+  const [viewing, setViewing] = useState<{ bytes: Uint8Array; title: string; path: string; name: string } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
-  async function view(path: string, title: string) {
+  async function view(path: string, title: string, name = title) {
     if (!current || opening) return
     if (viewing?.path === path) { setViewing(null); return }
     setOpening(path); setError(null)
-    try { setViewing({ bytes: await readFile(current, path), title, path }) } catch (e) { setError(message(e)) } finally { setOpening(null) }
+    try { setViewing({ bytes: await readFile(current, path), title, path, name }) } catch (e) { setError(message(e)) } finally { setOpening(null) }
   }
   useEffect(() => {
     document.documentElement.classList.toggle('pdf-docked', !!viewing)
@@ -362,7 +362,7 @@ export default function PayApps() {
                                     onClick={() => void view(path!, x.app.pdf_read?.file ?? `Application ${x.app.number}`)}>{opening === path ? 'Opening…' : 'PDF'}</button>}
                               {state === 'stale' && <button className="pay-pdf-btn stale desk-only" disabled={working || !!again} onClick={() => void readAgain(x.app)}>{busyHere ? 'Reading…' : 'Read again'}</button>}
                               {signed && <button className={`pay-pdf-btn${viewing?.path === signed ? ' on' : ''}`} disabled={!!opening} title="The certified, signed copy"
-                                onClick={() => void view(signed, `Application ${x.app.number} — signed`)}>{opening === signed ? 'Opening…' : 'Signed'}</button>}
+                                onClick={() => void view(signed, `Application ${x.app.number} — signed`, `${(x.app.pdf_read?.file ?? `${current.name} - Pay App ${x.app.number}`).replace(/\.pdf$/i, '')} - Signed.pdf`)}>{opening === signed ? 'Opening…' : 'Signed'}</button>}
                               {state === 'none' && <span className="muted small pay-pdf-none">No PDF</span>}
                             </>
                           })()}
@@ -376,7 +376,7 @@ export default function PayApps() {
           )}
 
           <input ref={attach} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && attachTo.current != null) void replaceWith(f, attachTo.current) }} />
-          {viewing && <PdfPreview key={viewing.path} bytes={viewing.bytes} title={viewing.title} flow docked onClose={() => setViewing(null)} />}
+          {viewing && <PdfPreview key={viewing.path} bytes={viewing.bytes} title={viewing.title} flow docked onDownload={() => downloadPdf(viewing.bytes, viewing.name)} onClose={() => setViewing(null)} />}
 
           {data && latest && (
             <details className="pay-more">

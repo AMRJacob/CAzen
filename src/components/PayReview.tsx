@@ -6,7 +6,7 @@ import { PdfPreview } from './PdfPreview'
 import { useAuth } from '../lib/auth'
 import { usDate } from '../lib/dates'
 import { message, withRetry } from '../lib/errors'
-import { deleteStoredFiles, putFile, readFile, safeName, SECTIONS } from '../lib/files'
+import { deleteStoredFiles, downloadPdf, putFile, readFile, safeName, SECTIONS } from '../lib/files'
 import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
 import { removeApplication, setReview as keepReview } from '../lib/payappsDb'
@@ -129,12 +129,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   // Certifying.
   const [signing, setSigning] = useState<Uint8Array | null>(null)
   const signedName = `${(app.pdf_read?.file ?? `${project.name} - Pay App ${app.number}`).replace(/\.pdf$/i, '')} - Signed.pdf`
-  const download = (b: Uint8Array, name: string) => {
-    const url = URL.createObjectURL(new Blob([b as BlobPart], { type: 'application/pdf' }))
-    const a = document.createElement('a'); a.href = url; a.download = name
-    document.body.appendChild(a); a.click(); a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 30_000)
-  }
+  const download = downloadPdf
   const who = (session?.user.user_metadata?.full_name as string | undefined) || session?.user.email || ''
   async function record(amount: number, signedPath?: string, then: () => void = () => {}) {
     const today = new Date()
@@ -531,7 +526,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
         )}
       </div>
 
-      {showing && <PdfPreview key={`${showing.title}:${showing.ask}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} marks={showing.marks} onClose={() => setShowing(null)} />}
+      {showing && <PdfPreview key={`${showing.title}:${showing.ask}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} marks={showing.marks} onDownload={() => downloadPdf(showing.bytes, showing.title)} onClose={() => setShowing(null)} />}
       {signing && (
         <CertifyPdf bytes={signing} at={app.pdf_read?.certAt} amount={cert.amount} asked={cert.asked} explain={explanation(cert)}
           title={`Certify Application ${app.number}`} onCertify={certify} onClose={() => setSigning(null)} />
