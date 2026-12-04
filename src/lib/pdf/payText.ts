@@ -91,7 +91,13 @@ export async function payText(
       // Where the page has words of its own, a digit the picture mistook is put right from them.
       if (own[n - 1] && sizes[n - 1]) seen[n - 1] = printedOver(seen[n - 1]!, seenSizes[n - 1]!, own[n - 1]!, sizes[n - 1]!)
       const so_far = readTable(seen.slice(0, n).map((w) => w ?? []), seenSizes)
-      if (so_far.pages > 0 && so_far.rows.some((r) => r.kind === 'total')) break
+      // The grand total ends the sheet. A total that is not the contract sum may be a page's, so
+      // reading goes on until a page has no rows of figures on it.
+      const grand = [...so_far.rows].reverse().find((r) => r.kind === 'total')
+      if (so_far.pages > 0 && grand) {
+        const sum = so_far.g702?.contractSum ?? fromOwn.g702?.contractSum
+        if (sum == null || Math.abs((grand.read.C ?? grand.value.C) - sum) < 1.005 || !so_far.rows.some((r) => r.page === n)) break
+      }
     }
     const fromPicture = readTable(seen.map((w) => w ?? []), seenSizes)
     ;(globalThis as { __payText?: unknown }).__payText = { fromOwn, fromPicture, seen }

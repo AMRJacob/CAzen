@@ -210,4 +210,44 @@ ok('cover sheet from a scan', () => {
   assert.equal(isoOf('Arkansas 72202'), undefined)
 }
 
+// Other forms' wording for the cover, the number and the dates.
+{
+  const g = g702From([
+    'Original Contract Amount $1,000,000.00', 'Net Change Orders $50,000.00', 'Revised Contract Amount $1,050,000.00',
+    'Total Work Completed to Date $400,000.00', 'Less Retainage (5%) $20,000.00', 'Total Completed Less Retainage $380,000.00',
+    'Less Previous Payments $300,000.00', 'Amount Due This Application $80,000.00', 'Balance to Complete $670,000.00',
+  ])
+  assert.deepEqual([g.originalSum, g.changeOrders, g.contractSum, g.completedAndStored, g.retainageTotal, g.earnedLessRetainage, g.previousCertificates, g.due, g.balanceToFinish],
+    [1000000, 50000, 1050000, 400000, 20000, 380000, 300000, 80000, 670000])
+  for (const [t, iso] of [['24-Feb-26', '2026-02-24'], ['24 February 2026', '2026-02-24'], ['2026-02-24', '2026-02-24'], ['March 3rd, 2026', '2026-03-03'], ['02/24/2026', '2026-02-24']]) assert.equal(isoOf(t), iso, t)
+  const line = (text: string, y: number): PlacedWord[] => text.split(' ').map((t, i) => ({ text: t, x: 40 + i * 60, y, w: 50, h: 10 }))
+  const table = [...line('ITEM DESCRIPTION SCHEDULED PREVIOUS PERIOD STORED TOTAL BALANCE', 100), ...line('1 Mobilization 53,000.00 0.00 53,000.00 0.00 53,000.00 0.00', 120), ...line('2 Bond 47,000.00 0.00 47,000.00 0.00 47,000.00 0.00', 140)]
+  const head = (t: string) => readTable([[...line(t, 40), ...table]])
+  assert.equal(head('PAY APP # 7 PERIOD ENDING: 30-Jun-26').application, '7')
+  assert.equal(head('PAY APP # 7 PERIOD ENDING: 30-Jun-26').periodTo, '2026-06-30')
+  assert.equal(head('Pay Request No. 12 Work Through 2026-06-30').application, '12')
+  assert.equal(head('Pay Request No. 12 Period Through June 30, 2026').periodTo, '2026-06-30')
+  assert.equal(head('REQUISITION NUMBER: 3 INVOICE NO: 20451').application, '3')
+  assert.equal(head('INVOICE NO: 20451').application, undefined)
+}
+// Subtotals and page totals are not lines, and not the grand total.
+{
+  const line = (text: string, y: number): PlacedWord[] => { const t = text.split(' '); const figs = t.slice(-6); const name = t.slice(0, -6); return [...name.map((w, i) => ({ text: w, x: 40 + i * 45, y, w: 40, h: 10 })), ...figs.map((w, i) => ({ text: w, x: 300 + i * 80 + (70 - w.length * 6), y, w: w.length * 6, h: 10 }))] }
+  const page1 = [
+    ...line('1 Mobilization 50,000.00 0.00 50,000.00 0.00 50,000.00 0.00', 100), ...line('2 Bond 40,000.00 0.00 40,000.00 0.00 40,000.00 0.00', 115),
+    ...line('3 Sitework 110,000.00 10,000.00 20,000.00 0.00 30,000.00 80,000.00', 130), ...line('Subtotal 200,000.00 10,000.00 110,000.00 0.00 120,000.00 80,000.00', 145),
+  ]
+  const page2 = [
+    ...line('4 Concrete 300,000.00 0.00 0.00 0.00 0.00 300,000.00', 100), ...line('5 Steel 250,000.00 0.00 0.00 0.00 0.00 250,000.00', 115),
+    ...line('6 Roofing 250,000.00 0.00 0.00 0.00 0.00 250,000.00', 130), ...line('800,000.00 0.00 0.00 0.00 0.00 800,000.00', 145),
+    ...line('TOTAL 1,000,000.00 10,000.00 110,000.00 0.00 120,000.00 880,000.00', 160),
+  ]
+  const t = readTable([page1, page2])
+  assert.deepEqual(t.rows.map((r) => r.kind), ['line', 'line', 'line', 'subtotal', 'line', 'line', 'line', 'subtotal', 'total'])
+  assert.ok(t.totals.length >= 5 && t.totals.every((x) => x.agree), 'the grand total agrees with the six lines')
+  // Each page totalled on its own, with no grand total: nothing is taken for one.
+  const pages = readTable([[...page1.slice(0, -7), ...line('TOTAL 200,000.00 10,000.00 110,000.00 0.00 120,000.00 80,000.00', 145)], [...page2.slice(0, -13), ...line('TOTAL 800,000.00 0.00 0.00 0.00 0.00 800,000.00', 145)]])
+  assert.deepEqual(pages.rows.map((r) => r.kind), ['line', 'line', 'line', 'total', 'line', 'line', 'line', 'subtotal'])
+}
+
 console.log(`paytable: ${n} checks pass`)

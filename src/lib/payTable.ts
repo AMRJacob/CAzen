@@ -37,7 +37,8 @@ export interface TableRow {
   /** The number was not read, or read wrong, and was put right from the numbers either side. */
   itemFixed?: boolean
   name: string
-  kind: 'line' | 'total'
+  /** A line of the schedule; the grand total (or a running total of everything above); a total of part of the sheet — a page or a section. */
+  kind: 'line' | 'total' | 'subtotal'
   /** The figures as read; null where a column had nothing in it. */
   read: Partial<Record<Col, number | null>>
   /** The figures once the row's arithmetic has been made to hold. */
@@ -82,17 +83,33 @@ export interface TableRead {
   wraps: { text: string; above: number | null; below: number | null }[]
 }
 
-/** "6/30/2026", "06/30/26", "6-30-26", "June 30, 2026" as an ISO date; undefined if it is not a real date. */
+/** A date as printed — "6/30/2026", "6-30-26", "June 30, 2026", "30-Jun-26", "2026-06-30" — as an ISO date; undefined if it is not a real date. */
 export function isoOf(t: string): string | undefined {
-  // "February 24, 2026", "Feb. 24 2026".
-  const w = t.trim().match(/^([A-Za-z]{3,9})\.?\s*(\d{1,2})\s*,?\s*(\d{4})$/)
-  const month = w ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(w[1].slice(0, 3).toLowerCase()) + 1 : 0
-  const m = w ? (month ? [t, String(month), w[2], w[3]] : null) : t.replace(/\s+/g, '').match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
-  if (!m) return undefined
-  const mo = Number(m[1]), d = Number(m[2]); let y = Number(m[3])
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+  const monthOf = (w: string) => months.indexOf(w.slice(0, 3).toLowerCase()) + 1
+  const s = t.trim()
+  let mo = 0, d = 0, y = 0, m: RegExpMatchArray | null
+  // "February 24, 2026", "Feb. 24 2026"; "24 February 2026", "24-Feb-26"; "2026-02-24"; "2/24/26".
+  if ((m = s.match(/^([A-Za-z]{3,9})\.?\s*(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(\d{4})$/))) { mo = monthOf(m[1]); d = Number(m[2]); y = Number(m[3]) }
+  else if ((m = s.match(/^(\d{1,2})[\s-]*([A-Za-z]{3,9})\.?[\s,-]*(\d{2,4})$/))) { mo = monthOf(m[2]); d = Number(m[1]); y = Number(m[3]) }
+  else if ((m = s.replace(/\s+/g, '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { mo = Number(m[2]); d = Number(m[3]); y = Number(m[1]) }
+  else if ((m = s.replace(/\s+/g, '').match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/))) { mo = Number(m[1]); d = Number(m[2]); y = Number(m[3]) }
+  else return undefined
   if (y < 100) y += 2000
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return undefined
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+/** A date as a pay application prints one, for finding it after a label. */
+const DATE = String.raw`(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}|[A-Za-z]{3,9}\.?\s*\d{1,2}(?:st|nd|rd|th)?\s*,?\s*\d{4}|\d{1,2}[\s-]*[A-Za-z]{3,9}\.?[\s,-]*\d{2,4})`
+const PERIOD_TO = new RegExp(String.raw`(?:PERIOD\s*(?:TO|ENDING|ENDED|END|THROUGH|THRU)|(?:FOR\s*)?(?:WORK|PERIOD)\s*(?:COMPLETED\s*)?THROUGH|THROUGH\s*DATE)\s*:?\s*` + DATE, 'i')
+const APPLIED_ON = new RegExp(String.raw`(?:APPLICATION\s*DATE|DATE\s*OF\s*APPLICATION|(?:REQUEST|INVOICE|ESTIMATE)\s*DATE)\s*:?\s*` + DATE, 'i')
+/** The application's number by its label: "APPLICATION NO", "PAY APP #", "PAY REQUEST NO.", "REQUISITION #", "ESTIMATE NO". */
+const APPLICATION_NO = /(?:APPLICATION|PAY\s*APP|PAY(?:MENT)?\s*REQUEST|REQUISITION|(?:PAY\s*)?ESTIMATE|DRAW(?:\s*REQUEST)?)\s*(?:NO|NUMBER|NUM|#)[.:#\s]*([\dOoIl](?:\s?[\dOoIl]){0,3})(?![\w])/i
+
+/** The application's number as a file's name gives it — "Pay App 09 - October", "Pay App #001-approved", "PayApp_3", "Application 12" — where the PDF itself did not say. */
+export function applicationFromName(name: string): string | undefined {
+  const m = name.replace(/\.pdf$/i, '').match(/(?:pay\s*app(?:lication)?|payment\s*app(?:lication)?|application|pay\s*request|requisition|pay\s*estimate|estimate|draw|\bapp|\bpa)[\s._-]*(?:no|number|#)?[\s._#-]*0*(\d{1,3})(?!\d)/i)
+  return m && Number(m[1]) > 0 ? String(Number(m[1])) : undefined
 }
 
 // ── the G702 page ──
@@ -186,15 +203,16 @@ function g702Where(lines: { words: PlacedWord[] }[], found: G702Read, page: numb
 
 /** The G702's lines by their printed labels, in the order they come; a scan runs words together. */
 const G702_LABELS: [G702Key, RegExp][] = [
-  ['originalSum', /original\s*contract\s*sum/i],
-  ['changeOrders', /net\s*change\s*by\s*change\s*orders?/i],
-  ['contractSum', /contract\s*sum\s*to\s*date/i],
-  ['completedAndStored', /total\s*completed\s*(?:and|&)\s*stored/i],
-  ['retainageTotal', /total\s*retainage/i],
-  ['earnedLessRetainage', /total\s*earned\s*less\s*retainage/i],
-  ['previousCertificates', /less\s*previous\s*certificates?/i],
-  ['due', /current\s*payment\s*due/i],
-  ['balanceToFinish', /balance\s*to\s*finish/i],
+  // The AIA wording first in each, then what contractors' own forms and other standard forms call the same line.
+  ['originalSum', /original\s*contract\s*(?:sum|amount|price|value)/i],
+  ['changeOrders', /net\s*changes?\s*by\s*change\s*orders?|net\s*change\s*orders?|(?:approved\s*)?change\s*orders?\s*to\s*date|total\s*(?:approved\s*)?change\s*orders/i],
+  ['contractSum', /contract\s*(?:sum|amount|price|value)\s*to\s*date|(?:revised|current|adjusted)\s*contract\s*(?:sum|amount|price|value)/i],
+  ['completedAndStored', /total\s*(?:work\s*)?completed\s*(?:(?:and|&)\s*(?:materials?\s*)?stored|to\s*date)/i],
+  ['retainageTotal', /total\s*retain(?:age|ed)|retainage\s*(?:held\s*)?to\s*date|(?<!(?:earned|completed)\s*)less\s*(?:total\s*)?retain(?:age|ed)/i],
+  ['earnedLessRetainage', /total\s*(?:earned|completed)\s*less\s*retain(?:age|ed)/i],
+  ['previousCertificates', /less\s*previous\s*(?:certificates?|payments?|applications?|billings?|requests?)|previous(?:ly)?\s*(?:certified|paid|billed)|less\s*amount\s*previously/i],
+  ['due', /current\s*(?:payment|amount)\s*due|(?:net\s*)?amount\s*due\s*this|payment\s*due\s*this|amount\s*due\s*(?:for\s*)?(?:this\s*)?(?:application|request|period|estimate)/i],
+  ['balanceToFinish', /balance\s*to\s*(?:finish|complete|completion)|remaining\s*contract\s*balance|balance\s*of\s*contract/i],
 ]
 
 /**
@@ -608,15 +626,15 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     }
     for (const l of lines) {
       const s = l.words.map((w) => w.text).join(' ')
-      if (!periodTo) { const m = s.match(/PERIOD\s*TO\s*:?\s*(\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}|[A-Za-z]{3,9}\.?\s*\d{1,2}\s*,?\s*\d{4})/i); if (m) periodTo = isoOf(m[1]) }
-      if (!appliedOn) { const m = s.match(/APPLICATION\s*DATE\s*:?\s*(\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}|[A-Za-z]{3,9}\.?\s*\d{1,2}\s*,?\s*\d{4})/i); if (m) appliedOn = isoOf(m[1]) }
+      if (!periodTo) { const m = s.match(PERIOD_TO); if (m) periodTo = isoOf(m[1]) }
+      if (!appliedOn) { const m = s.match(APPLIED_ON); if (m) appliedOn = isoOf(m[1]) }
     }
     if (!application) {
       for (const l of lines) {
         const s = l.words.map((w) => w.text).join(' ')
         // A scan's guess at "001" can be "oo I": letters for digits, and a gap. No application is number 0,
         // so a reading of 0 is no reading, and the next place the number is printed is tried.
-        const m = s.match(/APPLICATION\s*(?:NO|NUMBER|#)\.?\s*:?\s*([\dOoIl](?:\s?[\dOoIl]){0,3})(?![\w])/i)
+        const m = s.match(APPLICATION_NO)
         const n = m ? Number(m[1].replace(/\s/g, '').replace(/[Oo]/g, '0').replace(/[Il]/g, '1')) : 0
         if (n > 0) { application = String(n); break }
       }
@@ -733,6 +751,29 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       wraps.push({ text: o.text, above, below })
     }
   })
+
+  // Rows that sum other rows, told by what they add up to as much as by what they are called: a
+  // subtotal counted as a line would be counted twice, and a page's total is not the sheet's.
+  {
+    // On a sheet whose lines are numbered, a row with no number is looked at for what it adds up to.
+    const numberedRows = rows.filter((r) => r.item).length
+    const mostlyNumbered = numberedRows >= 3 && numberedRows >= rows.filter((r) => r.item || !/totals?\b/i.test(r.name)).length * 0.8
+    const all: TableRow[] = [], since: TableRow[] = []
+    const sumsTo = (r: TableRow, rs: TableRow[]) =>
+      rs.length >= 2 && r.value.C > 0 && (['C', 'G', 'H'] as const).every((k) => near(r.value[k], r2(rs.reduce((t, x) => t + x.value[k], 0))))
+    for (const r of rows) {
+      if (r.item) { all.push(r); since.push(r); continue }
+      const named = /\btotals?\b/i.test(r.name)
+      const part = /sub-?\s*totals?|\b(?:page|sheet|section|division|phase)\s*totals?|carried\s*forward|brought\s*forward|totals?\s*(?:this|for)\s*(?:page|sheet|section)/i.test(r.name)
+      const whole = sumsTo(r, all), some = since.length < all.length && sumsTo(r, since)
+      if (part) r.kind = 'subtotal'
+      else if (named) r.kind = !whole && some ? 'subtotal' : 'total'
+      else if (mostlyNumbered && whole) r.kind = 'total'
+      else if (mostlyNumbered && some) r.kind = 'subtotal'
+      else { r.kind = 'line'; all.push(r); since.push(r); continue }
+      since.length = 0
+    }
+  }
 
   // Line numbers in order: a number that breaks the run, between two that leave room for exactly
   // one, is that one.

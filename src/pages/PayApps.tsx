@@ -12,6 +12,7 @@ import { money, percent, roughPercent } from '../lib/money'
 import { figure, type Application, type Billed, type Figures } from '../lib/payapps'
 import { createContract, listContracts, loadContract, newApplication, type LoadedContract } from '../lib/payappsDb'
 import { fileApplication, pdfState, sheetOf } from '../lib/payFile'
+import { applicationFromName } from '../lib/payTable'
 import { checkCarry, checkMath, coverOf, sheetFromTable, type Rates, type Sheet } from '../lib/payReview'
 import { useProject } from '../lib/project'
 import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedger'
@@ -25,7 +26,7 @@ import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedg
  * and the amount to certify (`PayReview.tsx`).
  */
 
-interface Reading { name: string; say: string; done?: boolean; failed?: boolean; exists?: { file: File; number: number } }
+interface Reading { name: string; say: string; done?: boolean; failed?: boolean; exists?: { file: File; number: number }; other?: { file: File; number: number } }
 
 export default function PayApps() {
   const { current } = useProject()
@@ -38,7 +39,7 @@ export default function PayApps() {
   const [adding, setAdding] = useState(false)
   const [setup, setSetup] = useState(false)
   const [reading, setReading] = useState<Reading[]>([])
-  const working = reading.some((r) => !r.done && !r.failed && !r.exists)
+  const working = reading.some((r) => !r.done && !r.failed && !r.exists && !r.other)
 
   const projectId = current?.id
   // A PDF opened from the list: the contractor's, or the signed one.
@@ -162,7 +163,9 @@ export default function PayApps() {
           setContracts([{ id: contractId, name: null }]); setChosen(contractId)
         }
         tell(f.name, { say: 'Filing…' })
-        const out = await fileApplication(current, contractId, t.table, bytes, f.name, replace)
+        // Where the PDF does not give its number, its file's name may.
+        const table = t.table.application ? t.table : { ...t.table, ...(applicationFromName(f.name) ? { application: applicationFromName(f.name) } : {}) }
+        const out = await fileApplication(current, contractId, table, bytes, f.name, replace)
         if ('exists' in out) { tell(f.name, { exists: { file: f, number: out.exists.number }, say: `Application ${out.exists.number} already has a PDF.` }); continue }
         lastFiled = out.filed.id
         tell(f.name, { done: true, say: `Application ${out.filed.number}${out.filed.replaced ? ' — replaced' : ''}` })
@@ -343,8 +346,14 @@ export default function PayApps() {
             {reading.some((r) => !r.done) && (
               <ul className="pay-reading" aria-live="polite">
                 {reading.filter((r) => !r.done).map((r) => (
-                  <li key={r.name} className={r.failed ? 'failed' : 'busy'}>
+                  <li key={r.name} className={r.failed ? 'failed' : r.other ? 'ask' : 'busy'}>
                     <span className="pay-reading-name">{r.name}</span><span className="pay-reading-say">{r.say}</span>
+                    {r.other && (
+                      <span className="pay-reading-go">
+                        <button className="link" onClick={() => void replaceWith(r.other!.file, r.other!.number, true)}>It is Application {r.other.number}</button>
+                        <button className="link" onClick={() => setReading((rs) => rs.filter((y) => y !== r))}>Leave it</button>
+                      </span>
+                    )}
                     {r.failed && <button className="link" onClick={() => setReading((rs) => rs.filter((y) => y !== r))} aria-label="Dismiss">×</button>}
                   </li>
                 ))}
@@ -364,7 +373,7 @@ export default function PayApps() {
   )
 
   /** Another PDF for the application that is open: it has to be that application's. */
-  async function replaceWith(f: File, number: number) {
+  async function replaceWith(f: File, number: number, anyway = false) {
     if (!current || !chosen) return
     setError(null)
     setReading([{ name: f.name, say: 'Opening…' }])
@@ -374,7 +383,8 @@ export default function PayApps() {
       const bytes = new Uint8Array(await f.arrayBuffer())
       const t = await payText(bytes, (p) => tell({ say: p.reading ? `Reading page ${p.page} of ${p.pages} from the scan…` : `Reading page ${p.page} of ${p.pages}…` }))
       if (!t.table.pages) { tell({ failed: true, say: 'No continuation sheet could be found in it.' }); return }
-      if (t.table.application && Number(t.table.application) !== number) { tell({ failed: true, say: `That PDF is Application ${t.table.application}, not ${number}. Drop it on the Pay applications page to file it under its own number.` }); return }
+      // A number read off the PDF that is not this application's: the reading may be wrong, so it is asked, not refused.
+      if (!anyway && t.table.application && Number(t.table.application) !== number) { tell({ other: { file: f, number }, say: `This PDF reads as Application ${t.table.application}; the one open is Application ${number}.` }); return }
       await fileApplication(current, chosen, { ...t.table, application: String(number) }, bytes, f.name, true)
       setReading([])
       setData(await loadContract(chosen))
