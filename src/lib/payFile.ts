@@ -64,6 +64,11 @@ export function pdfState(app: Application, applications?: Application[]): 'read'
   return pdf.sheet?.length && (pdf.reader ?? 0) >= READER ? 'read' : 'stale'
 }
 
+/** The date an application goes by: the one the reviewer set, else its application date as the PDF prints it, else as filed. */
+export function datedOf(app: Application): string {
+  return (app.review ?? app.pdf_read?.review)?.dated ?? ((app.pdf_read?.appliedOn ?? app.applied_on) || app.period_to)
+}
+
 /** The layout to read an application's PDF by: the one set on the nearest application at or before its number. */
 export function layoutFor(applications: Application[], number: number): ReadLayout | undefined {
   const set = applications.filter((a) => a.pdf_read?.layout && a.number <= number).sort((a, b) => b.number - a.number)[0]?.pdf_read?.layout
@@ -124,7 +129,8 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   // neither does a PDF added to an application that had none — what was certified on it stands.
   // Read again: its review and certificate stand, and its dates follow the PDF where the PDF gives
   // them — an earlier reader may not have made them out (a date in words, say).
-  if (again) await setApplication(id, { pdf_read: pdf, ...(table.periodTo ?? table.appliedOn ? { period_to: period, applied_on: table.appliedOn ?? period } : {}) } as never)
+  // (A date the reviewer set stays.)
+  if (again) await setApplication(id, { pdf_read: pdf, ...((table.periodTo ?? table.appliedOn) && !(again.review ?? again.pdf_read?.review)?.dated ? { period_to: period, applied_on: table.appliedOn ?? period } : {}) } as never)
   else if (existing?.pdf_read?.path) await setReview(existing, {}, { ...patch, status: 'draft', certified_sum: null })
   else await setApplication(id, patch as never)
 

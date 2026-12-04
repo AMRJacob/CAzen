@@ -10,7 +10,7 @@ import { deleteStoredFiles, downloadPdf, putFile, readFile, safeName, SECTIONS }
 import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
 import { loadContract, removeApplication, setReview as keepReview } from '../lib/payappsDb'
-import { syncLedger } from '../lib/payFile'
+import { datedOf, syncLedger } from '../lib/payFile'
 import {
   billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines,
   type Before, type Issue, type Place, type Rates, type Review, type Sheet, type SheetCol,
@@ -196,16 +196,17 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const workNow = billedNow - storedNow
   const flagged = new Set(found.flatMap((i) => i.rows ?? []))
   const sectionHead = new Set(sections.map((x) => x.heading).filter((x): x is number => x != null))
-  const asked = (app.pdf_read?.appliedOn ?? app.applied_on) || app.period_to
+  const asked = review.dated ?? datedOf(app)
 
   // ── any figure taken from the PDF: where it was read, moved, or corrected ─────────────────
   // A figure on the page says which it is (data-fig: "cover:due", "total:E", "cell:<row>:<col>");
   // a row says which row (data-row). Right-click — or hold, under a finger or pencil — asks about it.
-  type Asked = { kind: 'cover'; key: string } | { kind: 'total'; col: SheetCol } | { kind: 'row'; row: number; col?: SheetCol }
+  type Asked = { kind: 'cover'; key: string } | { kind: 'total'; col: SheetCol } | { kind: 'row'; row: number; col?: SheetCol } | { kind: 'date' }
   const [menu, setMenu] = useState<{ what: Asked; x: number; y: number } | null>(null)
   const [fixing, setFixing] = useState<{ what: Asked; x: number; y: number } | null>(null)
   const askedAt = (el: Element | null): Asked | null => {
     const f = el?.closest('[data-fig]')?.getAttribute('data-fig')
+    if (f === 'date') return { kind: 'date' }
     if (f) {
       const [kind, a, b] = f.split(':')
       if (kind === 'cover') return { kind: 'cover', key: a }
@@ -249,12 +250,13 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     previousCertificates: 'Line 7, previous certificates', due: 'Line 8, current payment due', balanceToFinish: 'Line 9, balance to finish',
     coPreviousAdditions: 'Change orders approved before, additions', coPreviousDeductions: 'Change orders approved before, deductions', coThisAdditions: 'Change orders this month, additions', coThisDeductions: 'Change orders this month, deductions',
   }
-  const nameOf = (w: Asked) => w.kind === 'cover' ? COVER_NAME[w.key] ?? w.key
+  const nameOf = (w: Asked) => w.kind === 'date' ? 'The application’s date' : w.kind === 'cover' ? COVER_NAME[w.key] ?? w.key
     : w.kind === 'total' ? `Grand total, ${COL_NAME[w.col].toLowerCase()}`
       : `${sheet.rows[w.row]?.item ? `Line ${sheet.rows[w.row].item}` : sheet.rows[w.row]?.name ?? 'Row'}${w.col ? `, ${COL_NAME[w.col].toLowerCase()}` : ''}`
   /** Where on the PDF it was read: the figure itself where that is known, with its row behind it. */
   const placeOf = (w: Asked): Place[] => {
     const pad = (b: { x: number; y: number; w: number; h: number }, page: number): Place => ({ page, x: Math.max(0, b.x - 0.006), y: Math.max(0, b.y - 0.006), w: b.w + 0.012, h: b.h + 0.012 })
+    if (w.kind === 'date') return []
     if (w.kind === 'cover') { const at = sheet.coverAt?.[w.key]; return at ? [pad(at, at.page)] : [] }
     if (w.kind === 'total') { const t = sheet.totalAt; const b = t?.cellsAt?.[w.col] ?? t?.at; return t && b ? [pad(b, t.page)] : [] }
     const r = sheet.rows[w.row]
@@ -262,13 +264,13 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     const cell = w.col ? r.cellsAt?.[w.col] : undefined
     return [...(cell ? [pad(cell, r.page)] : []), ...(r.at && !cell ? [pad(r.at, r.page)] : [])]
   }
-  const keyOf = (w: Asked, col?: SheetCol) => w.kind === 'cover' ? fixKey.cover(w.key) : w.kind === 'total' ? fixKey.total(w.col) : fixKey.cell(sheet.rows[w.row], (col ?? w.col)!)
-  const isFixed = (w: Asked) => w.kind === 'row' && !w.col
+  const keyOf = (w: Asked, col?: SheetCol) => w.kind === 'date' ? 'date' : w.kind === 'cover' ? fixKey.cover(w.key) : w.kind === 'total' ? fixKey.total(w.col) : fixKey.cell(sheet.rows[w.row], (col ?? w.col)!)
+  const isFixed = (w: Asked) => w.kind === 'date' ? !!review.dated : w.kind === 'row' && !w.col
     ? (['C', 'D', 'E', 'F', 'G', 'H', 'I'] as SheetCol[]).some((c) => sheet.fixed && fixKey.cell(sheet.rows[w.row], c) in sheet.fixed)
     : !!sheet.fixed && keyOf(w) in sheet.fixed
   /** The tag to pick up in the reading setup: a cover line, or a column. */
   const tagOf = (w: Asked): import('./ReadSetup').Tag | undefined =>
-    w.kind === 'cover' ? (['originalSum', 'changeOrders', 'contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due', 'balanceToFinish'].includes(w.key) ? { kind: 'cover', key: w.key as never } : undefined)
+    w.kind === 'date' ? undefined : w.kind === 'cover' ? (['originalSum', 'changeOrders', 'contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due', 'balanceToFinish'].includes(w.key) ? { kind: 'cover', key: w.key as never } : undefined)
       : w.kind === 'total' ? { kind: 'col', key: w.col } : w.col ? { kind: 'col', key: w.col } : undefined
   /** Corrections kept with the review; a figure put back to what the PDF read is no longer one. */
   async function keepFixes(change: Record<string, number | null>) {
@@ -284,7 +286,19 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
       onChanged()
     } catch (e) { onTrouble(message(e)) }
   }
+  /** The application's date set by hand (null: back to what the PDF gave). The application's own dates follow, for the rest of CAzen. */
+  async function keepDate(iso: string | null) {
+    const next: Review = { ...review }
+    if (iso) next.dated = iso; else delete next.dated
+    const back = app.pdf_read?.periodTo ?? app.pdf_read?.appliedOn
+    setReview(next)
+    try {
+      await keepReview(app, next, iso ? { period_to: iso, applied_on: iso } : back ? { period_to: back, applied_on: app.pdf_read?.appliedOn ?? back } : {})
+      onChanged()
+    } catch (e) { onTrouble(message(e)) }
+  }
   const putBack = (w: Asked) => {
+    if (w.kind === 'date') { void keepDate(null); return }
     const keys = w.kind === 'row' && !w.col ? (['C', 'D', 'E', 'F', 'G', 'H', 'I'] as SheetCol[]).map((c) => fixKey.cell(sheet.rows[w.row], c)) : [keyOf(w)]
     void keepFixes(Object.fromEntries(keys.filter((k) => sheet.fixed && k in sheet.fixed).map((k) => [k, null])))
   }
@@ -299,13 +313,24 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
         <div className="certify-menu payrev-menu" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 260), top: Math.min(menu.y, window.innerHeight - 190) }}>
           <div className="payrev-menu-title">{nameOf(menu.what)}</div>
           {pdfPath && placeOf(menu.what).length > 0 && <button role="menuitem" onClick={() => { const at = placeOf(menu.what); setMenu(null); void show(at[0].page, at) }}>Show where it was read on the PDF</button>}
-          {!certified && <button role="menuitem" onClick={() => { setFixing(menu); setMenu(null) }}>{menu.what.kind === 'row' && !menu.what.col ? 'Correct this row’s figures…' : 'Correct this figure…'}</button>}
+          {!certified && <button role="menuitem" onClick={() => { setFixing(menu); setMenu(null) }}>{menu.what.kind === 'date' ? 'Set the date…' : menu.what.kind === 'row' && !menu.what.col ? 'Correct this row’s figures…' : 'Correct this figure…'}</button>}
           {!certified && onSetup && tagOf(menu.what) && <button role="menuitem" onClick={() => { const t = tagOf(menu.what); setMenu(null); setShowing(null); onSetup(t) }}>{menu.what.kind === 'cover' ? 'It was read from the wrong place — move it…' : 'The wrong column was read — move it…'}</button>}
-          {!certified && isFixed(menu.what) && <button role="menuitem" onClick={() => { putBack(menu.what); setMenu(null) }}>Put back what the PDF read</button>}
+          {!certified && isFixed(menu.what) && <button role="menuitem" onClick={() => { putBack(menu.what); setMenu(null) }}>{menu.what.kind === 'date' ? 'Put back the PDF’s date' : 'Put back what the PDF read'}</button>}
+          {menu.what.kind === 'date' && certified && <div className="payrev-menu-title muted">Uncertify to change the date.</div>}
           {pdfPath && !placeOf(menu.what).length && certified && <div className="payrev-menu-title muted">Where it was read wasn’t kept.</div>}
         </div>
       )}
-      {fixing && (() => {
+      {fixing && fixing.what.kind === 'date' && (
+        <div className="payrev-fix-back" onPointerDown={(e) => { if (e.target === e.currentTarget) setFixing(null) }}>
+          <form className="payrev-fix card" role="dialog" aria-label="Set the application’s date" style={{ left: Math.max(12, Math.min(fixing.x - 40, window.innerWidth - 372)), top: Math.max(12, Math.min(fixing.y + 12, window.innerHeight - 170)) }}
+            onSubmit={(e) => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('d') as HTMLInputElement).value; setFixing(null); if (v) void keepDate(v) }}>
+            <strong>The application’s date</strong>
+            <label><span>Dated</span><input name="d" type="date" autoFocus defaultValue={asked || ''} /><span className="muted small">{app.pdf_read?.appliedOn ?? app.pdf_read?.periodTo ? `PDF read ${usDate((app.pdf_read?.appliedOn ?? app.pdf_read?.periodTo)!)}` : 'Not read from the PDF'}</span></label>
+            <span className="payrev-fix-go"><button type="button" className="link" onClick={() => setFixing(null)}>Cancel</button><button type="submit" className="primary-lite">Keep</button></span>
+          </form>
+        </div>
+      )}
+      {fixing && fixing.what.kind !== 'date' && (() => {
         const w = fixing.what
         const cols: SheetCol[] = w.kind === 'row' ? (w.col ? [w.col] : ['C', 'D', 'E', 'F', 'G', 'H', 'I']) : []
         const fields = w.kind === 'row'
@@ -350,7 +375,11 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
       <div className="card payrev-head">
         <div className="payrev-title">
           <h2>Application {app.number}</h2>
-          <span className="muted">{[contractor, asked ? `dated ${usDate(asked)}` : null, source === 'hand' ? 'entered by hand' : null].filter(Boolean).join(' · ')}</span>
+          <span className="muted">
+            {contractor}{contractor && ' · '}
+            <span data-fig="date" className={review.dated ? 'payrev-fixed' : undefined} title={review.dated ? `Set by hand — ${app.pdf_read?.appliedOn ?? app.pdf_read?.periodTo ? `the PDF read ${usDate((app.pdf_read?.appliedOn ?? app.pdf_read?.periodTo)!)}` : 'the PDF’s date wasn’t read'}` : undefined}>{asked ? `dated ${usDate(asked)}` : 'no date read'}</span>
+            {source === 'hand' && ' · entered by hand'}
+          </span>
           {certified && <span className="tag">Certified</span>}
           {source === 'pdf' && <button className="link payrev-cover-toggle" aria-expanded={coverOpen} onClick={() => setCoverOpen(!coverOpen)}>{coverOpen ? 'Hide the cover sheet' : 'Show the cover sheet'}</button>}
         </div>

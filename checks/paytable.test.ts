@@ -1,6 +1,6 @@
 // node --experimental-strip-types paytable.test.ts — the continuation sheet read as a table.
 import assert from 'node:assert/strict'
-import { figure, g702From, isoOf, layoutOf, mergeCover, moneyOn, printedOver, withLayout, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
+import { figure, g702From, isoOf, isoOfScan, layoutOf, mergeCover, moneyOn, printedOver, withLayout, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
 import { matchTable } from '../src/lib/payRead.ts'
 
 let n = 0
@@ -298,6 +298,16 @@ ok('cover sheet from a scan', () => {
   const moved = page.map((w) => (w.y >= 300 && w.x > 250 ? { ...w, x: w.x - 150 } : w))
   const miss = withLayout(auto, [moved], [size], { cols: layout.cols })
   assert.equal(miss.rows.filter((r) => r.kind === 'line' && !r.doubt).length, 0)
+}
+
+// Dates as a scanner's own text gives them: slashes read as 1, t or l.
+{
+  for (const [t, iso] of [['212812026', '2026-02-28'], ['113112026', '2026-01-31'], ['03101126', '2026-03-01'], ['04t01t26', '2026-04-01'], ['o2t18126', '2026-02-18'], ["313'112026", '2026-03-31'], ['6/30/2026', '2026-06-30']]) assert.equal(isoOfScan(t), iso, t)
+  for (const t of ['24052', '174946', '1234567890', '2026']) assert.equal(isoOfScan(t), undefined, t)
+  const line = (text: string, y: number): PlacedWord[] => text.split(' ').map((t, i) => ({ text: t, x: 40 + i * 60, y, w: 50, h: 10 }))
+  const table = [...line('ITEM DESCRIPTION SCHEDULED PREVIOUS PERIOD STORED TOTAL BALANCE', 100), ...line('1 Mobilization 53,000.00 0.00 53,000.00 0.00 53,000.00 0.00', 120), ...line('2 Bond 47,000.00 0.00 47,000.00 0.00 47,000.00 0.00', 140)]
+  const t = readTable([[...line('Application No. 2 Period To: 212812026', 40), ...line('Application Date: 03101126', 60), ...table]])
+  assert.deepEqual([t.periodTo, t.appliedOn], ['2026-02-28', '2026-03-01'])
 }
 
 console.log(`paytable: ${n} checks pass`)

@@ -123,10 +123,29 @@ export function isoOf(t: string): string | undefined {
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return undefined
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
+/**
+ * A date as a scanner's own text layer gives it, the slashes read as 1, t, l or I and a stray
+ * mark or two thrown in: "212812026" for 2/28/2026, "04t01t26", "o2t18126", "313'112026". Taken
+ * only where exactly one reading of it is a real date.
+ */
+export function isoOfScan(raw: string): string | undefined {
+  const t = raw.replace(/[Oo]/g, '0').replace(/['’`".,]/g, '')
+  const found = new Set<string>()
+  for (const m of [1, 2]) for (const d of [1, 2]) for (const y of [4, 2]) {
+    const r = new RegExp(`^(\\d{${m}})[/1tTlI|\\-](\\d{${d}})[/1tTlI|\\-](\\d{${y}})$`).exec(t)
+    if (!r) continue
+    const iso = isoOf(`${r[1]}/${r[2]}/${r[3]}`)
+    if (iso) found.add(iso)
+  }
+  return found.size === 1 ? [...found][0] : undefined
+}
 /** A date as a pay application prints one, for finding it after a label. */
 const DATE = String.raw`(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}|[A-Za-z]{3,9}\.?\s*\d{1,2}(?:st|nd|rd|th)?\s*,?\s*\d{4}|\d{1,2}[\s-]*[A-Za-z]{3,9}\.?[\s,-]*\d{2,4})`
 const PERIOD_TO = new RegExp(String.raw`(?:PERIOD\s*(?:TO|ENDING|ENDED|END|THROUGH|THRU)|(?:FOR\s*)?(?:WORK|PERIOD)\s*(?:COMPLETED\s*)?THROUGH|THROUGH\s*DATE)\s*:?\s*` + DATE, 'i')
 const APPLIED_ON = new RegExp(String.raw`(?:APPLICATION\s*DATE|DATE\s*OF\s*APPLICATION|(?:REQUEST|INVOICE|ESTIMATE)\s*DATE)\s*:?\s*` + DATE, 'i')
+/** The same labels with whatever run of digits and scanner's marks follows, for `isoOfScan`. */
+const PERIOD_TO_SCAN = /(?:PERIOD\s*(?:TO|ENDING|ENDED|END|THROUGH|THRU)|(?:FOR\s*)?(?:WORK|PERIOD)\s*(?:COMPLETED\s*)?THROUGH|THROUGH\s*DATE)\s*:?\s*([\dOo][\dOoIlTt|/'’`".,\-]{5,12})(?!\S)/i
+const APPLIED_ON_SCAN = /(?:APPLICATION\s*DATE|DATE\s*OF\s*APPLICATION|(?:REQUEST|INVOICE|ESTIMATE)\s*DATE)\s*:?\s*([\dOo][\dOoIlTt|/'’`".,\-]{5,12})(?!\S)/i
 /** The application's number by its label: "APPLICATION NO", "PAY APP #", "PAY REQUEST NO.", "REQUISITION #", "ESTIMATE NO". */
 const APPLICATION_NO = /(?:APPLICATION|PAY\s*APP|PAY(?:MENT)?\s*REQUEST|REQUISITION|(?:PAY\s*)?ESTIMATE|DRAW(?:\s*REQUEST)?)\s*(?:NO|NUMBER|NUM|#)[.:#\s]*([\dOoIl](?:\s?[\dOoIl]){0,3})(?![\w])/i
 
@@ -655,7 +674,9 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     for (const l of lines) {
       const s = l.words.map((w) => w.text).join(' ')
       if (!periodTo) { const m = s.match(PERIOD_TO); if (m) periodTo = isoOf(m[1]) }
+      if (!periodTo) { const m = s.match(PERIOD_TO_SCAN); if (m) periodTo = isoOfScan(m[1]) }
       if (!appliedOn) { const m = s.match(APPLIED_ON); if (m) appliedOn = isoOf(m[1]) }
+      if (!appliedOn) { const m = s.match(APPLIED_ON_SCAN); if (m) appliedOn = isoOfScan(m[1]) }
     }
     if (!application) {
       for (const l of lines) {

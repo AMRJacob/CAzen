@@ -50,5 +50,15 @@ with sync_playwright() as p:
     cell(2,'G').click(button='right'); print('a corrected figure offers:',menu()[-1]); pg.click('.payrev-menu button:has-text("Put back")'); pg.wait_for_timeout(500)
     print(' one put back:',issues()[0],'| fixes left',sorted(be.apps[-1]['review'].get('fixes',{})))
     pg.click('.payrev-setup button:has-text("Put back")'); pg.wait_for_timeout(500); print(' all put back:',issues()[0],'| review',be.apps[-1]['review'])
-    # a box being typed in keeps its own menu; a certified application can be looked at, not changed
+    # the application's date
+    print('date:',pg.inner_text('.payrev-title [data-fig="date"]'))
+    pg.locator('.payrev-title [data-fig="date"]').click(button='right'); print(' right-click on the date:',pg.inner_text('.payrev-menu-title'),'|',menu())
+    pg.click('.payrev-menu button:has-text("Set the date")'); pg.fill('.payrev-fix input[type=date]','2026-12-02'); pg.click('.payrev-fix .primary-lite'); pg.wait_for_timeout(500)
+    a=be.apps[-1]; print(' set:',pg.inner_text('.payrev-title [data-fig="date"]'),'|',a['review'].get('dated'),a['period_to'],a['applied_on'],'| marked:',pg.locator('.payrev-title [data-fig="date"]').get_attribute('title'))
+    pg.click('button:has-text("All")'); pg.wait_for_selector('.pay-apps'); a['pdf_read']['reader']=1; pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400)
+    pg.click('button:has-text("Read again")'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
+    a=be.apps[-1]; print(' read again leaves it:',a['period_to'],'| list:',pg.locator('.pay-apps tbody tr').nth(0).inner_text().replace('\t',' | ').replace('\n',' ')[:40])
+    pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev')
+    pg.locator('.payrev-title [data-fig="date"]').click(button='right'); pg.click('.payrev-menu button:has-text("Put back the PDF")'); pg.wait_for_timeout(500)
+    a=be.apps[-1]; print(' put back:',pg.inner_text('.payrev-title [data-fig="date"]'),'|',a['review'],a['period_to'],a['applied_on'])
     print('page errors:',errs); b.close()

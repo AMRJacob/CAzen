@@ -11,7 +11,7 @@ import { message, withRetry } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
 import { figure, type Application, type Billed, type Figures } from '../lib/payapps'
 import { createContract, listContracts, loadContract, newApplication, type LoadedContract } from '../lib/payappsDb'
-import { fileApplication, layoutFor, pdfState, sheetOf } from '../lib/payFile'
+import { datedOf, fileApplication, layoutFor, pdfState, sheetOf } from '../lib/payFile'
 import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
 import type { PayText } from '../lib/pdf/payText'
 import { ReadSetup, type Tag } from '../components/ReadSetup'
@@ -339,7 +339,7 @@ export default function PayApps() {
                       <tr key={x.app.id} onClick={() => { setOpen(x.app.id); setByHand(false) }} tabIndex={0}
                         onKeyDown={(e) => { if (e.key === 'Enter') { setOpen(x.app.id); setByHand(false) } }}>
                         <td><strong>{x.app.number}</strong>{gap && <span className="tag muted" title={`Application ${x.app.number - 1} isn’t in CAzen`}>{x.app.number - 1} missing</span>}</td>
-                        <td>{usDate((x.app.pdf_read?.appliedOn ?? x.app.applied_on) || x.app.period_to)}</td>
+                        <td>{usDate(datedOf(x.app))}</td>
                         <td className="right mono"><Money n={cover.due} /></td>
                         <td className="right mono">{x.app.certified_sum != null ? <Money n={x.app.certified_sum} /> : <span className="muted">—</span>}</td>
                         <td>

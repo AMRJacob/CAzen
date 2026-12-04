@@ -534,6 +534,8 @@ export interface Review {
    * so reading the PDF again leaves them standing.
    */
   fixes?: Record<string, number>
+  /** The application's date, where the reviewer set it over what the PDF gave (or did not give) — ISO. */
+  dated?: string
   /** Where the certified, signed PDF is kept. */
   signedPath?: string
   signedBy?: string
