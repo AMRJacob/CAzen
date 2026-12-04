@@ -195,7 +195,8 @@ export function screenNow(): Screen {
 
 // ---------- What an added block holds, on a page ----------
 
-export interface CheckItem { text: string; done: boolean }
+/** `task`: the archMGMT task made from the item, when one was (src/components/ArchMgmt.tsx). */
+export interface CheckItem { text: string; done: boolean; task?: string }
 /** Its heading travels with it, so a page shows it properly to someone whose layout lacks the block. */
 /** A place on the spread of notes (NoteSpread), in its own pixels. */
 export interface Spot { x: number; y: number }

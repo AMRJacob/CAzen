@@ -5015,3 +5015,14 @@ div.sig-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; point
 /* A preview beside the page is narrow: its tools go onto a second line rather than off the edge. */
 .sheet-viewer.docked .sv-bar { flex-wrap: wrap; row-gap: 6px; }
 .sheet-viewer.docked .sv-title { min-width: 120px; }
+
+/* ---------- CAzen framed in archMGMT (src/lib/embed.ts, src/components/ArchMgmt.tsx) ---------- */
+.shell.embedded { display: block; }
+.shell.embedded .content { margin: 0; max-width: none; }
+.arch-link label { display: flex; align-items: center; gap: 8px; width: 100%; }
+.arch-link-label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #7a7f78); flex: none; }
+.arch-link select { flex: 1; min-width: 0; font: inherit; font-size: 15px; border: none; border-bottom: 1px solid var(--rule); background: none; color: inherit; padding: 4px 0; }
+.nb-check .arch-task { flex: none; font-size: 13px; white-space: nowrap; }
+.nb-check .arch-task.made { color: var(--moss); }
+/* In CAzen the corner mark is the way to a new page; someone meeting the book inside archMGMT is shown the button as well. */
+.shell.embedded .nb-contents .nb-today { display: flex; }

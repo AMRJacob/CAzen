@@ -16,6 +16,7 @@ import { UploadHost } from './lib/uploadHost'
 import { NewerBuildBar } from './components/BuildNote'
 import { UserNotice } from './components/UserNotice'
 import { TourHost } from './help/Tour'
+import { EMBED } from './lib/embed'
 
 /**
  * Each page is fetched when it is first opened, so the phone reads only the page in front of it
@@ -111,6 +112,23 @@ function Shell({ offline = false }: { offline?: boolean }) {
   const screen = useFullscreen()
   // The all-projects page is outside any project: no sidebar, the phone's landing page at every size.
   const atHome = useLocation().pathname === '/'
+  // Framed in archMGMT: the page and nothing around it (src/lib/embed.ts).
+  if (EMBED) {
+    return (
+      <div className="shell embedded">
+        <OfflineNotice />
+        <PhotoHover />
+        <main className="content">
+          <Suspense fallback={<p className="muted page-wait">Loading…</p>}>
+            <Routes>
+              <Route path="/field-notes/:area" element={<FieldNotes />} />
+              <Route path="*" element={<p className="muted page-wait">This part of CAzen is not shown inside archMGMT.</p>} />
+            </Routes>
+          </Suspense>
+        </main>
+      </div>
+    )
+  }
   return (
     <div className={`shell${atHome ? ' home' : ''}`}>
       {/* Always there while full screen, never hidden behind anything, and it says what it does. */}

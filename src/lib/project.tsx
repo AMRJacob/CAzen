@@ -1,3 +1,4 @@
+import { EMBED, EMBED_PROJECT } from './embed'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { db } from './supabase'
 import { useFirm } from './firm'
@@ -38,7 +39,9 @@ const ProjectContext = createContext<ProjectState>({
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const { firm } = useFirm()
   const [all, setProjects] = useState<Project[]>(() => (firm ? remembered<Project[]>(kept(firm.id)) ?? [] : []))
-  const [currentId, setCurrentId] = useState<string | null>(readSaved())
+  // Framed in archMGMT, the project is the one the frame was opened for, and choosing it changes
+  // nothing about which project this person has open in CAzen itself (src/lib/embed.ts).
+  const [currentId, setCurrentId] = useState<string | null>(EMBED ? EMBED_PROJECT : readSaved())
   const [loading, setLoading] = useState(() => !(firm && remembered<Project[]>(kept(firm.id))))
 
   const reload = useCallback(async () => {
@@ -57,7 +60,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const select = (id: string | null) => {
     setCurrentId(id)
-    writeSaved(id)
+    if (!EMBED) writeSaved(id)
   }
 
   // The other app's mark is kept as it is: only CAzen's is put on or taken off here.

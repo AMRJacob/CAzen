@@ -6,6 +6,8 @@ import { useVisibleLift } from '../lib/phoneActions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PhoneInput } from './PhoneInput'
 import { useNavigate } from 'react-router-dom'
+import { EMBED } from '../lib/embed'
+import { ArchLink, archPage, archTeam } from './ArchMgmt'
 import { Mark } from './Logo'
 import { NotePad, PadStill } from './NotePad'
 import { ObservationForm } from './ObservationForm'
@@ -365,9 +367,10 @@ export function Notebook({ project, kind, pages, onPages }: {
         <article key="contents" className={`nb-paper nb-contents nb-turn-${turn}`}>
           {/* The contents page has its own way to a new page and to every page, so the corner menu
               had one thing left to offer here: the way out. It gets a plain button instead. */}
-          <button className="nb-exit" onClick={() => navigate('/project')} aria-label={`Close ${BOOK[kind].title.toLowerCase()}`} title="Close">
+          {/* Framed in archMGMT there is nowhere of CAzen's to go back to. */}
+          {!EMBED && <button className="nb-exit" onClick={() => navigate('/project')} aria-label={`Close ${BOOK[kind].title.toLowerCase()}`} title="Close">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-          </button>
+          </button>}
           <h1>{BOOK[kind].title}</h1>
           <p className="nb-sub">{project.number} · {project.name}</p>
           <button className="nb-today" onClick={() => void newPage()}>
@@ -692,7 +695,7 @@ export function BookMenu({ onNew, onClose, onDelete, onDuplicate, onGroup, adds,
       <div className="nb-menu-bar" {...(open ? {} : { inert: '' as unknown as boolean })}>
         {/* The same on every corner menu: a circle with a cross in it and the word Close, first
             in the bar — beside the mark, at the left. */}
-        {!only && spot('Close', I(<><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>), onClose)}
+        {!only && !(contents && EMBED) && spot('Close', I(<><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>), onClose)}
         {/* What can be added to this page, where the thumb already is. The parts a page does
             not have — a meeting has no photographs or observations — are not offered. */}
         {!contents && !only && <>
@@ -751,6 +754,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   onTear: (page: SiteVisit, own: Observation[]) => void
   onTrouble: (m: string) => void
 }) {
+  archPage(page) // for a task made from this page, inside archMGMT
   // Pages in this book are field notes or meeting notes; punch lists have their own book.
   const kind: VisitKind = page.kind === 'meeting' ? 'meeting' : 'visit'
   const visit = page.kind === 'visit'
@@ -1161,6 +1165,8 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           <input className="nb-title" defaultValue={page.title ?? ''} aria-label="What this page is about"
             placeholder={visit ? 'What the visit was for' : 'Which meeting'}
             onBlur={(e) => { if (e.target.value !== (page.title ?? '')) change({ title: e.target.value.trim() || null }) }} />
+          {/* In archMGMT: the milestone or task the meeting is for. */}
+          {!visit && <ArchLink pageId={page.id} />}
           <div className="nb-head-actions">
             <button className="primary-lite" data-help="nb-report" onClick={() => { if (notes !== (page.notes ?? '')) change({ notes }); setExporting(true) }}>{BOOK[kind].exportAs}</button>
             <button className="link danger-link" onClick={() => {
@@ -1403,6 +1409,7 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
 }) {
   const [people, setPeople] = useState<Person[]>([])
   const [elsewhere, setElsewhere] = useState<Person[]>([])
+  const [team, setTeam] = useState<Person[]>([])
   const { session } = useAuth()
   const { firm } = useFirm()
   const myName = ((session?.user.user_metadata?.full_name as string | undefined) ?? '').trim() || (session?.user.email ?? '').split('@')[0]
@@ -1411,7 +1418,9 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
   useEffect(() => {
     listPeople(projectId).then(setPeople).catch(() => setPeople([]))
     listPeopleElsewhere(projectId).then(setElsewhere).catch(() => setElsewhere([]))
-  }, [projectId])
+    // In archMGMT the project's Team is offered too.
+    archTeam(projectId, firm?.name ?? null).then(setTeam).catch(() => setTeam([]))
+  }, [projectId, firm?.name])
 
   const lines = linesOf(names)
   const here = new Set(lines.map((l) => nameIn(l).toLowerCase()))
@@ -1455,6 +1464,7 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
   const offer = (p: Person) => { const k = p.name.toLowerCase(); if (!seen.has(k) && (!here.has(k) || k === nameIn(draft?.line ?? '').toLowerCase())) { seen.add(k); pool.push(p) } }
   if (me) offer(me)
   people.forEach(offer)
+  team.forEach(offer)
   earlier.forEach((l) => { const x = fromLine(l); offer({ id: `e-${x.name}`, project_id: projectId, name: x.name, company: x.company || null, phone: null, email: x.email || null } as Person) })
   elsewhere.forEach(offer)
   const matches = typing.length >= 1 && draft
@@ -1464,6 +1474,8 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
       return typing.split(/\s+/).every((t) => words.some((w) => w.startsWith(t)))
     }).slice(0, 5)
     : []
+  // In archMGMT, before anything is typed: the project's Team, a tap each.
+  const fromTeam = EMBED && draft && !draft.line && !typing ? team.filter((p) => !here.has(p.name.toLowerCase())).slice(0, 10) : []
 
   const editor = (d: Draft) => {
     const set = (k: 'name' | 'company' | 'phone' | 'email') => (e: React.ChangeEvent<HTMLInputElement>) => setDraft({ ...d, [k]: e.target.value })
@@ -1480,9 +1492,9 @@ function Names({ projectId, names, earlier, onChange, onTrouble }: {
           <PhoneInput value={d.phone} onChange={set('phone')} onKeyDown={keys} placeholder="Phone" aria-label="Phone" autoComplete="off" />
           <input value={d.email} onChange={set('email')} onKeyDown={keys} placeholder="Email" aria-label="Email" inputMode="email" autoComplete="off" />
         </div>
-        {matches.length > 0 && (
+        {matches.length + fromTeam.length > 0 && (
           <div className="nb-name-match">
-            {matches.map((p) => (
+            {[...matches, ...fromTeam].map((p) => (
               <button key={p.id} type="button" className="chip"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => void keep({ ...d, name: p.name, company: p.company ?? '', phone: p.phone ?? '', email: p.email ?? '' })}>

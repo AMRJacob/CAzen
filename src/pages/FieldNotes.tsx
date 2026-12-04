@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { EMBED } from '../lib/embed'
 import { Navigate, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { PageTitle } from '../components/PageTitle'
 import { TagMark } from '../components/TagMark'
@@ -92,7 +93,7 @@ function Punch() {
  * to open, and the list of reports that was here before is shown in its place.
  */
 function Book({ area }: { area: 'reports' | 'meetings' }) {
-  const { current } = useProject()
+  const { current, loading } = useProject()
   const kind: VisitKind = area === 'meetings' ? 'meeting' : 'visit'
   const [pages, setPages] = useState<SiteVisit[] | null | false>(null)
   const projectId = current?.id
@@ -103,6 +104,9 @@ function Book({ area }: { area: 'reports' | 'meetings' }) {
   }, [projectId, kind])
 
   if (pages === null) return <p className="muted page-wait">Opening the book…</p>
+  // Framed in archMGMT there is only the book: while the project is being found, wait; if this
+  // person is not on it, say so.
+  if (EMBED && !current) return <p className="muted page-wait">{loading ? 'Opening the book…' : 'You are not on this project yet. Someone on it can add you from its Overview, under People.'}</p>
   if (!pages || !current) return <Reports area={area} />
   return <Notebook key={`${current.id}-${kind}`} project={current} kind={kind} pages={pages} onPages={setPages} />
 }

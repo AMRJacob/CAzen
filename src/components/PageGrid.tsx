@@ -7,6 +7,7 @@ import {
 } from '../lib/pageLayout'
 import { keepLayout, layoutHere, layoutThere } from '../lib/layoutStore'
 import { canHoldWidgets } from '../lib/visits'
+import { MakeTask } from './ArchMgmt'
 
 /**
  * A notebook page laid out as its writer arranged it (src/lib/pageLayout.ts), and the way of
@@ -466,6 +467,7 @@ export function CheckBlock({ title, widget, onSave }: { title: string; widget: W
                 if (e.key === 'Enter') { e.preventDefault(); setItems([...items.slice(0, i + 1), { text: '', done: false }, ...items.slice(i + 1)]); focus(i + 1) }
                 if (e.key === 'Backspace' && !it.text && items.length > 0) { e.preventDefault(); setItems(items.filter((_, n) => n !== i)); focus(Math.max(0, i - 1)) }
               }} />
+            <MakeTask text={it.text} task={it.task} onMade={(id) => at(i, { task: id }, true)} />
           </li>
         ))}
       </ul>
