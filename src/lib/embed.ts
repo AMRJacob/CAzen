@@ -31,9 +31,7 @@ export const EMBED_LOOK = {
   face: /^[\w -]{1,40}$/.test(asked.get('mf') ?? '') ? asked.get('mf')! : 'Inter',
 }
 if (EMBED) {
-  // The button the mark sits in takes the sidebar's colour (index.css, "framed in archMGMT").
   document.documentElement.classList.add('in-archmgmt')
-  document.documentElement.style.setProperty('--am-bg', EMBED_LOOK.bg)
   // The faces archMGMT's themes set MGMT in, so the M is the same letter here as there.
   if (EMBED_LOOK.face === 'Jost') void import('@fontsource/jost/600.css')
   if (EMBED_LOOK.face === 'Chakra Petch') void import('@fontsource/chakra-petch/600.css')
