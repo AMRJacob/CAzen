@@ -1,6 +1,6 @@
 // node --experimental-strip-types paytable.test.ts — the continuation sheet read as a table.
 import assert from 'node:assert/strict'
-import { figure, g702From, isoOf, mergeCover, printedOver, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
+import { figure, g702From, isoOf, layoutOf, mergeCover, moneyOn, printedOver, withLayout, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
 import { matchTable } from '../src/lib/payRead.ts'
 
 let n = 0
@@ -248,6 +248,56 @@ ok('cover sheet from a scan', () => {
   // Each page totalled on its own, with no grand total: nothing is taken for one.
   const pages = readTable([[...page1.slice(0, -7), ...line('TOTAL 200,000.00 10,000.00 110,000.00 0.00 120,000.00 80,000.00', 145)], [...page2.slice(0, -13), ...line('TOTAL 800,000.00 0.00 0.00 0.00 0.00 800,000.00', 145)]])
   assert.deepEqual(pages.rows.map((r) => r.kind), ['line', 'line', 'line', 'total', 'line', 'line', 'line', 'subtotal'])
+}
+
+// A form the reader cannot make out, read by a layout someone showed it: columns out of the usual
+// order, with no balance, stored or retainage column; a cover with none of the usual wording.
+{
+  const size = { w: 612, h: 792 }
+  const right = (text: string, x: number, y: number): PlacedWord => ({ text, x: x - text.length * 5, y, w: text.length * 5, h: 10 })
+  const left = (text: string, x: number, y: number): PlacedWord[] => text.split(' ').map((t, i) => ({ text: t, x: x + i * 40, y, w: t.length * 5, h: 10 }))
+  const X = [330, 380, 450, 520, 590] // scheduled, %, this period, previous, total to date
+  const row = (code: string, name: string, c: string, pct: string, e: string, d: string, g: string, y: number) => [...left(code, 40, y), ...left(name, 80, y), ...[c, pct, e, d, g].map((t, i) => right(t, X[i], y))]
+  const page = [
+    ...left('Pay Request No. 2', 40, 60),
+    ...left('Contract value', 40, 120), right('$600,000.00', 330, 120), ...left('Billed to date', 40, 140), right('$234,000.00', 330, 140),
+    ...left('Held back', 40, 160), right('$23,400.00', 330, 160), ...left('Net billed', 40, 180), right('$210,600.00', 330, 180),
+    ...left('Paid to date', 40, 200), right('$79,200.00', 330, 200), ...left('This invoice', 40, 220), right('$131,400.00', 330, 220),
+    ...row('100', 'Mobilization', '40,000.00', '100.0%', '0.00', '40,000.00', '40,000.00', 300),
+    ...row('200', 'Demolition', '60,000.00', '100.0%', '30,000.00', '30,000.00', '60,000.00', 316),
+    ...row('300', 'Framing', '180,000.00', '50.0%', '72,000.00', '18,000.00', '90,000.00', 332),
+    ...row('400', 'Mechanical', '220,000.00', '20.0%', '44,000.00', '0.00', '44,000.00', 348),
+    ...row('500', 'Finishes', '100,000.00', '0.0%', '0.00', '0.00', '0.00', 364),
+    ...left('Totals', 80, 380), ...['600,000.00', '39.0%', '146,000.00', '88,000.00', '234,000.00'].map((t, i) => right(t, X[i], 380)),
+  ]
+  const auto = readTable([page], [size])
+  assert.equal(auto.rows.filter((r) => r.kind === 'line').length, 0, 'the reader makes out no sheet on its own')
+  assert.equal(auto.application, '2')
+  const f = (x: number) => x / size.w
+  const layout = {
+    cols: { C: f(330), pct: f(380), E: f(450), D: f(520), G: f(590) },
+    cover: { contractSum: { page: 1, x: f(330), y: 125 / size.h }, completedAndStored: { page: 1, x: f(330), y: 145 / size.h }, retainageTotal: { page: 1, x: f(330), y: 165 / size.h },
+      earnedLessRetainage: { page: 1, x: f(330), y: 185 / size.h }, previousCertificates: { page: 1, x: f(330), y: 205 / size.h }, due: { page: 1, x: f(330), y: 225 / size.h } },
+  }
+  const t = withLayout(auto, [page], [size], layout)
+  const lines = t.rows.filter((r) => r.kind === 'line')
+  assert.equal(lines.length, 5)
+  assert.ok(lines.every((r) => !r.doubt && !r.mended.length), 'every row adds up, with nothing worked out but the columns the form lacks')
+  assert.deepEqual(lines[2].value, { C: 180000, D: 18000, E: 72000, F: 0, G: 90000, H: 90000 })
+  assert.deepEqual(lines.map((r) => r.item), ['100', '200', '300', '400', '500'])
+  assert.ok(t.totals.length === 4 && t.totals.every((x) => x.agree), 'the totals the form prints agree; the ones it lacks are not asked for')
+  assert.deepEqual([t.g702?.contractSum, t.g702?.completedAndStored, t.g702?.retainageTotal, t.g702?.earnedLessRetainage, t.g702?.previousCertificates, t.g702?.due], [600000, 234000, 23400, 210600, 79200, 131400])
+  assert.equal(t.application, '2', 'what the first reading had stays')
+  assert.deepEqual(t.layout, { cols: true, cover: ['contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due'] })
+  // The layout a reading amounts to is the one it was read by.
+  const back = layoutOf(t)
+  assert.ok((['C', 'pct', 'E', 'D', 'G'] as const).every((k) => Math.abs(back.cols![k]! - layout.cols[k]) < 0.002) && back.cols!.H == null)
+  assert.ok(Math.abs(back.cover!.due!.y - 225 / size.h) < 0.002)
+  assert.equal(moneyOn(page, size).filter((m) => m.value === 600000).length, 2)
+  // The same layout on a sheet whose columns have moved reads nothing, and the first reading stands.
+  const moved = page.map((w) => (w.y >= 300 && w.x > 250 ? { ...w, x: w.x - 150 } : w))
+  const miss = withLayout(auto, [moved], [size], { cols: layout.cols })
+  assert.equal(miss.rows.filter((r) => r.kind === 'line' && !r.doubt).length, 0)
 }
 
 console.log(`paytable: ${n} checks pass`)

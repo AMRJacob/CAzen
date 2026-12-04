@@ -24,7 +24,10 @@ import type { Project } from '../lib/types'
  * against what was seen on site; and the amount to certify. Certifying writes the amount, the
  * reviewer's signature and the date on the contractor's own PDF.
  */
-export function PayReview({ project, contractor, app, sheet, source, before, missingBefore, rates, last, onChanged, onRemoved, onBack, onTrouble, onReplace, onByHand, prev, next }: {
+export function PayReview({ project, contractor, app, sheet, source, before, missingBefore, rates, last, onChanged, onRemoved, onBack, onTrouble, onReplace, onByHand, onSetup, settingUp, prev, next }: {
+  /** Show the app where this contractor's form keeps things — offered only when something about the reading looks off. */
+  onSetup?: () => void
+  settingUp?: boolean
   /** The applications either side of this one, to step through them. */
   prev?: { number: number; go: () => void } | null
   next?: { number: number; go: () => void } | null
@@ -61,6 +64,10 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   // What needs looking at, and what is only worth knowing (no dollar is wrong).
   const issues = found.filter((i) => i.kind !== 'note')
   const notes = found.filter((i) => i.kind === 'note')
+  // Something about the reading looks off: a sum that does not hold, a row or a cover figure not
+  // made out, or a layout that did not fit. Only then is showing the app where things are offered.
+  const readOff = issues.some((i) => i.kind === 'math' || i.kind === 'read') || !!app.pdf_read?.layoutMissed
+    || (source === 'pdf' && (['contractSum', 'completedAndStored', 'due'] as const).some((k) => app.pdf_read?.g702?.[k] == null))
   const inStorage = useMemo(() => storedLines(sheet, before?.sheet), [sheet, before])
   // The sheet's own headings — scopes, change orders — where it has them.
   const sections = useMemo(() => sectionsOf(sheet), [sheet])
@@ -280,6 +287,12 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
               </li>
             ))}
           </ul>
+        )}
+        {source === 'pdf' && pdfPath && onSetup && !certified && readOff && (
+          <p className="payrev-setup">
+            <span className="muted small">{app.pdf_read?.layoutMissed ? 'The layout shown on an earlier application didn’t fit this PDF, so it was read without it.' : 'The contractor’s sums, or the form read wrong?'}</span>
+            <button className="link" disabled={settingUp} onClick={onSetup}>{settingUp ? 'Opening the PDF…' : 'Show where things are on this form'}</button>
+          </p>
         )}
         {missingBefore != null && (
           <p className="muted small">Application {missingBefore} isn’t in CAzen, so “from previous” and line 7 weren’t checked against it. Add its PDF on the Pay applications page and they will be.</p>

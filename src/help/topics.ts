@@ -297,7 +297,7 @@ export const TOPICS: HelpTopic[] = [
     area: 'pay',
     title: 'Review, certify and sign an application',
     summary: 'Three things on one page: whether the figures add up, what is billed against how far along the work is, and the amount to certify.',
-    keywords: ['certify', 'sign', 'signature', 'retainage', 'math', 'percent complete', 'progress', 'this period', 'stored', 'uncertify', 'delete application', 'amount certified'],
+    keywords: ['certify', 'sign', 'signature', 'retainage', 'math', 'percent complete', 'progress', 'this period', 'stored', 'uncertify', 'delete application', 'amount certified', 'columns', 'form', 'layout', 'read wrong', 'set up reading'],
     steps: [
       { text: 'The math: every row, the column totals and the cover sheet are checked, and “from previous” and line 7 are checked against the application before. Anything that doesn’t agree is listed; Show on the PDF opens the contractor’s PDF beside it.', route: '/pay', setup: [LAST_APP], target: '[data-help="pay-math"]', missing: 'Open an application first.' },
       { text: 'Billed this period lists only the lines being billed, each with where it stood and where it says it is now. To certify less on a line, type the % complete you’ll certify.', target: '[data-help="pay-progress"]', missing: 'Open an application first.' },
@@ -307,6 +307,7 @@ export const TOPICS: HelpTopic[] = [
     notes: [
       'A certified application can be uncertified to correct it; only the last application can be deleted.',
       'When the schedule of values changed since the application before, the changed lines are listed under The math.',
+      'A contractor’s own form the reader can’t make out: when something doesn’t add up (or no sheet is found at all), “Show where things are on this form” opens the PDF with a tag on each column and cover figure. Drag a tag to where it belongs; it turns green when the sums hold. What is shown reads that application and the ones after it, and can be shown again on a later one if the contractor moves things.',
       'An application with no PDF is entered by hand from the foot of the Pay Applications page.',
     ],
   },

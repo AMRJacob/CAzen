@@ -29,6 +29,18 @@ export interface PdfRead {
   review?: import('./payReview').Review
   /** Where the architect's certificate is filled in on the cover sheet. */
   certAt?: import('./payTable').CertAt
+  /**
+   * Where this contractor's form keeps things, as shown on this application's PDF — used to read
+   * this one and the ones after it, until one of them has its own. One with nothing in it means
+   * the reader is left to itself from here on.
+   */
+  layout?: import('./payTable').ReadLayout
+  /** This reading was made by a layout (this application's or an earlier one's). */
+  byLayout?: boolean
+  /** The layout on hand when this was read (its `at`), fitted or not; none where the reader was left to itself. */
+  layoutAt?: string
+  /** A layout was on hand and did not fit this PDF: the reader's own reading was used. */
+  layoutMissed?: boolean
 }
 
 export type PdfCol = keyof PdfLine

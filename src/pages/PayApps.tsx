@@ -11,8 +11,10 @@ import { message } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
 import { figure, type Application, type Billed, type Figures } from '../lib/payapps'
 import { createContract, listContracts, loadContract, newApplication, type LoadedContract } from '../lib/payappsDb'
-import { fileApplication, pdfState, sheetOf } from '../lib/payFile'
-import { applicationFromName } from '../lib/payTable'
+import { fileApplication, layoutFor, pdfState, sheetOf } from '../lib/payFile'
+import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
+import type { PayText } from '../lib/pdf/payText'
+import { ReadSetup } from '../components/ReadSetup'
 import { checkCarry, checkMath, coverOf, sheetFromTable, type Rates, type Sheet } from '../lib/payReview'
 import { useProject } from '../lib/project'
 import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedger'
@@ -26,7 +28,9 @@ import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedg
  * and the amount to certify (`PayReview.tsx`).
  */
 
-interface Reading { name: string; say: string; done?: boolean; failed?: boolean; exists?: { file: File; number: number }; other?: { file: File; number: number } }
+interface Reading { name: string; say: string; done?: boolean; failed?: boolean; exists?: { file: File; number: number }; other?: { file: File; number: number }
+  /** No sheet could be made out: what was read, for showing the app where things are. */
+  lost?: { file: File; bytes: Uint8Array; read: PayText } }
 
 export default function PayApps() {
   const { current } = useProject()
@@ -42,6 +46,8 @@ export default function PayApps() {
   const working = reading.some((r) => !r.done && !r.failed && !r.exists && !r.other)
 
   const projectId = current?.id
+  const chosenNow = useRef<string | null>(null)
+  useEffect(() => { chosenNow.current = chosen }, [chosen])
   // A PDF opened from the list: the contractor's, or the signed one.
   const [viewing, setViewing] = useState<{ bytes: Uint8Array; title: string; path: string } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
@@ -64,9 +70,67 @@ export default function PayApps() {
     if (!current || !chosen || !path) return
     const { payText } = await import('../lib/pdf/payText')
     const bytes = await readFile(current, path)
-    const t = await payText(bytes)
+    const layout = layoutFor(data?.applications ?? [], app.number)
+    const t = await payText(bytes, undefined, layout)
     if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) throw new Error(`Application ${app.number}’s PDF couldn’t be read again — no continuation sheet was found in it.`)
-    await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app)
+    await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })
+  }
+  // Showing the app where a form keeps things: the PDF it is shown on, as it was read.
+  const [fixing, setFixing] = useState<{ app?: Application; file?: File; bytes: Uint8Array; read: PayText; title: string } | null>(null)
+  async function showWhere(app: Application) {
+    const path = app.pdf_read?.path
+    if (!current || !chosen || !path || again) return
+    setAgain(app.id); setError(null)
+    try {
+      const { payText } = await import('../lib/pdf/payText')
+      const bytes = await readFile(current, path)
+      setFixing({ app, bytes, read: await payText(bytes, undefined, layoutFor(data?.applications ?? [], app.number)), title: `Application ${app.number}` })
+    } catch (e) { setError(message(e)) } finally { setAgain(null) }
+  }
+  /** What was shown, kept: the application read by it and filed. Nothing in the layout: the reader left to itself. */
+  async function keepLayout(layout: ReadLayout, table: TableRead | null) {
+    if (!current || !fixing) return
+    const at = new Date().toISOString()
+    const { app, file, bytes } = fixing
+    const empty = !Object.keys(layout.cols ?? {}).length && !Object.keys(layout.cover ?? {}).length
+    let read = table
+    if (!read) { const { payText } = await import('../lib/pdf/payText'); read = (await payText(bytes)).table }
+    const how = { layout: { ...layout, at }, ...(empty ? {} : { layoutAt: at }) }
+    if (app) {
+      if (!chosen) return
+      await fileApplication(current, chosen, { ...read, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app, how)
+      setData(await loadContract(chosen))
+    } else if (file) {
+      const out = await fileOne(file, bytes, read, false, how)
+      setReading((rs) => rs.filter((r) => r.name !== file.name))
+      if (out) { setOpen(out); setByHand(false) }
+    }
+    setFixing(null)
+  }
+  /** One PDF as read, filed under its number (the project's contract set up from it if it is the first). The application's id, or null where one is already there. */
+  async function fileOne(f: File, bytes: Uint8Array, read: TableRead, replace: boolean, how: Parameters<typeof fileApplication>[7] = {}): Promise<string | null> {
+    if (!current) return null
+    const tell = (patch: Partial<Reading>) => setReading((rs) => rs.map((r) => (r.name === f.name ? { ...r, ...patch } : r)))
+    // (Kept beside the state: several PDFs dropped on a new project are filed one after another before the page draws again.)
+    let contractId = chosenNow.current
+    // The first application on a project sets its contract up, from its own cover sheet.
+    if (!contractId) {
+      const cover = coverOf(sheetFromTable(read))
+      const held = cover.completedAndStored > 0 ? Math.round((cover.retainageTotal / cover.completedAndStored) * 400) / 4 : 5
+      contractId = await createContract(current.id, {
+        contractor: current.contractor_name ?? null, name: null,
+        original_sum: cover.originalSum ?? cover.contractSum, retainage_work: held > 0 && held <= 20 ? held : 5, retainage_stored: held > 0 && held <= 20 ? held : 5,
+      }, [])
+      setContracts([{ id: contractId, name: null }]); setChosen(contractId); chosenNow.current = contractId
+    }
+    tell({ say: 'Filing…' })
+    // Where the PDF does not give its number, its file's name may.
+    const table = read.application ? read : { ...read, ...(applicationFromName(f.name) ? { application: applicationFromName(f.name) } : {}) }
+    const out = await fileApplication(current, contractId, table, bytes, f.name, replace, undefined, how)
+    if ('exists' in out) { tell({ exists: { file: f, number: out.exists.number }, say: `Application ${out.exists.number} already has a PDF.` }); setData(await loadContract(contractId).catch(() => null) ?? data); return null }
+    tell({ done: true, say: `Application ${out.filed.number}${out.filed.replaced ? ' — replaced' : ''}` })
+    setData(await loadContract(contractId).catch(() => null) ?? data)
+    return out.filed.id
   }
   async function readAgain(app: Application) {
     if (!chosen || again) return
@@ -77,7 +141,7 @@ export default function PayApps() {
   const [batch, setBatch] = useState<{ done: number; of: number } | null>(null)
   async function readAll() {
     if (!chosen || again || batch || !data) return
-    const stale = data.applications.filter((a) => pdfState(a) === 'stale')
+    const stale = data.applications.filter((a) => pdfState(a, data.applications) === 'stale')
     if (!stale.length) return
     setError(null)
     const failed: string[] = []
@@ -143,35 +207,28 @@ export default function PayApps() {
     const list: Reading[] = [...base, ...pdfs.map((f) => ({ name: f.name, say: 'Waiting…' }))]
     setReading(list)
     const tell = (name: string, patch: Partial<Reading>) => setReading((rs) => rs.map((r) => (r.name === name ? { ...r, ...patch } : r)))
-    let contractId = chosen
     let lastFiled: string | null = null
     const { payText } = await import('../lib/pdf/payText')
     for (const f of pdfs) {
       try {
         tell(f.name, { say: 'Opening…' })
         const bytes = new Uint8Array(await f.arrayBuffer())
-        const t = await payText(bytes, (p) => tell(f.name, { say: p.reading ? `Reading page ${p.page} of ${p.pages} from the scan…` : `Reading page ${p.page} of ${p.pages}…` }))
-        if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) { tell(f.name, { failed: true, say: 'No continuation sheet could be found in it. Is it a pay application?' }); continue }
-        // The first application on a project sets its contract up, from its own cover sheet.
-        if (!contractId) {
-          const cover = coverOf(sheetFromTable(t.table))
-          const held = cover.completedAndStored > 0 ? Math.round((cover.retainageTotal / cover.completedAndStored) * 400) / 4 : 5
-          contractId = await createContract(current.id, {
-            contractor: current.contractor_name ?? null, name: null,
-            original_sum: cover.originalSum ?? cover.contractSum, retainage_work: held > 0 && held <= 20 ? held : 5, retainage_stored: held > 0 && held <= 20 ? held : 5,
-          }, [])
-          setContracts([{ id: contractId, name: null }]); setChosen(contractId)
+        const progress = (p: { page: number; pages: number; reading: boolean }) => tell(f.name, { say: p.reading ? `Reading page ${p.page} of ${p.pages} from the scan…` : `Reading page ${p.page} of ${p.pages}…` })
+        // Read by the layout last shown for this contractor's form, where there is one; then, the
+        // number known, by the one that applies to that number if it is another.
+        const apps = data?.applications ?? []
+        let layout = layoutFor(apps, Infinity)
+        let t = await payText(bytes, progress, layout)
+        const n = Number(t.table.application ?? applicationFromName(f.name))
+        if (Number.isInteger(n) && n > 0 && layoutFor(apps, n) !== layout) { layout = layoutFor(apps, n); t = await payText(bytes, progress, layout) }
+        if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) {
+          tell(f.name, { failed: true, say: 'No continuation sheet could be made out in it.', lost: { file: f, bytes, read: t } })
+          continue
         }
-        tell(f.name, { say: 'Filing…' })
-        // Where the PDF does not give its number, its file's name may.
-        const table = t.table.application ? t.table : { ...t.table, ...(applicationFromName(f.name) ? { application: applicationFromName(f.name) } : {}) }
-        const out = await fileApplication(current, contractId, table, bytes, f.name, replace)
-        if ('exists' in out) { tell(f.name, { exists: { file: f, number: out.exists.number }, say: `Application ${out.exists.number} already has a PDF.` }); continue }
-        lastFiled = out.filed.id
-        tell(f.name, { done: true, say: `Application ${out.filed.number}${out.filed.replaced ? ' — replaced' : ''}` })
+        const id = await fileOne(f, bytes, t.table, replace, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })
+        if (id) lastFiled = id
       } catch (e) { tell(f.name, { failed: true, say: message(e) }) }
     }
-    if (contractId) setData(await loadContract(contractId).catch(() => null) ?? data)
     // One PDF opens straight into its review; several are left in the list.
     if (pdfs.length === 1 && lastFiled) { setOpen(lastFiled); setByHand(false); setReading((rs) => rs.filter((r) => !r.done)) }
   }
@@ -200,6 +257,11 @@ export default function PayApps() {
 
   return (
     <section>
+      {fixing && (
+        <ReadSetup bytes={fixing.bytes} read={fixing.read} title={fixing.title}
+          inherited={fixing.app ? layoutFor(data?.applications ?? [], fixing.app.number) : layoutFor(data?.applications ?? [], Infinity)}
+          onKeep={keepLayout} onClose={() => setFixing(null)} />
+      )}
       {openAt < 0 && (
         <div className="page-head">
           <div>
@@ -243,6 +305,11 @@ export default function PayApps() {
                       <button className="link" onClick={() => setReading((rs) => rs.filter((x) => x !== r))}>Leave it</button>
                     </span>
                   )}
+                  {r.lost && (
+                    <span className="pay-reading-go">
+                      <button className="link" onClick={() => setFixing({ file: r.lost!.file, bytes: r.lost!.bytes, read: r.lost!.read, title: r.name })}>Show where its columns are</button>
+                    </span>
+                  )}
                   {(r.failed || r.done) && <button className="link" onClick={() => setReading((rs) => rs.filter((x) => x !== r))} aria-label="Dismiss">×</button>}
                 </li>
               ))}
@@ -258,7 +325,7 @@ export default function PayApps() {
               <table className="payrev-table pay-apps">
                 <thead><tr><th>Application</th><th>Dated</th><th className="right">Requested</th><th className="right">Certified</th><th>Review</th>
                   <th className="pay-pdf-head">PDF{(() => {
-                    const n = data.applications.filter((a) => pdfState(a) === 'stale').length
+                    const n = data.applications.filter((a) => pdfState(a, data.applications) === 'stale').length
                     return n > 1 || batch ? <button className="pay-pdf-btn stale desk-only" disabled={working || !!again} onClick={() => void readAll()}
                       title="Read every yellow application again from the PDF it already has">{batch ? `Reading ${batch.done + 1} of ${batch.of}…` : `Read all ${n} again`}</button> : null
                   })()}</th></tr></thead>
@@ -284,7 +351,7 @@ export default function PayApps() {
                         <td className="pay-pdf" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                           {(() => {
                             const path = x.app.pdf_read?.path, signed = x.app.review?.signedPath ?? x.app.pdf_read?.review?.signedPath
-                            const state = pdfState(x.app)
+                            const state = pdfState(x.app, data.applications)
                             const busyHere = again === x.app.id
                             return <>
                               {state === 'none'
@@ -363,6 +430,7 @@ export default function PayApps() {
               before={before} missingBefore={!before && x.app.number > 1 && x.source === 'pdf' ? x.app.number - 1 : null}
               rates={ratesOf(openAt)} last={lastOne}
               onChanged={load} onRemoved={() => { setOpen(null); load() }} onBack={() => setOpen(null)} onTrouble={setError}
+              onSetup={() => void showWhere(x.app)} settingUp={again === x.app.id}
               prev={openAt > 0 ? { number: apps[openAt - 1].app.number, go: () => { setOpen(apps[openAt - 1].app.id); setByHand(false) } } : null}
               next={openAt < apps.length - 1 ? { number: apps[openAt + 1].app.number, go: () => { setOpen(apps[openAt + 1].app.id); setByHand(false) } } : null}
               onReplace={(f) => void replaceWith(f, x.app.number)} onByHand={() => setByHand(true)} />
@@ -381,11 +449,12 @@ export default function PayApps() {
     try {
       const { payText } = await import('../lib/pdf/payText')
       const bytes = new Uint8Array(await f.arrayBuffer())
-      const t = await payText(bytes, (p) => tell({ say: p.reading ? `Reading page ${p.page} of ${p.pages} from the scan…` : `Reading page ${p.page} of ${p.pages}…` }))
-      if (!t.table.pages) { tell({ failed: true, say: 'No continuation sheet could be found in it.' }); return }
+      const layout = layoutFor(data?.applications ?? [], number)
+      const t = await payText(bytes, (p) => tell({ say: p.reading ? `Reading page ${p.page} of ${p.pages} from the scan…` : `Reading page ${p.page} of ${p.pages}…` }), layout)
+      if (!t.table.pages) { tell({ failed: true, say: 'No continuation sheet could be made out in it.' }); return }
       // A number read off the PDF that is not this application's: the reading may be wrong, so it is asked, not refused.
       if (!anyway && t.table.application && Number(t.table.application) !== number) { tell({ other: { file: f, number }, say: `This PDF reads as Application ${t.table.application}; the one open is Application ${number}.` }); return }
-      await fileApplication(current, chosen, { ...t.table, application: String(number) }, bytes, f.name, true)
+      await fileApplication(current, chosen, { ...t.table, application: String(number) }, bytes, f.name, true, undefined, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })
       setReading([])
       setData(await loadContract(chosen))
     } catch (e) { tell({ failed: true, say: message(e) }) }

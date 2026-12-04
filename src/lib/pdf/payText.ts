@@ -1,7 +1,7 @@
 import { getDocument } from './pdfjs'
 import { readPageText } from './pageText'
 import { reader, type Reader } from './scheduleText'
-import { mergeCover, printedOver, readTable, type PlacedWord, type TableRead } from '../payTable'
+import { mergeCover, printedOver, readTable, type PlacedWord, type ReadLayout, type TableRead } from '../payTable'
 
 /**
  * A contractor's application for payment, read as a table — from the words the PDF carries where
@@ -26,6 +26,11 @@ export interface PayText {
   pages: number
   /** Pages read from the picture. */
   scanned: number
+  /** The words the table was read from, page by page, and each page's size in their units — for reading it again another way without opening the PDF again. */
+  words: PlacedWord[][]
+  sizes: ({ w: number; h: number } | null)[]
+  /** A layout was given and the reading with it came out worse than the reader's own, which was used. */
+  layoutMissed?: boolean
 }
 
 const score = (t: TableRead) =>
@@ -38,7 +43,22 @@ const passes = (t: TableRead) =>
 export async function payText(
   bytes: Uint8Array,
   onProgress: (p: { page: number; pages: number; reading: boolean }) => void = () => {},
+  /** Where this contractor's form keeps things, as shown on an earlier application. */
+  layout?: ReadLayout,
 ): Promise<PayText> {
+  // With a layout: the reading by it, unless the reader's own passes more of the sheet's checks —
+  // the contractor may have moved things since it was shown. The cover figures it places are
+  // kept either way; each is only taken where a figure is found at its place.
+  let missed = false
+  const read = (words: PlacedWord[][], sizes: ({ w: number; h: number } | null)[]): TableRead => {
+    const auto = readTable(words, sizes)
+    if (!layout) return auto
+    const shown = readTable(words, sizes, layout)
+    if (!layout.cols || !Object.keys(layout.cols).length) return shown
+    if (shown.pages > 0 && score(shown) >= score(auto)) { missed = false; return shown }
+    missed = true
+    return readTable(words, sizes, { cover: layout.cover })
+  }
   const pdf = await getDocument({ data: bytes.slice() }).promise
   let ocr: Reader | null = null
   try {
@@ -55,8 +75,9 @@ export async function payText(
         ? words.map((w) => ({ text: w.str, x: w.x * text.width, y: w.y * text.height, w: w.w * text.width, h: w.h * text.height }))
         : null)
     }
-    const fromOwn = readTable(own.map((w) => w ?? []), sizes)
-    if (passes(fromOwn) && own.every(Boolean)) return { table: fromOwn, pages, scanned: 0 }
+    const fromOwn = read(own.map((w) => w ?? []), sizes)
+    const ownMissed = missed
+    if (passes(fromOwn) && own.every(Boolean)) return { table: fromOwn, pages, scanned: 0, words: own.map((w) => w ?? []), sizes, ...(missed ? { layoutMissed: true } : {}) }
 
     // Read the pictures: every page if the file's own words did not pass, otherwise only the
     // pages that had none. Stop after the page with the grand total — what follows is lien
@@ -90,7 +111,7 @@ export async function payText(
         .map((w) => ({ text: w.text.trim(), x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0, conf: w.confidence }))
       // Where the page has words of its own, a digit the picture mistook is put right from them.
       if (own[n - 1] && sizes[n - 1]) seen[n - 1] = printedOver(seen[n - 1]!, seenSizes[n - 1]!, own[n - 1]!, sizes[n - 1]!)
-      const so_far = readTable(seen.slice(0, n).map((w) => w ?? []), seenSizes)
+      const so_far = read(seen.slice(0, n).map((w) => w ?? []), seenSizes)
       // The grand total ends the sheet. A total that is not the contract sum may be a page's, so
       // reading goes on until a page has no rows of figures on it.
       const grand = [...so_far.rows].reverse().find((r) => r.kind === 'total')
@@ -99,7 +120,8 @@ export async function payText(
         if (sum == null || Math.abs((grand.read.C ?? grand.value.C) - sum) < 1.005 || !so_far.rows.some((r) => r.page === n)) break
       }
     }
-    const fromPicture = readTable(seen.map((w) => w ?? []), seenSizes)
+    const fromPicture = read(seen.map((w) => w ?? []), seenSizes)
+    const pictureMissed = missed
     ;(globalThis as { __payText?: unknown }).__payText = { fromOwn, fromPicture, seen }
     // A PDF that carries words on every page keeps them unless the picture reads strictly better:
     // its figures are exact, and a sheet that does not add up may simply not add up.
@@ -125,7 +147,12 @@ export async function payText(
         ...(fromOwn.certAt ? { certAt: fromOwn.certAt } : {}),
       }
     }
-    return { table, pages, scanned }
+    const picture = table !== fromOwn
+    return {
+      table, pages, scanned,
+      words: (picture ? seen : own).map((w) => w ?? []), sizes: picture ? seenSizes : sizes,
+      ...((picture ? pictureMissed : ownMissed) ? { layoutMissed: true } : {}),
+    }
   } finally {
     await ocr?.terminate().catch(() => {})
     await pdf.loadingTask.destroy()

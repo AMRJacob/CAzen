@@ -57,7 +57,31 @@ export interface TableRow {
 /** A box on a page, as fractions of the page. */
 export interface Box { x: number; y: number; w: number; h: number }
 
+/**
+ * Where a contractor's form keeps things, as someone showed the app on one of its PDFs — for a form
+ * the reader cannot make out on its own. Kept with the application it was set on and used for that
+ * one and the ones after it, until it is set again.
+ */
+export interface ReadLayout {
+  /** The continuation sheet's columns: where each one's figures end, as a fraction of the page's width. A column not here is one the form does not have. */
+  cols?: Partial<Record<Col, number>>
+  /** The cover sheet's figures: the page (1-based), and where the figure ends and its middle height, as fractions of the page. */
+  cover?: Partial<Record<G702Key, { page: number; x: number; y: number }>>
+  /** When it was shown — what tells a reading made by it from one made before it. */
+  at?: string
+}
+
+/** A page's columns of figures as found: where each ends (fraction of the width), which is which, and the rows' top and bottom (fractions of the height). */
+export interface PageColumns { page: number; edges: number[]; widths: number[]; roles: Partial<Record<Col, number>>; top: number; bottom: number }
+
+/** A dollar figure on a page and where it is (fractions of the page). */
+export interface MoneyAt { value: number; box: Box }
+
 export interface TableRead {
+  /** The columns of figures on each page a table was read from, for showing where the reader took each from. */
+  columns?: PageColumns[]
+  /** What of a layout shown to the app was used in this reading. */
+  layout?: { cols: boolean; cover: G702Key[] }
   rows: TableRow[]
   /** Pages on which a table of figures was found. */
   pages: number
@@ -418,7 +442,9 @@ function linesOf(words: PlacedWord[]): Line[] {
   return lines
 }
 
-interface Column { r: number; maxW: number; pct: boolean; count: number }
+interface Column { r: number; maxW: number; pct: boolean; count: number;
+  /** Put where a layout says a column is, the reader having found none there: only what is plainly a figure is taken from it — on a scan an empty column has specks in it. */
+  put?: boolean }
 
 /** The columns of figures on a page, by where their right ends stack up. */
 function columnsOf(lines: Line[], h: number): Column[] {
@@ -604,7 +630,9 @@ export function printedOver(
 }
 
 /** Read every page's table into rows. Pages with no table (the G702, insurance certificates) give none. */
-export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number } | null)[]): TableRead {
+export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number } | null)[], layout?: ReadLayout): TableRead {
+  const columns: PageColumns[] = []
+  let colsShown = false
   const rows: TableRow[] = []
   const wraps: TableRead['wraps'] = []
   let tablePages = 0, application: string | undefined, g702: G702Read | undefined, periodTo: string | undefined, appliedOn: string | undefined
@@ -640,7 +668,18 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       }
     }
     const cols = columnsOf(lines, h)
-    if (cols.length < 5) return
+    // Columns someone showed the app: each is the column found nearest where it was shown, or one
+    // put there where the reader found none.
+    const shown = layout?.cols && sizes?.[pi] && Object.keys(layout.cols).length ? (Object.entries(layout.cols) as [Col, number][]) : null
+    if (shown) {
+      const width = sizes![pi]!.w
+      const reach = Math.max(h * 2, width * 0.012)
+      for (const [role, f] of shown) {
+        if (!cols.some((c) => Math.abs(c.r - f * width) < reach)) cols.push({ r: f * width, maxW: median(cols.map((c) => c.maxW)) || h * 5, pct: role === 'pct', count: 0, put: true })
+      }
+      cols.sort((a, b) => a.r - b.r)
+    }
+    if (cols.length < (shown ? 2 : 5)) return
     // Each column takes the words whose right end is at its edge, and no word that starts well
     // before its widest figure would — that is the description's text, digits and all.
     const tol = h * 0.9
@@ -676,14 +715,30 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     }
     if (raws.length < 2) return
     const cents = true
-    const values = raws.map((r) => r.cells.map((c) => {
+    const values = raws.map((r) => r.cells.map((c, k) => {
       if (!c.length) return null
+      if (cols[k].put && !isMoney(c.join(''))) return null
       const f = figure(c.map((t) => t.replace(/^[[|{]+/, '').replace(/[\]|}f!]+$/, '')).join(''), cents)
       return f ? f.n : null
     }))
-    const roles = rolesOf(cols, values)
+    let roles: Roles | null
+    if (shown) {
+      const width = sizes![pi]!.w
+      roles = {}
+      for (const [role, f] of shown) {
+        let best = 0
+        cols.forEach((c, k) => { if (Math.abs(c.r - f * width) < Math.abs(cols[best].r - f * width)) best = k })
+        roles[role] = best
+      }
+      // A page of the sheet has rows with a scheduled value or a total in the columns shown.
+      const anchor = roles.C ?? roles.G
+      if (anchor == null || values.filter((v) => v[anchor] != null).length < 2) return
+      colsShown = true
+    } else roles = rolesOf(cols, values)
     if (!roles) return
     tablePages++
+    // Figure columns the form does not have, by what was shown: worked out from the ones it has.
+    const absent = shown ? FIGURES.filter((k) => roles![k] == null) : []
 
     // The left edge of the item numbers: where the first word of most figure rows starts.
     const firstX = median(raws.map((r) => r.rest[0]?.x ?? Infinity).filter(Number.isFinite))
@@ -712,7 +767,18 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       const name = text.map((w) => w.text).join(' ').replace(/^[[|{]+/, '').replace(/\s+/g, ' ').trim()
         // The item number read again at the start of the name ("59, Misc Flashings"), and scan specks.
         .replace(item ? new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.,:;)\\]]*\\s+`) : /^$/, '').replace(/^[:;.,'`]+/, '')
-      const s = settle(read, {}, dotless)
+      const whole = { ...read }
+      if (absent.length) {
+        const has = (k: Fig) => whole[k] != null
+        if (absent.includes('F')) whole.F = 0
+        if (absent.includes('E')) whole.E = has('G') && has('D') ? r2(whole.G! - whole.D! - (whole.F ?? 0)) : 0
+        if (absent.includes('G') && has('D')) whole.G = r2(whole.D! + (whole.E ?? 0) + (whole.F ?? 0))
+        if (absent.includes('D') && has('G')) whole.D = r2(whole.G! - (whole.E ?? 0) - (whole.F ?? 0))
+        if (absent.includes('H') && has('C') && has('G')) whole.H = r2(whole.C! - whole.G!)
+        if (absent.includes('C') && has('G') && has('H')) whole.C = r2(whole.G! + whole.H!)
+      }
+      const settled = settle(whole, {}, dotless)
+      const s = absent.length ? { ...settled, mended: settled.mended.filter((k) => !absent.includes(k)) } : settled
       // Where it all is on the page, for pointing at it on the PDF.
       const pageSize = sizes?.[pi]
       const boxOf = (ws: PlacedWord[]): Box | undefined => {
@@ -734,6 +800,13 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
         text: [item, name, ...r.cells.map((c) => c.join(''))].filter(Boolean).join(' '), y: r.line.y,
       })
     })
+    {
+      const size = sizes?.[pi]
+      if (size) columns.push({
+        page: pi + 1, edges: cols.map((c) => c.r / size.w), widths: cols.map((c) => c.maxW / size.w), roles,
+        top: (raws[0].line.y - h) / size.h, bottom: (raws[raws.length - 1].line.y + h) / size.h,
+      })
+    }
     // Lines of description with no figures: a name that runs onto two lines. Which row each
     // belongs to depends on which way the sheet wraps, decided against the schedule of values.
     const first = rows.length - raws.length
@@ -816,9 +889,107 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       totals.push({ col, printed, added, agree: near(printed, added) })
     }
   }
-  return { rows, pages: tablePages, missing, totals, wraps, ...(application ? { application } : {}), ...(g702 ? { g702 } : {}), ...(g702At ? { g702At } : {}), ...(certAt ? { certAt } : {}),
+  // Cover figures someone showed the app: the dollar figure at each place on the page shown.
+  const placed: G702Key[] = []
+  if (layout?.cover) {
+    const money = pages.map((words, pi) => (sizes?.[pi] ? moneyOn(words, sizes[pi]!) : []))
+    for (const [key, spot] of Object.entries(layout.cover) as [G702Key, { page: number; x: number; y: number }][]) {
+      // Only on the page it was shown on: the same place on another page is some other figure.
+      for (const pi of [spot.page - 1]) {
+        const hit = (money[pi] ?? [])
+          .filter((m) => Math.abs(m.box.x + m.box.w - spot.x) < 0.03 && Math.abs(m.box.y + m.box.h / 2 - spot.y) < 0.02)
+          .sort((a, b) => Math.hypot(a.box.x + a.box.w - spot.x, (a.box.y + a.box.h / 2 - spot.y) * 2) - Math.hypot(b.box.x + b.box.w - spot.x, (b.box.y + b.box.h / 2 - spot.y) * 2))[0]
+        if (!hit) continue
+        g702 = { ...g702, [key]: hit.value }
+        g702At = { ...g702At, [key]: { page: pi + 1, ...hit.box } }
+        placed.push(key)
+        break
+      }
+    }
+  }
+  return { rows, pages: tablePages, missing, totals, wraps, ...(columns.length ? { columns } : {}),
+    ...(layout ? { layout: { cols: colsShown, cover: placed } } : {}),
+    ...(application ? { application } : {}), ...(g702 ? { g702 } : {}), ...(g702At ? { g702At } : {}), ...(certAt ? { certAt } : {}),
     ...(periodTo ? { periodTo } : {}), ...(appliedOn ? { appliedOn } : {}) }
 }
+
+/** Every dollar figure on a page, with where it is — the places a cover sheet's line can be pointed at. */
+export function moneyOn(words: PlacedWord[], size: { w: number; h: number }): MoneyAt[] {
+  const out: MoneyAt[] = []
+  const f = (n: number) => Math.round(n * 1e4) / 1e4
+  for (const l of linesOf(words.filter((w) => w.text.trim() && !JUNK.test(w.text.trim())))) {
+    for (let i = 0; i < l.words.length; i++) {
+      const w = l.words[i]
+      // A figure may be in two words: "$" then the number, or "$8" then "000,000.00".
+      const next = l.words[i + 1]
+      const lone = /^\$$/.test(w.text.trim())
+      const split = /^\$\d{1,3}$/.test(w.text.trim()) && next && /^\d{3}[.,\d]*$/.test(next.text.trim())
+      const tokens = lone || split ? [lone ? '$' + (next?.text ?? '') : w.text, ...(split ? [next!.text] : [])] : [w.text]
+      const value = firstMoney(tokens)
+      if (value == null) continue
+      const ws = lone || split ? [w, next!].filter(Boolean) : [w]
+      const x0 = Math.min(...ws.map((x) => x.x)), x1 = Math.max(...ws.map((x) => x.x + x.w)), y0 = Math.min(...ws.map((x) => x.y)), y1 = Math.max(...ws.map((x) => x.y + x.h))
+      out.push({ value, box: { x: f(x0 / size.w), y: f(y0 / size.h), w: f((x1 - x0) / size.w), h: f((y1 - y0) / size.h) } })
+      if (lone || split) i++
+    }
+  }
+  return out
+}
+
+/** The columns of figures on any page, as the reader finds them — what a column's tag can be dropped on. Fractions of the page. */
+export function columnsOn(words: PlacedWord[], size: { w: number; h: number }): { edges: number[]; widths: number[]; top: number; bottom: number } | null {
+  const clean = words.filter((w) => w.text.trim() && !JUNK.test(w.text.trim()))
+  if (!clean.length) return null
+  const h = median(clean.map((w) => w.h)) || 1
+  const lines = linesOf(clean)
+  const cols = columnsOf(lines, h)
+  if (!cols.length) return null
+  const rows = lines.filter((l) => l.words.filter((w) => isMoney(w.text)).length >= 3)
+  return {
+    edges: cols.map((c) => c.r / size.w), widths: cols.map((c) => c.maxW / size.w),
+    top: (rows[0].y - h) / size.h, bottom: (rows[rows.length - 1].y + h) / size.h,
+  }
+}
+
+/** The layout a reading amounts to: where it took each column and each cover figure from. What the setup starts from. */
+export function layoutOf(table: TableRead): ReadLayout {
+  // Each column from the first page that has it: a column with nothing in it on the sheet's first
+  // page (stored material, often) is not found there, and is on a later one.
+  const cols: ReadLayout['cols'] = {}
+  for (const page of table.columns ?? []) for (const [role, k] of Object.entries(page.roles) as [Col, number][]) cols[role] ??= page.edges[k]
+  const cover: ReadLayout['cover'] = {}
+  for (const [key] of G702_LABELS) {
+    const at = table.g702At?.[key]
+    if (at && table.g702?.[key] != null) cover[key] = { page: at.page, x: at.x + at.w, y: at.y + at.h / 2 }
+  }
+  return { cols, cover }
+}
+
+/**
+ * A reading done over with a layout, from the same words: the sheet and the cover figures placed
+ * by the layout are the new reading's; everything else — number, dates, the figures nobody placed,
+ * where the certificate is signed — stays as the first reading had it.
+ */
+export function withLayout(base: TableRead, words: PlacedWord[][], sizes: ({ w: number; h: number } | null)[], layout: ReadLayout): TableRead {
+  const t = readTable(words, sizes, layout)
+  const g702: G702Read = { ...t.g702, ...base.g702 }
+  const g702At = { ...t.g702At, ...base.g702At }
+  for (const k of t.layout?.cover ?? []) { g702[k] = t.g702![k]; if (t.g702At?.[k]) g702At[k] = t.g702At[k] }
+  // A table the layout does not fit — no rows — leaves the first reading's sheet standing.
+  const sheet = t.pages > 0 && t.rows.some((r) => r.kind === 'line') ? t : { ...base, layout: t.layout }
+  return {
+    ...sheet, g702, g702At,
+    ...(base.application ?? t.application ? { application: base.application ?? t.application } : {}),
+    ...(base.periodTo ?? t.periodTo ? { periodTo: base.periodTo ?? t.periodTo } : {}),
+    ...(base.appliedOn ?? t.appliedOn ? { appliedOn: base.appliedOn ?? t.appliedOn } : {}),
+    ...(base.certAt ?? t.certAt ? { certAt: base.certAt ?? t.certAt } : {}),
+    ...(base.scan ? { scan: true } : {}),
+  }
+}
+
+/** The cover sheet's lines that can be placed, in the form's order, with the sums that tie them together. */
+export const COVER_LINES: G702Key[] = G702_LABELS.map(([k]) => k)
+export { COVER_SUMS }
 
 /** A row with no number whose first word is junk the reader made of one. */
 function itemlessLooksNumbered(r: TableRow): boolean {

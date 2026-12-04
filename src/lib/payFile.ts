@@ -1,4 +1,4 @@
-import type { TableRead } from './payTable'
+import type { ReadLayout, TableRead } from './payTable'
 import type { PdfRead } from './payCompare'
 import type { Application, Figures } from './payapps'
 import { pairRows, sheetFromTable, type Sheet, type SheetRow } from './payReview'
@@ -54,10 +54,18 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
 export const READER = 3
 
 /** How an application stands with its PDF: read by the current reader; read by an older one (or with nothing kept to show where things are); or with no PDF on file. */
-export function pdfState(app: Application): 'read' | 'stale' | 'none' {
+export function pdfState(app: Application, applications?: Application[]): 'read' | 'stale' | 'none' {
   const pdf = app.pdf_read
   if (!pdf?.path) return 'none'
+  // Read before a layout that now applies to it was shown (or since one was taken away).
+  if (applications && (layoutFor(applications, app.number)?.at ?? '') !== (pdf.layoutAt ?? '')) return 'stale'
   return pdf.sheet?.length && (pdf.reader ?? 0) >= READER ? 'read' : 'stale'
+}
+
+/** The layout to read an application's PDF by: the one set on the nearest application at or before its number. */
+export function layoutFor(applications: Application[], number: number): ReadLayout | undefined {
+  const set = applications.filter((a) => a.pdf_read?.layout && a.number <= number).sort((a, b) => b.number - a.number)[0]?.pdf_read?.layout
+  return set && (Object.keys(set.cols ?? {}).length || Object.keys(set.cover ?? {}).length) ? set : undefined
 }
 
 export type Filed = { filed: { id: string; number: number; replaced: boolean } } | { exists: Application }
@@ -70,7 +78,9 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
  */
 export async function fileApplication(project: ProjectStore, contractId: string, table: TableRead, bytes: Uint8Array, fileName: string, replace = false,
   /** Reading again the PDF an application already has: the file, its review and its certificate all stay as they are. */
-  again?: Application): Promise<Filed> {
+  again?: Application,
+  /** A layout shown on this application's PDF, to keep with it (one with nothing in it: the reader left to itself from here on); the layout the PDF was read by, and whether it did not fit. */
+  how: { layout?: ReadLayout; layoutMissed?: boolean; layoutAt?: string } = {}): Promise<Filed> {
   let data = await loadContract(contractId)
   const sheet = sheetFromTable(table)
   const last = data.applications[data.applications.length - 1]?.number ?? 0
@@ -95,6 +105,11 @@ export async function fileApplication(project: ProjectStore, contractId: string,
     file: fileName, path, read_at: new Date().toISOString(), reader: READER,
     // Read again: the review kept beside the figures (before migration 0062) stays.
     ...(again?.pdf_read?.review ? { review: again.pdf_read.review } : {}),
+    // A layout set on this application stays with it when its PDF is read again or replaced.
+    ...((how.layout ?? existing?.pdf_read?.layout) ? { layout: how.layout ?? existing!.pdf_read!.layout } : {}),
+    ...(table.layout && (table.layout.cols || table.layout.cover.length) ? { byLayout: true } : {}),
+    ...(how.layoutMissed ? { layoutMissed: true } : {}),
+    ...(how.layoutAt ? { layoutAt: how.layoutAt } : {}),
     ...(table.application ? { application: table.application } : {}),
     ...(table.periodTo ? { periodTo: table.periodTo } : {}), ...(table.appliedOn ? { appliedOn: table.appliedOn } : {}),
     ...(table.g702 ? { g702: table.g702 } : {}), ...(table.g702At ? { g702At: table.g702At } : {}), ...(table.certAt ? { certAt: table.certAt } : {}),

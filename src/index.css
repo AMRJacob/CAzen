@@ -4952,3 +4952,62 @@ div.sig-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; point
 .payrev-section.open .payrev-section-arrow { color: var(--ink); border-color: var(--faint); }
 .payrev-section-head .payrev-section-name { grid-column: 1; grid-row: 1; }
 .payrev-section-head .payrev-section-pct { grid-column: 2; grid-row: 1; }
+
+/* ── Showing the app where a contractor's form keeps things (ReadSetup) ── */
+.payrev-setup { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin: 10px 0 0; }
+.readsetup { gap: 8px; }
+.rs-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.rs-tabs button { border: 0; background: var(--panel); padding: 7px 14px; font: inherit; font-size: 13.5px; color: var(--muted); border-radius: 0; }
+.rs-tabs button + button { border-left: 1px solid var(--line); }
+.rs-tabs button.on { background: var(--moss-soft); color: var(--ink); }
+.rs-tabs i { font-style: normal; color: #3f7a45; margin-left: 4px; }
+.rs-pager { display: inline-flex; align-items: center; gap: 6px; }
+.rs-pager button { font-size: 20px; line-height: 1; padding: 0 6px; }
+.rs-status { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; font-size: 13.5px; padding: 8px 12px; border-radius: 8px; background: var(--wash); transition: background 0.3s; }
+.rs-status.good { background: var(--moss-soft); }
+.rs-ok { color: #3f7a45; }
+.rs-off { color: #8a6417; }
+.rs-cheer { margin-left: auto; color: #2f6a36; animation: rs-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.rs-meter { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(to right, #5f9a63 calc(var(--p) * 100%), rgba(43, 45, 44, 0.12) 0); transition: background 0.3s; }
+.rs-tray { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 34px; }
+.rs-hint { margin-left: auto; }
+.rs-tag {
+  --hue: 212;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  font-size: 12.5px; line-height: 1.2; font-weight: 500; color: hsl(var(--hue) 45% 24%);
+  background: hsl(var(--hue) 70% 93%); border: 1.5px solid hsl(var(--hue) 45% 62%);
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  box-shadow: 0 1px 3px rgba(43, 45, 44, 0.16); transition: transform 0.15s, box-shadow 0.15s, background 0.3s, border-color 0.3s;
+}
+.rs-tag:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(43, 45, 44, 0.2); }
+.rs-tag:active { cursor: grabbing; }
+.rs-tag b { display: inline-grid; place-items: center; min-width: 17px; height: 17px; border-radius: 50%; background: hsl(var(--hue) 45% 40%); color: #fff; font-size: 11px; }
+.rs-tag i { font-style: normal; color: #2f6a36; }
+.rs-tag.ok { background: #e3f1e2; border-color: #5f9a63; color: #234a27; animation: rs-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.rs-tag.ok b { background: #4b8550; }
+.rs-tag.off { border-style: dashed; }
+.rs-tag.picked { outline: 3px solid hsl(var(--hue) 70% 55% / 0.45); outline-offset: 2px; transform: scale(1.06); }
+.rs-ghost { position: fixed; z-index: 240; pointer-events: none; transform: translate(-50%, -130%) rotate(-3deg) scale(1.08); box-shadow: 0 8px 20px rgba(43, 45, 44, 0.28); }
+@keyframes rs-pop { 0% { transform: scale(0.85); } 100% { transform: scale(1); } }
+.rs-page { overflow: auto; align-items: flex-start; padding-top: 30px; }
+.rs-sheet { overflow: visible; }
+.rs-band {
+  position: absolute; border-radius: 4px; cursor: default;
+  background: rgba(43, 45, 44, 0.05); outline: 1px dashed rgba(43, 45, 44, 0.25);
+  transition: background 0.2s, outline-color 0.2s;
+}
+.rs-band.has { background: hsl(var(--hue) 70% 55% / 0.13); outline: 1.5px solid hsl(var(--hue) 45% 55% / 0.7); }
+.rs-band.has.ok { background: rgba(95, 154, 99, 0.14); outline-color: rgba(75, 133, 80, 0.75); }
+.rs-band.over { background: rgba(95, 154, 99, 0.3); outline: 2px solid #4b8550; }
+.rs-sheet.picking .rs-band, .rs-sheet.picking .rs-fig { cursor: pointer; }
+.rs-sheet.picking .rs-band:hover, .rs-sheet.picking .rs-fig:hover { background: rgba(95, 154, 99, 0.25); }
+.rs-band-tag { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -4px); z-index: 2; }
+.rs-band:nth-child(even) .rs-band-tag { transform: translate(-50%, -30px); }
+.rs-empty { color: rgba(43, 45, 44, 0.35); font-size: 14px; }
+.rs-fig { position: absolute; border-radius: 3px; outline: 1px dashed rgba(43, 45, 44, 0.3); background: rgba(43, 45, 44, 0.04); transition: background 0.2s; }
+.rs-fig.has { outline: 1.5px solid hsl(212 45% 55% / 0.8); background: hsl(212 70% 55% / 0.12); }
+.rs-fig.has.ok { outline-color: rgba(75, 133, 80, 0.8); background: rgba(95, 154, 99, 0.16); }
+.rs-fig.over { outline: 2px solid #4b8550; background: rgba(95, 154, 99, 0.3); }
+.rs-fig-tag { position: absolute; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .rs-tag, .rs-tag.ok, .rs-cheer { animation: none; transition: none; } }
+@media (max-width: 760px) { .rs-hint { margin-left: 0; width: 100%; } .rs-tag { font-size: 11.5px; padding: 3px 8px; } }
