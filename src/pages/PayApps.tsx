@@ -85,6 +85,7 @@ export default function PayApps() {
       const { payText } = await import('../lib/pdf/payText')
       const bytes = await readFile(current, path)
       setFixing({ app, bytes, read: await payText(bytes, undefined, layoutFor(data?.applications ?? [], app.number)), title: `Application ${app.number}` })
+      setViewing(null)
     } catch (e) { setError(message(e)) } finally { setAgain(null) }
   }
   /** What was shown, kept: the application read by it and filed. Nothing in the layout: the reader left to itself. */
@@ -376,7 +377,13 @@ export default function PayApps() {
           )}
 
           <input ref={attach} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && attachTo.current != null) void replaceWith(f, attachTo.current) }} />
-          {viewing && <PdfPreview key={viewing.path} bytes={viewing.bytes} title={viewing.title} flow docked onDownload={() => downloadPdf(viewing.bytes, viewing.name)} onClose={() => setViewing(null)} />}
+          {viewing && <PdfPreview key={viewing.path} bytes={viewing.bytes} title={viewing.title} flow docked onDownload={() => downloadPdf(viewing.bytes, viewing.name)}
+            actions={(() => {
+              // The contractor's PDF of an application not yet certified: where its form keeps things can be shown from here too.
+              const app = data?.applications.find((a) => a.pdf_read?.path === viewing.path && a.status === 'draft')
+              return app ? [{ label: again === app.id ? 'Opening…' : 'Reading setup', title: 'Show where this form keeps its columns and cover figures', disabled: !!again, onClick: () => void showWhere(app) }] : undefined
+            })()}
+            onClose={() => setViewing(null)} />}
 
           {data && latest && (
             <details className="pay-more">

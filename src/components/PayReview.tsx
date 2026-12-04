@@ -526,7 +526,9 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
         )}
       </div>
 
-      {showing && <PdfPreview key={`${showing.title}:${showing.ask}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} marks={showing.marks} onDownload={() => downloadPdf(showing.bytes, showing.title)} onClose={() => setShowing(null)} />}
+      {showing && <PdfPreview key={`${showing.title}:${showing.ask}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} marks={showing.marks} onDownload={() => downloadPdf(showing.bytes, showing.title)}
+        actions={onSetup && !certified && source === 'pdf' && showing.title !== signedName ? [{ label: settingUp ? 'Opening…' : 'Reading setup', title: 'Show where this form keeps its columns and cover figures', disabled: settingUp, onClick: () => { setShowing(null); onSetup() } }] : undefined}
+        onClose={() => setShowing(null)} />}
       {signing && (
         <CertifyPdf bytes={signing} at={app.pdf_read?.certAt} amount={cert.amount} asked={cert.asked} explain={explanation(cert)}
           title={`Certify Application ${app.number}`} onCertify={certify} onClose={() => setSigning(null)} />

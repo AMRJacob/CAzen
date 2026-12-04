@@ -22,9 +22,10 @@ with sync_playwright() as p:
     col=lambda: [pg.locator('.pay-apps tbody tr').nth(i).locator('.pay-pdf').inner_text().replace('\n',' ') for i in range(pg.locator('.pay-apps tbody tr').count())]
     cls=lambda i: pg.locator('.pay-apps tbody tr').nth(i).locator('.pay-pdf-btn').first.get_attribute('class')
     print('PDF column:',col(),'|',cls(0))
-    pg.click('.pay-pdf-btn.read >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked'); print('opens the PDF beside the list, not the review:',pg.locator('.payrev').count()==0,'|',pg.inner_text('.sheet-viewer.docked').split('\n')[0][:40]); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
+    pg.click('.pay-pdf-btn.read >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked')
     with pg.expect_download() as dl: pg.click('.sheet-viewer.docked button:has-text("Download")')
-    print('downloaded from the preview:',dl.value.suggested_filename)
+    print('downloaded from the preview:',dl.value.suggested_filename,'| reading setup offered there:',pg.locator('.sheet-viewer.docked button:has-text("Reading setup")').count())
+    print('opens the PDF beside the list, not the review:',pg.locator('.payrev').count()==0,'|',pg.inner_text('.sheet-viewer.docked').split('\n')[0][:40]); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
     # read by an older reader: yellow, and Read again brings it up to date from the PDF on file, keeping its review
     be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; p1=be.apps[0]['pdf_read'].pop('path')
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(500); print('older read, and one with no PDF:',col(),'|',cls(0),'|',cls(1))

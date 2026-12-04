@@ -16,7 +16,7 @@ import { useDetailRender, usePageRender, usePageZoom } from '../lib/pdf/zoomPan'
 /** The gap kept between a page's edge and the window's when reading through. */
 const EDGE = 10
 
-export function PdfPreview({ bytes, title, onClose, onDownload, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks }: {
+export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks }: {
   /** Places pointed at on the pages, shown as highlights. */
   marks?: import('./PdfStrip').StripMark[]
   /** With flow: a box on a page (where a figure was read), brought into view when it changes page or is first given. */
@@ -35,6 +35,8 @@ export function PdfPreview({ bytes, title, onClose, onDownload, step, extra, flo
   title: string
   onClose: () => void
   onDownload?: () => void
+  /** Other things to do with the document, as buttons beside Download. */
+  actions?: { label: string; title?: string; disabled?: boolean; onClick: () => void }[]
   /** Move to the next or previous document in a list — a page of an upload being named. */
   step?: { label: string; onPrev?: () => void; onNext?: () => void }
   /** A strip under the bar: fields that belong with the document being looked at. */
@@ -221,6 +223,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, step, extra, flo
           <button className="icon" onClick={() => (flow ? setStripZoom((z) => Math.min(6, z * 1.5)) : zoomAbout(1.5))} aria-label="Zoom in">+</button>
         </div>
         <div className="sv-bar-group">
+          {actions?.map((a) => <button key={a.label} title={a.title} disabled={a.disabled} onClick={a.onClick}>{a.label}</button>)}
           {onDownload && <button onClick={onDownload}>Download</button>}
           <button onClick={onClose} aria-label="Close the preview">Close</button>
         </div>

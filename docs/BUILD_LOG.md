@@ -5173,3 +5173,9 @@ Jacob, 14:25: get the signature function implemented across devices.
 Jacob, 14:32: download a signed pay app from the PDF preview screen.
 - The preview opened from the list's PDF column (the contractor's PDF and the signed copy) and the one opened inside a review now have a Download button (`PdfPreview`'s existing `onDownload`; `downloadPdf` in `files.ts`). The signed copy downloads as "<contractor's file name> - Signed.pdf".
 - `t_payreview.py`: a download from the preview.
+
+## 2026-12-04 — Pay applications: the reading setup from the PDF preview
+Jacob, 14:34: the option to turn on the manual scan layer from the preview window as well.
+- The preview of a contractor's PDF — from the list's PDF column or inside a review — has a "Reading setup" button beside Download, for an application not yet certified (not on the signed copy). It opens the same screen as "Show where things are on this form", whether or not anything is off: asked for there, it is not held back.
+- `PdfPreview` takes `actions` (buttons beside Download). A docked preview's toolbar wraps onto a second line instead of running off the edge, which the extra button made it do.
+- `t_payreview.py`: Download and Reading setup in the preview; opening the setup from it checked by hand in the test browser.

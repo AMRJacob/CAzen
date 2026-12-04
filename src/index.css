@@ -5011,3 +5011,7 @@ div.sig-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; point
 .rs-fig-tag { position: absolute; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .rs-tag, .rs-tag.ok, .rs-cheer { animation: none; transition: none; } }
 @media (max-width: 760px) { .rs-hint { margin-left: 0; width: 100%; } .rs-tag { font-size: 11.5px; padding: 3px 8px; } }
+
+/* A preview beside the page is narrow: its tools go onto a second line rather than off the edge. */
+.sheet-viewer.docked .sv-bar { flex-wrap: wrap; row-gap: 6px; }
+.sheet-viewer.docked .sv-title { min-width: 120px; }
