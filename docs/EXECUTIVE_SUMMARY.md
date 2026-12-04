@@ -1,6 +1,6 @@
 # CAzen — Executive Summary
 
-This file in the repository is the source; the project-knowledge copy "CAzen Executive Summary" is written from it (last updated 2026-12-03).
+This file in the repository is the source; the project-knowledge copy "CAzen Executive Summary" is written from it (last updated 2026-12-04).
 
 ## Purpose
 
