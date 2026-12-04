@@ -1,3 +1,5 @@
+import { EMBED, EMBED_ACCENT } from '../lib/embed'
+
 /**
  * CAzen logo: a brush-stroke "CA" inside a dark gray ensō ring, followed by "zen".
  * The CA is ONE continuous flat-brush stroke — the C's bowl rises into the A's left leg,
@@ -86,8 +88,29 @@ const ENSO_PATH = ensoPath()
 // The CA (drawn in a 74 x 66 box) centred inside the ring.
 const CA_IN_RING = 'translate(16.5 20) scale(0.9)'
 
+/**
+ * Inside archMGMT the corner mark is that app's own (Jacob, 12/4): the A of ARCH and the M of MGMT
+ * from its wordmark, in the same ring. The A is the wordmark's letter itself — the outline of
+ * "A" in Architects Daughter, in the font's own units (1024 to the em, y upward) — and the M is
+ * the heavy sans M beside it, a little shorter as it is in the wordmark, in archMGMT's accent.
+ */
+const ARCH_A = 'M549 366H577Q594 366 609.5 363.0Q625 360 625 341Q632 301 578 302Q563 303 550.5 304.0Q538 305 530.0 304.5Q522 304 523 299Q533 270 544.5 234.0Q556 198 570 162Q606 73 638 34Q621 13 598.5 -1.0Q576 -15 574.5 -15.0Q573 -15 572 -14L431 283L158 216L148 174Q119 59 83 14Q77 4 58 12Q26 24 26 32Q26 34 47.0 90.0Q68 146 89.5 203.5Q111 261 134.5 324.0Q158 387 179.0 444.0Q200 501 217.0 546.5Q234 592 241.0 612.5Q248 633 250.5 648.5Q253 664 258 675Q268 698 308 698Q351 674 374.5 635.5Q398 597 414.5 553.0Q431 509 447.0 464.0Q463 419 490 382Q499 368 517.0 367.0Q535 366 549 366ZM299 582Q291 521 263.0 457.0Q235 393 218.0 357.5Q201 322 189 292Q257 292 356 332Q381 343 404 352Q357 553 299 582Z'
+const MGMT_M = 'M0 36V0H8.6L15.5 21.5L22.4 0H31V36H24.2V12.6L18.2 31H12.8L6.8 12.6V36Z'
+
+function ArchMark({ size, className }: { size: number; className: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" className={`mark mark-arch ${className}`} aria-hidden="true">
+      <path d={ENSO_PATH} className="mark-ring" />
+      {/* The A: 44 tall, standing on the same line as the M. */}
+      <path transform="translate(15.5 71.6) scale(0.0635 -0.0635)" d={ARCH_A} fill="currentColor" />
+      <path transform="translate(57 36.5)" d={MGMT_M} fill={EMBED_ACCENT} />
+    </svg>
+  )
+}
+
 /** The mark: the brush-stroke CA inside a dark gray ensō. */
 export function Mark({ size = 28, className = '' }: { size?: number; className?: string }) {
+  if (EMBED) return <ArchMark size={size} className={className} />
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" className={`mark ${className}`} aria-hidden="true">
       <path d={ENSO_PATH} className="mark-ring" />

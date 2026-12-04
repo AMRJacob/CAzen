@@ -19,5 +19,10 @@ const asked = (() => {
 
 /** Which app CAzen is framed in, or null when it is itself. */
 export const EMBED: 'archmgmt' | null = asked.get('embed') === 'archmgmt' ? 'archmgmt' : null
+/**
+ * archMGMT's accent colour in the theme it is showing, for the M of the corner mark (a six-digit
+ * hex, or archMGMT's own orange when none is given).
+ */
+export const EMBED_ACCENT: string = /^#[0-9a-f]{6}$/i.test(asked.get('accent') ?? '') ? asked.get('accent')! : '#b5502d'
 /** The project the frame is for. */
 export const EMBED_PROJECT: string | null = EMBED ? asked.get('project') : null
