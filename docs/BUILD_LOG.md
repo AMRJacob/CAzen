@@ -5123,3 +5123,8 @@ Jacob, 11:18: the app reports a $100 error on UCA Pay Apps 9 and 10 — is it re
 - **Fix** (`printedOver` in `payTable.ts`, used in `payText.ts`): on a page that has words of its own, a figure read from the picture is replaced by the file's own figure at the same place when that figure stands alone there and the two are the same length and differ by no more than two characters. A figure with another of the file's words lying across it was typed over; there the picture stands.
 - `READER` is 3, so applications read before today show as needing to be read again.
 - `checks/paytable.test.ts` (one more case). On the real PDFs in the test browser: 5–10 read as before; with 3,570.00 changed to 3,670.00 in the picture reading of 9 and 10 it is put back, and nothing else on the page changes. Nothing written to production.
+
+## 2026-12-04 — Pay applications: a stored-material total that isn't what the rows say is counted
+Jacob, 11:48: with the $100 gone, the app no longer seemed to point out the $0 stored total at the bottom of the continuation sheets.
+- It was still listed, but as a grey note under "✓ Adds up", and the list showed nothing to look at. It is now a counted finding (`checkMath`, kind `math`): "Stored material: lines 23, 60 list $15,441 as stored, but the grand total row shows $0 stored — it is counted in work this period instead." The detail keeps the printed and added column totals and says the amount due comes out the same either way.
+- UCA 8, 9 and 10 each show "1 to look at" (test browser on the real PDFs for 9 and 10; `checks/payreview.test.ts`). No re-read needed: the finding is worked out from the reading already kept.

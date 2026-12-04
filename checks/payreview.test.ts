@@ -46,9 +46,9 @@ assert.deepEqual(billedLines(two, one).map((p) => [p.row.item, p.asked, Math.rou
   const s = sheet(rows, 0)
   const found = checkMath({ ...s, total: { ...s.total!, E: 32000, F: 0 } }, rates)
   assert.equal(found.length, 1)
-  assert.equal(found[0].kind, 'note', 'the same money in another column is a note, not a mistake')
-  assert.match(found[0].text, /^Line 21 lists \$12,000 as stored material; the grand total row still counts it as work this period/)
-  assert.match(found[0].detail!, /amount due are not affected/)
+  assert.equal(found[0].kind, 'math', 'a stored-material total that is not what the rows say is counted')
+  assert.equal(found[0].text, 'Stored material: line 21 lists $12,000 as stored, but the grand total row shows $0 stored — it is counted in work this period instead.')
+  assert.match(found[0].detail!, /amount due come out the same either way/)
 }
 // The cover sheet against itself and against the sheet.
 {

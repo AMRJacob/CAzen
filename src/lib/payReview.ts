@@ -218,17 +218,17 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
       const moved = r2(f.added - f.printed)
       // Which rows: the ones carrying stored material, when it is stored material the totals leave out.
       const exact = moved > 0 ? rows.filter((r) => r.F > 0) : []
-      // Not a wrong dollar: the row and the total put the same money in different columns, and
-      // completed-and-stored, retainage and the amount due come out the same either way.
+      // The dollars due are right either way, but the sheet's stored-material total is not what its
+      // rows say — and stored material is its own thing to verify — so it is counted as a finding.
       const who = exact.length && exact.length <= 8 ? list(exact) : 'The rows'
       const one = exact.length === 1
       out.push({
-        kind: 'note',
+        kind: 'math',
         text: moved > 0
-          ? `${who} ${one ? 'lists' : 'list'} ${usd(moved)} as stored material; the grand total row still counts it as work this period.`
-          : `The rows list ${usd(-moved)} as work this period; the grand total row counts it as stored material.`,
+          ? `Stored material: ${who.replace(/^L/, 'l').replace(/^The rows/, 'the rows')} ${one ? 'lists' : 'list'} ${usd(f.added)} as stored, but the grand total row shows ${usd(f.printed)} stored — ${near(f.printed, 0) ? 'it is' : `${usd(moved)} of it is`} counted in work this period instead.`
+          : `Stored material: the grand total row shows ${usd(f.printed)} stored, but the rows list ${usd(f.added)} — the other ${usd(-moved)} is in work this period on the rows.`,
         totals: ['E', 'F'],
-        detail: `Same money, different column: the total completed and stored (${usd(t.G ?? sum(rows.map((r) => r.G)))}) and the amount due are not affected. Column totals as printed — this period ${usd(e.printed)}, stored ${usd(f.printed)}; as the rows add up — this period ${usd(e.added)}, stored ${usd(f.added)}.`,
+        detail: `Column totals as printed — this period ${usd(e.printed)}, stored ${usd(f.printed)}; as the rows add up — this period ${usd(e.added)}, stored ${usd(f.added)}. The total completed and stored (${usd(t.G ?? sum(rows.map((r) => r.G)))}) and the amount due come out the same either way.`,
         ...at(exact.length <= 8 ? exact : []),
       })
       off.splice(off.indexOf(e), 1); off.splice(off.indexOf(f), 1)
