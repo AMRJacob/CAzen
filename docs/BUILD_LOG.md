@@ -5198,3 +5198,8 @@ Jacob, 15:57: the date on UCA Pay App 2 isn't read — should a right-click repa
 - **Reader** (`isoOfScan`, `PERIOD_TO_SCAN`, `APPLIED_ON_SCAN` in `payTable.ts`): after a date label, a run of digits and scanner's marks is read as a date where exactly one reading of it — a 1, t, l, I or | for each slash, stray quote marks dropped — is a real date. Application 2 now reads 2/28/2026 and 3/1/2026 (test browser, the real PDF); 1 and 3 read as before.
 - **By hand** (`Review.dated`, `datedOf`): right-click the date in the review's heading → Set the date. Kept with the review, marked, with what the PDF read on hover; the application's own dates follow; a re-read leaves it; Put back the PDF's date undoes it.
 - `checks/paytable.test.ts`, `checks/t_payfix.py`.
+
+## 2026-12-04 — Build broken by the right-click commit, put right
+Jacob, 16:05: the last three pushes fail in Actions.
+- One cause: `PayReview.tsx` used `app.contract_id`, which the `Application` type does not have (the database row does). `npm run build` runs `tsc -b`, which catches it; the check run before pushing (`tsc --noEmit -p .`) covers no files in this repository's setup, and `checks/serve.sh` builds with Vite alone. So e046fe2, 69a0190 and 84d4b2a did not deploy: the live site stayed at f1280e2, without the right-click menu, the date fixes, or the corner-mark change pushed from another session in between.
+- Fixed: `contract_id` on the type (optional), guarded where used. `npm run build` is what is run before a push from here on.

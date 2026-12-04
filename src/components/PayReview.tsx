@@ -282,7 +282,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     try {
       await keepReview(app, next)
       // The rest of CAzen's figures for the contract (schedule, trades) follow the corrected sheet.
-      try { await syncLedger(await loadContract(app.contract_id)) } catch { /* the review does not need it */ }
+      try { if (app.contract_id) await syncLedger(await loadContract(app.contract_id)) } catch { /* the review does not need it */ }
       onChanged()
     } catch (e) { onTrouble(message(e)) }
   }

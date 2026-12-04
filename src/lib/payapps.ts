@@ -91,6 +91,8 @@ export interface RetainageStep {
 
 export interface Application {
   id: string
+  /** The contract it is an application on (as the database hands it back). */
+  contract_id?: string
   number: number
   period_to: string
   applied_on: string
