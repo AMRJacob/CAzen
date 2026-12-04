@@ -307,6 +307,7 @@ export const TOPICS: HelpTopic[] = [
     notes: [
       'A certified application can be uncertified to correct it; only the last application can be deleted.',
       'When the schedule of values changed since the application before, the changed lines are listed under The math.',
+      'Right-click any figure taken from the PDF (hold on it on a phone or tablet) to see where it was read, to type a correction over it, or to move its column or cover figure in the reading setup. A corrected figure is underlined in blue with what the PDF read on hover; it stays when the PDF is read again and can be put back.',
       'A contractor’s own form the reader can’t make out: when something doesn’t add up (or no sheet is found at all), “Show where things are on this form” opens the PDF with a tag on each column and cover figure. Drag a tag to where it belongs; it turns green when the sums hold. What is shown reads that application and the ones after it, and can be shown again on a later one if the contractor moves things.',
       'An application with no PDF is entered by hand from the foot of the Pay Applications page.',
     ],

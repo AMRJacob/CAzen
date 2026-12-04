@@ -1,6 +1,6 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, withFixes, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
 import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
@@ -138,4 +138,17 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
     [['Tie-in', 0, [1, 2, 3], 150, 125], ['Balance of Work', 4, [5, 6, 7], 700, 100], ['PR 001', 8, [9], 80, 40], ['CO 002', null, [10, 11], 40, 10]])
   assert.deepEqual(sectionsOf(one), [], 'a plain sheet has no sections')
 }
+// Figures corrected by hand stand in place of what was read, and say what they took the place of.
+{
+  const rows = [row('1', 'Sitework', 100000, 20000, 10000), { ...row('2', 'Concrete', 200000, 0, 50000), G: 55000, unsure: 'does not add up' }]
+  const sheet: Sheet = { rows, total: { C: 300000, D: 20000, E: 60000, F: 0, G: 80000, H: 220000 }, cover: { contractSum: 300000, completedAndStored: 80000, due: 76000 } }
+  assert.equal(withFixes(sheet, undefined), sheet)
+  const fixed = withFixes(sheet, { [fixKey.cell(rows[1], 'G')]: 50000, [fixKey.cell(rows[1], 'H')]: 150000, [fixKey.total('E')]: 60000, [fixKey.cover('due')]: 76500, [fixKey.cover('previousCertificates')]: 0 })
+  assert.equal(fixed.rows[1].G, 50000); assert.equal(fixed.rows[1].unsure, undefined); assert.equal(fixed.rows[0], rows[0])
+  assert.equal(rows[1].G, 55000, 'the reading itself is left as it was')
+  assert.deepEqual([fixed.cover?.due, fixed.cover?.previousCertificates], [76500, 0])
+  assert.deepEqual(fixed.fixed, { [fixKey.cell(rows[1], 'G')]: 55000, [fixKey.cell(rows[1], 'H')]: rows[1].H, [fixKey.total('E')]: 60000, [fixKey.cover('due')]: 76000, [fixKey.cover('previousCertificates')]: null })
+  assert.ok(checkMath(sheet).some((i) => i.kind === 'read') && !checkMath(fixed).some((i) => i.kind === 'read'))
+}
+
 console.log('payreview: ok')

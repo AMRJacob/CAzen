@@ -44,6 +44,8 @@ export interface SheetRow {
 export type Cover = G702Read
 
 export interface Sheet {
+  /** Figures the reviewer corrected, by key (see `fixKey`), each with what the PDF read there — null where it read nothing. */
+  fixed?: Record<string, number | null>
   rows: SheetRow[]
   /** The grand total row as printed. */
   total?: Partial<Record<SheetCol, number>>
@@ -492,11 +494,46 @@ export function storedLines(sheet: Sheet, before?: Sheet | null): Stored[] {
 /** A row's key in a review: its item number and name, which is what stays put if the PDF is read again. */
 export const rowKey = (r: SheetRow) => `${r.item ?? ''}|${norm(r.name)}`
 
+/** The key a corrected figure is kept under. */
+export const fixKey = {
+  cover: (k: string) => `cover:${k}`,
+  total: (c: SheetCol) => `total:${c}`,
+  cell: (r: SheetRow, c: SheetCol) => `row:${rowKey(r)}:${c}`,
+}
+
+/** A sheet with the reviewer's corrections in place of what was read, and a note of what each took the place of. */
+export function withFixes(sheet: Sheet, fixes?: Record<string, number>): Sheet {
+  if (!fixes || !Object.keys(fixes).length) return sheet
+  const fixed: Record<string, number | null> = {}
+  const cover = { ...sheet.cover } as Record<string, number | undefined>
+  const total = { ...sheet.total }
+  for (const [key, v] of Object.entries(fixes)) {
+    if (key.startsWith('cover:')) { const k = key.slice(6); fixed[key] = cover[k] ?? null; cover[k] = v }
+    else if (key.startsWith('total:')) { const c = key.slice(6) as SheetCol; fixed[key] = total[c] ?? null; total[c] = v }
+  }
+  const rows = sheet.rows.map((r) => {
+    const mine = (['C', 'D', 'E', 'F', 'G', 'H', 'I', 'pct'] as SheetCol[]).filter((c) => fixes[fixKey.cell(r, c)] != null)
+    if (!mine.length) return r
+    const next: SheetRow = { ...r }
+    for (const c of mine) { fixed[fixKey.cell(r, c)] = r[c] ?? null; next[c] = fixes[fixKey.cell(r, c)] }
+    // A row someone has been through by hand is no longer one the reader was unsure of.
+    delete next.unsure
+    return next
+  })
+  return { ...sheet, rows, ...(Object.keys(cover).length ? { cover: cover as Cover } : {}), ...(sheet.total || Object.keys(total).length ? { total } : {}), fixed }
+}
+
 export interface Review {
   /** % complete the reviewer will certify on a line, by row key, where it is less than what was asked. */
   observed?: Record<string, number>
   /** The amount certified, where it was typed rather than worked out. */
   amount?: number | null
+  /**
+   * Figures the reviewer typed over what was read from the PDF, by key (`fixKey`): a cover line, a
+   * figure of the grand total row, or a figure of a row. Kept with the review, not with the reading,
+   * so reading the PDF again leaves them standing.
+   */
+  fixes?: Record<string, number>
   /** Where the certified, signed PDF is kept. */
   signedPath?: string
   signedBy?: string

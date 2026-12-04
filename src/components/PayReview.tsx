@@ -9,10 +9,11 @@ import { message, withRetry } from '../lib/errors'
 import { deleteStoredFiles, downloadPdf, putFile, readFile, safeName, SECTIONS } from '../lib/files'
 import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
-import { removeApplication, setReview as keepReview } from '../lib/payappsDb'
+import { loadContract, removeApplication, setReview as keepReview } from '../lib/payappsDb'
+import { syncLedger } from '../lib/payFile'
 import {
-  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines,
-  type Before, type Issue, type Place, type Rates, type Review, type Sheet,
+  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines,
+  type Before, type Issue, type Place, type Rates, type Review, type Sheet, type SheetCol,
 } from '../lib/payReview'
 import type { Project } from '../lib/types'
 
@@ -26,7 +27,7 @@ import type { Project } from '../lib/types'
  */
 export function PayReview({ project, contractor, app, sheet, source, before, missingBefore, rates, last, onChanged, onRemoved, onBack, onTrouble, onReplace, onByHand, onSetup, settingUp, prev, next }: {
   /** Show the app where this contractor's form keeps things — offered only when something about the reading looks off. */
-  onSetup?: () => void
+  onSetup?: (pick?: import('./ReadSetup').Tag) => void
   settingUp?: boolean
   /** The applications either side of this one, to step through them. */
   prev?: { number: number; go: () => void } | null
@@ -197,8 +198,124 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const sectionHead = new Set(sections.map((x) => x.heading).filter((x): x is number => x != null))
   const asked = (app.pdf_read?.appliedOn ?? app.applied_on) || app.period_to
 
+  // ── any figure taken from the PDF: where it was read, moved, or corrected ─────────────────
+  // A figure on the page says which it is (data-fig: "cover:due", "total:E", "cell:<row>:<col>");
+  // a row says which row (data-row). Right-click — or hold, under a finger or pencil — asks about it.
+  type Asked = { kind: 'cover'; key: string } | { kind: 'total'; col: SheetCol } | { kind: 'row'; row: number; col?: SheetCol }
+  const [menu, setMenu] = useState<{ what: Asked; x: number; y: number } | null>(null)
+  const [fixing, setFixing] = useState<{ what: Asked; x: number; y: number } | null>(null)
+  const askedAt = (el: Element | null): Asked | null => {
+    const f = el?.closest('[data-fig]')?.getAttribute('data-fig')
+    if (f) {
+      const [kind, a, b] = f.split(':')
+      if (kind === 'cover') return { kind: 'cover', key: a }
+      if (kind === 'total') return { kind: 'total', col: a as SheetCol }
+      if (kind === 'cell') return { kind: 'row', row: Number(a), col: b as SheetCol }
+    }
+    const r = el?.closest('[data-row]')?.getAttribute('data-row')
+    return r != null ? { kind: 'row', row: Number(r) } : null
+  }
+  const ask = (e: React.MouseEvent) => {
+    if (source !== 'pdf') return
+    // (A box being typed in, a button or a link keeps its own menu.)
+    if ((e.target as Element).closest('input, textarea, button, a, .certify-menu, .payrev-fix')) return
+    const what = askedAt(e.target as Element)
+    if (!what) return
+    e.preventDefault()
+    setMenu({ what, x: e.clientX, y: e.clientY })
+  }
+  const hold = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || source !== 'pdf') return
+    if ((e.target as Element).closest('input, textarea, button, a, .certify-menu, .payrev-fix')) return
+    const what = askedAt(e.target as Element)
+    if (!what) return
+    const x = e.clientX, y = e.clientY
+    const done = () => { window.clearTimeout(t); window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', done); window.removeEventListener('pointermove', moved) }
+    const moved = (m: PointerEvent) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 8) done() }
+    const t = window.setTimeout(() => { done(); setMenu({ what, x, y }) }, 550)
+    window.addEventListener('pointerup', done); window.addEventListener('pointercancel', done); window.addEventListener('pointermove', moved)
+  }
+  useEffect(() => {
+    if (!menu) return
+    const away = (e: Event) => { if (!(e.target as HTMLElement | null)?.closest('.certify-menu')) setMenu(null) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null) }
+    window.addEventListener('pointerdown', away); window.addEventListener('scroll', away, true); window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('scroll', away, true); window.removeEventListener('keydown', key) }
+  }, [menu])
+  const COL_NAME: Record<SheetCol, string> = { C: 'Scheduled value', D: 'From previous', E: 'This period', F: 'Stored material', G: 'Completed and stored', H: 'Balance to finish', I: 'Retainage', pct: '% complete' }
+  const COVER_NAME: Record<string, string> = {
+    originalSum: 'Line 1, original contract sum', changeOrders: 'Line 2, change orders', contractSum: 'Line 3, contract sum to date', completedAndStored: 'Line 4, completed and stored',
+    retainageWork: 'Line 5a, retainage on work', retainageStored: 'Line 5b, retainage on stored material', retainageTotal: 'Line 5, total retainage', earnedLessRetainage: 'Line 6, earned less retainage',
+    previousCertificates: 'Line 7, previous certificates', due: 'Line 8, current payment due', balanceToFinish: 'Line 9, balance to finish',
+    coPreviousAdditions: 'Change orders approved before, additions', coPreviousDeductions: 'Change orders approved before, deductions', coThisAdditions: 'Change orders this month, additions', coThisDeductions: 'Change orders this month, deductions',
+  }
+  const nameOf = (w: Asked) => w.kind === 'cover' ? COVER_NAME[w.key] ?? w.key
+    : w.kind === 'total' ? `Grand total, ${COL_NAME[w.col].toLowerCase()}`
+      : `${sheet.rows[w.row]?.item ? `Line ${sheet.rows[w.row].item}` : sheet.rows[w.row]?.name ?? 'Row'}${w.col ? `, ${COL_NAME[w.col].toLowerCase()}` : ''}`
+  /** Where on the PDF it was read: the figure itself where that is known, with its row behind it. */
+  const placeOf = (w: Asked): Place[] => {
+    const pad = (b: { x: number; y: number; w: number; h: number }, page: number): Place => ({ page, x: Math.max(0, b.x - 0.006), y: Math.max(0, b.y - 0.006), w: b.w + 0.012, h: b.h + 0.012 })
+    if (w.kind === 'cover') { const at = sheet.coverAt?.[w.key]; return at ? [pad(at, at.page)] : [] }
+    if (w.kind === 'total') { const t = sheet.totalAt; const b = t?.cellsAt?.[w.col] ?? t?.at; return t && b ? [pad(b, t.page)] : [] }
+    const r = sheet.rows[w.row]
+    if (!r?.page) return []
+    const cell = w.col ? r.cellsAt?.[w.col] : undefined
+    return [...(cell ? [pad(cell, r.page)] : []), ...(r.at && !cell ? [pad(r.at, r.page)] : [])]
+  }
+  const keyOf = (w: Asked, col?: SheetCol) => w.kind === 'cover' ? fixKey.cover(w.key) : w.kind === 'total' ? fixKey.total(w.col) : fixKey.cell(sheet.rows[w.row], (col ?? w.col)!)
+  const isFixed = (w: Asked) => w.kind === 'row' && !w.col
+    ? (['C', 'D', 'E', 'F', 'G', 'H', 'I'] as SheetCol[]).some((c) => sheet.fixed && fixKey.cell(sheet.rows[w.row], c) in sheet.fixed)
+    : !!sheet.fixed && keyOf(w) in sheet.fixed
+  /** The tag to pick up in the reading setup: a cover line, or a column. */
+  const tagOf = (w: Asked): import('./ReadSetup').Tag | undefined =>
+    w.kind === 'cover' ? (['originalSum', 'changeOrders', 'contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due', 'balanceToFinish'].includes(w.key) ? { kind: 'cover', key: w.key as never } : undefined)
+      : w.kind === 'total' ? { kind: 'col', key: w.col } : w.col ? { kind: 'col', key: w.col } : undefined
+  /** Corrections kept with the review; a figure put back to what the PDF read is no longer one. */
+  async function keepFixes(change: Record<string, number | null>) {
+    const fixes = { ...review.fixes }
+    for (const [k, v] of Object.entries(change)) { if (v == null) delete fixes[k]; else fixes[k] = v }
+    const next: Review = { ...review }
+    if (Object.keys(fixes).length) next.fixes = fixes; else delete next.fixes
+    setReview(next)
+    try {
+      await keepReview(app, next)
+      // The rest of CAzen's figures for the contract (schedule, trades) follow the corrected sheet.
+      try { await syncLedger(await loadContract(app.contract_id)) } catch { /* the review does not need it */ }
+      onChanged()
+    } catch (e) { onTrouble(message(e)) }
+  }
+  const putBack = (w: Asked) => {
+    const keys = w.kind === 'row' && !w.col ? (['C', 'D', 'E', 'F', 'G', 'H', 'I'] as SheetCol[]).map((c) => fixKey.cell(sheet.rows[w.row], c)) : [keyOf(w)]
+    void keepFixes(Object.fromEntries(keys.filter((k) => sheet.fixed && k in sheet.fixed).map((k) => [k, null])))
+  }
+  const fixedCount = Object.keys(sheet.fixed ?? {}).length
+  /** Marks a figure someone corrected, and says what the PDF read. */
+  const fx = (key: string) => sheet.fixed && key in sheet.fixed
+    ? { className: 'payrev-fixed', title: `Corrected by hand — the PDF read ${sheet.fixed[key] == null ? 'nothing here' : money(sheet.fixed[key]!)}` } : {}
+
   return (
-    <div className="payrev">
+    <div className="payrev" onContextMenu={ask} onPointerDown={hold}>
+      {menu && (
+        <div className="certify-menu payrev-menu" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 260), top: Math.min(menu.y, window.innerHeight - 190) }}>
+          <div className="payrev-menu-title">{nameOf(menu.what)}</div>
+          {pdfPath && placeOf(menu.what).length > 0 && <button role="menuitem" onClick={() => { const at = placeOf(menu.what); setMenu(null); void show(at[0].page, at) }}>Show where it was read on the PDF</button>}
+          {!certified && <button role="menuitem" onClick={() => { setFixing(menu); setMenu(null) }}>{menu.what.kind === 'row' && !menu.what.col ? 'Correct this row’s figures…' : 'Correct this figure…'}</button>}
+          {!certified && onSetup && tagOf(menu.what) && <button role="menuitem" onClick={() => { const t = tagOf(menu.what); setMenu(null); setShowing(null); onSetup(t) }}>{menu.what.kind === 'cover' ? 'It was read from the wrong place — move it…' : 'The wrong column was read — move it…'}</button>}
+          {!certified && isFixed(menu.what) && <button role="menuitem" onClick={() => { putBack(menu.what); setMenu(null) }}>Put back what the PDF read</button>}
+          {pdfPath && !placeOf(menu.what).length && certified && <div className="payrev-menu-title muted">Where it was read wasn’t kept.</div>}
+        </div>
+      )}
+      {fixing && (() => {
+        const w = fixing.what
+        const cols: SheetCol[] = w.kind === 'row' ? (w.col ? [w.col] : ['C', 'D', 'E', 'F', 'G', 'H', 'I']) : []
+        const fields = w.kind === 'row'
+          ? cols.map((c) => ({ key: fixKey.cell(sheet.rows[w.row], c), label: COL_NAME[c], now: sheet.rows[w.row][c] ?? null }))
+          : [{ key: keyOf(w), label: nameOf(w), now: (w.kind === 'cover' ? (sheet.cover as Record<string, number | undefined> | undefined)?.[w.key] : sheet.total?.[w.col]) ?? null }]
+        return <FixBox title={nameOf(w)} x={fixing.x} y={fixing.y}
+          fields={fields.map((f) => ({ ...f, read: sheet.fixed && f.key in sheet.fixed ? sheet.fixed[f.key] : f.now, fixed: !!sheet.fixed && f.key in sheet.fixed }))}
+          onShow={pdfPath && placeOf(w).length ? () => { const at = placeOf(w); void show(at[0].page, at) } : undefined}
+          onKeep={(change) => { setFixing(null); void keepFixes(change) }} onClose={() => setFixing(null)} />
+      })()}
       <div className="payrev-top">
         <span className="payrev-nav">
           <button className="link" onClick={onBack}>← All applications</button>
@@ -241,7 +358,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
         <div className="payrev-figures">
           <div className="payrev-ask">
             <span className="pay-figure-label">Contractor asks</span>
-            <strong>{money(cover.due)}</strong>
+            <strong data-fig="cover:due" {...fx('cover:due')}>{money(cover.due)}</strong>
             {billedNow > 0 && Math.abs(billedNow - cover.due) >= 0.005 && billedNow > cover.due && (
               <span className="muted small">{money(billedNow)} billed less {money(billedNow - cover.due)} retainage</span>
             )}
@@ -253,7 +370,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
           </div>
           <div className="pay-figure">
             <span className="pay-figure-label">Retainage held</span>
-            <strong className="pay-figure-value">{money(cover.retainageTotal)}</strong>
+            <strong className={`pay-figure-value ${fx('cover:retainageTotal').className ?? ''}`} data-fig="cover:retainageTotal" title={fx('cover:retainageTotal').title}>{money(cover.retainageTotal)}</strong>
             <span className="muted small">{cover.completedAndStored > 0 ? `${percent((cover.retainageTotal / cover.completedAndStored) * 100)} of the work to date` : ' '}</span>
           </div>
           <div className="pay-figure">
@@ -290,10 +407,16 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
             ))}
           </ul>
         )}
+        {fixedCount > 0 && (
+          <p className="payrev-setup">
+            <span className="muted small">{fixedCount === 1 ? 'One figure is' : `${fixedCount} figures are`} corrected by hand, shown <span className="payrev-fixed">like this</span>; the checks use {fixedCount === 1 ? 'it' : 'them'}.</span>
+            {!certified && <button className="link" onClick={() => void keepFixes(Object.fromEntries(Object.keys(sheet.fixed ?? {}).map((k) => [k, null])))}>Put back what the PDF read</button>}
+          </p>
+        )}
         {source === 'pdf' && pdfPath && onSetup && !certified && readOff && (
           <p className="payrev-setup">
             <span className="muted small">{app.pdf_read?.layoutMissed ? 'The layout shown on an earlier application didn’t fit this PDF, so it was read without it.' : 'The contractor’s sums, or the form read wrong?'}</span>
-            <button className="link" disabled={settingUp} onClick={onSetup}>{settingUp ? 'Opening the PDF…' : 'Show where things are on this form'}</button>
+            <button className="link" disabled={settingUp} onClick={() => onSetup()}>{settingUp ? 'Opening the PDF…' : 'Show where things are on this form'}</button>
           </p>
         )}
         {missingBefore != null && (
@@ -343,7 +466,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
                   const cut = marked.get(key)
                   const shown = typing[key] ?? (review.observed?.[key] != null ? String(review.observed[key]) : '')
                   return (
-                    <tr key={key} className={`${cut ? 'cut' : ''}${flagged.has(p.index) ? ' flagged' : ''}`}>
+                    <tr key={key} data-row={p.index} className={`${cut ? 'cut' : ''}${flagged.has(p.index) ? ' flagged' : ''}`}>
                       <td className="mono payrev-item">{p.row.item}</td>
                       <td className="payrev-name">{p.row.name}{p.row.F > 0 && <span className="tag payrev-stored-tag" title="Stored material, not yet in the work">{money(p.row.F)} stored</span>}</td>
                       <td className="right mono" data-label="Scheduled"><Money n={p.row.C} /></td>
@@ -379,7 +502,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
               <thead><tr><th>Item</th><th>Description</th>{before && <th className="right">Stored on {before.number}</th>}<th className="right">Stored now</th><th>Since the last application</th>{pdfPath && <th />}</tr></thead>
               <tbody>
                 {inStorage.map((x) => (
-                  <tr key={x.index} className={x.now > 0 ? 'in' : 'out'}>
+                  <tr key={x.index} data-row={x.index} className={x.now > 0 ? 'in' : 'out'}>
                     <td className="mono payrev-item">{x.row.item}</td>
                     <td>{x.row.name}</td>
                     {before && <td className="right mono"><Money n={x.was} /></td>}
@@ -418,7 +541,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
                     <table className="payrev-table payrev-section-lines">
                       <tbody>
                         {sec.rows.map((i) => { const r = sheet.rows[i]; return (
-                          <tr key={i} className={r.E || r.F ? 'moved' : ''}>
+                          <tr key={i} data-row={i} className={r.E || r.F ? 'moved' : ''}>
                             <td className="mono payrev-item">{r.item}</td><td>{r.name}</td>
                             <td className="right mono"><Money n={r.G} /> <span className="muted">of</span> <Money n={r.C} /></td>
                             <td className="right mono">{r.C > 0 ? percent((r.G / r.C) * 100) === '—' ? '0%' : percent((r.G / r.C) * 100) : '—'}</td>
@@ -448,22 +571,21 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
                     <td colSpan={9}>{r.name}{(() => { const sec = sections.find((x) => x.heading === i); return sec && sec.scheduled > 0 ? <span className="muted"> — {money(sec.toDate)} of {money(sec.scheduled)}, {percent(Math.round((sec.toDate / sec.scheduled) * 1000) / 10)}</span> : null })()}</td>
                   </tr>
                 ) : (
-                  <tr key={i} className={`${flagged.has(i) ? 'flagged' : ''}${r.E || r.F ? ' moved' : ''}${changedRows.has(i) ? ' changed' : ''}`}
+                  <tr key={i} data-row={i} className={`${flagged.has(i) ? 'flagged' : ''}${r.E || r.F ? ' moved' : ''}${changedRows.has(i) ? ' changed' : ''}`}
                     title={changedRows.has(i) && before ? `Scheduled value new or changed since Application ${before.number}` : undefined}>
                     <td className="mono payrev-item">{r.item}</td><td className="payrev-name">{r.name}</td>
-                    <td className="right mono"><Money n={r.C} /></td><td className="right mono"><Money n={r.D} /></td>
-                    <td className="right mono"><Money n={r.E} /></td><td className="right mono"><Money n={r.F} /></td>
-                    <td className="right mono"><Money n={r.G} /></td><td className="right mono">{r.C > 0 ? percent((r.G / r.C) * 100) : '—'}</td>
-                    <td className="right mono"><Money n={r.H} /></td><td className="right mono"><Money n={r.I ?? 0} /></td>
+                    {(['C', 'D', 'E', 'F', 'G'] as const).map((c) => { const f = fx(fixKey.cell(r, c)); return <td key={c} className={`right mono ${f.className ?? ''}`} title={f.title} data-fig={`cell:${i}:${c}`}><Money n={r[c]} /></td> })}
+                    <td className="right mono">{r.C > 0 ? percent((r.G / r.C) * 100) : '—'}</td>
+                    {(['H', 'I'] as const).map((c) => { const f = fx(fixKey.cell(r, c)); return <td key={c} className={`right mono ${f.className ?? ''}`} title={f.title} data-fig={`cell:${i}:${c}`}><Money n={r[c] ?? 0} /></td> })}
                   </tr>
                 ))}
               </tbody>
               {sheet.total && (
                 <tfoot><tr>
                   <td /><td>Grand total, as printed</td>
-                  {(['C', 'D', 'E', 'F', 'G'] as const).map((k) => <td key={k} className="right mono"><Money n={sheet.total![k] ?? 0} /></td>)}
+                  {(['C', 'D', 'E', 'F', 'G'] as const).map((k) => <td key={k} className={`right mono ${fx(fixKey.total(k)).className ?? ''}`} title={fx(fixKey.total(k)).title} data-fig={`total:${k}`}><Money n={sheet.total![k] ?? 0} /></td>)}
                   <td className="right mono">{percent(pctDone)}</td>
-                  <td className="right mono"><Money n={sheet.total.H ?? 0} /></td><td className="right mono"><Money n={sheet.total.I ?? cover.retainageTotal} /></td>
+                  {(['H', 'I'] as const).map((k) => <td key={k} className={`right mono ${fx(fixKey.total(k)).className ?? ''}`} title={fx(fixKey.total(k)).title} data-fig={`total:${k}`}><Money n={sheet.total![k] ?? (k === 'I' ? cover.retainageTotal : 0)} /></td>)}
                 </tr></tfoot>
               )}
             </table>
@@ -556,9 +678,12 @@ function CoverSheet({ sheet, onShow }: { sheet: Sheet; onShow?: () => void }) {
   const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
   const fig = (key: keyof typeof read, worked?: number) => {
     const v = read[key]
-    if (v != null) return <span className={off[key as string] ? 'payrev-cover-off' : undefined} title={off[key as string] ? 'Doesn’t agree with the lines it is made from' : undefined}>{usd(v)}</span>
-    if (worked != null) return <span className="payrev-cover-worked" title="Not read from the PDF — worked out from the other lines">{usd(worked)}</span>
-    return <span className="muted" title="Not read from the PDF">—</span>
+    const k = fixKey.cover(key as string)
+    const fixed = !!sheet.fixed && k in sheet.fixed
+    if (v != null) return <span data-fig={k} className={`${off[key as string] ? 'payrev-cover-off' : ''} ${fixed ? 'payrev-fixed' : ''}`}
+      title={fixed ? `Corrected by hand — the PDF read ${sheet.fixed![k] == null ? 'nothing here' : usd(sheet.fixed![k]!)}` : off[key as string] ? 'Doesn’t agree with the lines it is made from' : undefined}>{usd(v)}</span>
+    if (worked != null) return <span data-fig={k} className="payrev-cover-worked" title="Not read from the PDF — worked out from the other lines">{usd(worked)}</span>
+    return <span data-fig={k} className="muted" title="Not read from the PDF">—</span>
   }
   const rate = (n: number | undefined) => (n == null ? '' : `${n.toFixed(2)}% `)
   const line = (n: string, label: string, value: React.ReactNode, cls = '') => (
@@ -598,6 +723,66 @@ function CoverSheet({ sheet, onShow }: { sheet: Sheet; onShow?: () => void }) {
         As read from the PDF{anyWorked ? '; a figure in italics wasn’t read and is worked out from the others' : ''}.
         {onShow && <> <button className="link" onClick={onShow}>Show the PDF beside it</button></>}
       </p>
+    </div>
+  )
+}
+
+/**
+ * Typing a figure over what was read from the PDF. Each box shows what stands now; one left as
+ * the PDF read it is not a correction, and one emptied goes back to what the PDF read.
+ */
+function FixBox({ title, x, y, fields, onShow, onKeep, onClose }: {
+  title: string; x: number; y: number
+  fields: { key: string; label: string; now: number | null; read: number | null; fixed: boolean }[]
+  onShow?: () => void
+  onKeep: (change: Record<string, number | null>) => void
+  onClose: () => void
+}) {
+  const show = (n: number | null) => (n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+  const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, show(f.now)])))
+  const parse = (t: string): number | null | undefined => {
+    const s = t.trim()
+    if (!s) return null
+    const neg = /^\(.*\)$/.test(s) || /^-/.test(s)
+    const n = Number(s.replace(/[$,()\s-]/g, ''))
+    return Number.isFinite(n) ? (neg ? -n : n) : undefined
+  }
+  const bad = fields.some((f) => parse(text[f.key]) === undefined)
+  const keep = () => {
+    if (bad) return
+    const change: Record<string, number | null> = {}
+    for (const f of fields) {
+      const v = parse(text[f.key])
+      // Emptied, or the same as the PDF read: not a correction.
+      if (v == null || (f.read != null && Math.abs(v - f.read) < 0.005)) { if (f.fixed) change[f.key] = null }
+      else if (f.now == null || Math.abs(v - f.now) >= 0.005 || !f.fixed) change[f.key] = v
+    }
+    onKeep(change)
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onClose])
+  return (
+    <div className="payrev-fix-back" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <form className="payrev-fix card" role="dialog" aria-label={`Correct ${title}`} style={{ left: Math.max(12, Math.min(x - 40, window.innerWidth - 372)), top: Math.max(12, Math.min(y - 20, window.innerHeight - 110 - fields.length * 46)) }}
+        onSubmit={(e) => { e.preventDefault(); keep() }}>
+        <strong>{title}</strong>
+        {fields.map((f, i) => (
+          <label key={f.key}>
+            <span>{fields.length > 1 ? f.label : 'Should read'}</span>
+            <input className="mono" inputMode="decimal" autoFocus={i === 0} value={text[f.key]} aria-invalid={parse(text[f.key]) === undefined}
+              onFocus={(e) => e.target.select()} onChange={(e) => setText((t) => ({ ...t, [f.key]: e.target.value }))} />
+            <span className="muted small">{f.fixed ? `PDF read ${f.read == null ? 'nothing' : show(f.read)}` : ''}</span>
+          </label>
+        ))}
+        <span className="payrev-fix-go">
+          {onShow && <button type="button" className="link" onClick={onShow}>Show on the PDF</button>}
+          <button type="button" className="link" onClick={onClose}>Cancel</button>
+          <button type="submit" className="primary-lite" disabled={bad}>Keep</button>
+        </span>
+      </form>
     </div>
   )
 }

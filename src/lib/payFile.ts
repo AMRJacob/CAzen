@@ -1,7 +1,7 @@
 import type { ReadLayout, TableRead } from './payTable'
 import type { PdfRead } from './payCompare'
 import type { Application, Figures } from './payapps'
-import { pairRows, sheetFromTable, type Sheet, type SheetRow } from './payReview'
+import { pairRows, sheetFromTable, withFixes, type Sheet, type SheetRow } from './payReview'
 import { addSovLines, loadContract, newApplication, setApplication, setLinesMany, setReview, setSovLine, type LoadedContract } from './payappsDb'
 import { deleteStoredFiles, putFile, safeName, SECTIONS, type ProjectStore } from './files'
 import { today } from './dates'
@@ -20,8 +20,10 @@ import { today } from './dates'
 /** The sheet an application is reviewed from: as its PDF printed it, or — entered by hand — as CAzen works it out. */
 export function sheetOf(app: Application, data: LoadedContract, figures: Figures | undefined): { sheet: Sheet; source: 'pdf' | 'hand' } {
   const pdf = app.pdf_read
+  // Figures the reviewer corrected stand in place of what was read.
+  const fixes = (app.review ?? pdf?.review)?.fixes
   if (pdf?.sheet?.length) {
-    return { source: 'pdf', sheet: { rows: pdf.sheet, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}), ...(pdf.totalAt ? { totalAt: pdf.totalAt } : {}), ...(pdf.g702At ? { coverAt: pdf.g702At } : {}) } }
+    return { source: 'pdf', sheet: withFixes({ rows: pdf.sheet, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}), ...(pdf.totalAt ? { totalAt: pdf.totalAt } : {}), ...(pdf.g702At ? { coverAt: pdf.g702At } : {}) }, fixes) }
   }
   // A PDF read before sheets were kept whole: its lines, in the schedule's order.
   if (pdf && Object.keys(pdf.lines ?? {}).length) {
@@ -29,7 +31,7 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
       const p = pdf.lines[l.id]
       return { item: l.item_no, name: l.description, id: l.id, C: p.C ?? 0, D: p.D ?? 0, E: p.E ?? 0, F: p.F ?? 0, G: p.G ?? 0, H: p.H ?? 0, ...(p.pct != null ? { pct: p.pct } : {}), ...(p.I != null ? { I: p.I } : {}) }
     })
-    return { source: 'pdf', sheet: { rows, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}) } }
+    return { source: 'pdf', sheet: withFixes({ rows, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}) }, fixes) }
   }
   const f = figures
   if (!f) return { source: 'hand', sheet: { rows: [] } }
@@ -177,7 +179,9 @@ async function matchLedger(data: LoadedContract, sheet: Sheet): Promise<SheetRow
 export async function syncLedger(data: LoadedContract): Promise<void> {
   const running = new Map<string, number>()
   for (const a of data.applications) {
-    const rows = a.pdf_read?.sheet
+    // As the review has them: with the reviewer's corrections in.
+    const fixedSheet = a.pdf_read?.sheet ? withFixes({ rows: a.pdf_read.sheet, ...(a.pdf_read.total ? { total: a.pdf_read.total } : {}) }, (a.review ?? a.pdf_read.review)?.fixes) : null
+    const rows = fixedSheet?.rows
     const billed = data.billed.get(a.id) ?? new Map()
     if (!rows?.some((r) => r.id)) {
       for (const [lid, b] of billed) running.set(lid, (running.get(lid) ?? 0) + b.this_period)
@@ -185,7 +189,7 @@ export async function syncLedger(data: LoadedContract): Promise<void> {
     }
     const onPdf = new Map(rows.filter((r) => r.id).map((r) => [r.id!, r]))
     const added = rows.reduce((n, r) => n + r.C, 0)
-    const whole = a.pdf_read?.total?.C != null && Math.abs(added - a.pdf_read.total.C) < 1.005
+    const whole = fixedSheet?.total?.C != null && Math.abs(added - fixedSheet.total.C) < 1.005
     const next: { id: string; this_period: number; stored: number; scheduled: number | null }[] = []
     for (const l of data.lines) {
       const r = onPdf.get(l.id)

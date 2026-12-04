@@ -32,11 +32,13 @@ const COVER_NAME: Record<G702Key, string> = {
 }
 const lineNo = (k: G702Key) => COVER_LINES.indexOf(k) + 1
 
-type Tag = { kind: 'col'; key: Col } | { kind: 'cover'; key: G702Key }
+export type Tag = { kind: 'col'; key: Col } | { kind: 'cover'; key: G702Key }
 type Spot = { page: number; x: number; y: number }
 const same = (a: number, b: number) => Math.abs(a - b) < 1.005
 
-export function ReadSetup({ bytes, read, title, inherited, onKeep, onClose }: {
+export function ReadSetup({ bytes, read, title, inherited, pick, onKeep, onClose }: {
+  /** A tag to open with already picked up — the figure someone asked to move. */
+  pick?: Tag
   bytes: Uint8Array
   /** The PDF as it was read: the reading, and the words it was read from. */
   read: PayText
@@ -53,8 +55,8 @@ export function ReadSetup({ bytes, read, title, inherited, onKeep, onClose }: {
   const lost = !read.table.rows.some((r) => r.kind === 'line')
   const [cols, setCols] = useState<Partial<Record<Col, number>>>(start.cols ?? {})
   const [cover, setCover] = useState<Partial<Record<G702Key, Spot>>>(start.cover ?? {})
-  const [tab, setTab] = useState<'sheet' | 'cover'>('sheet')
-  const [picked, setPicked] = useState<Tag | null>(null)
+  const [tab, setTab] = useState<'sheet' | 'cover'>(pick?.kind === 'cover' ? 'cover' : 'sheet')
+  const [picked, setPicked] = useState<Tag | null>(pick ?? null)
   const [drag, setDrag] = useState<{ tag: Tag; x: number; y: number; over: number } | null>(null)
   const [busy, setBusy] = useState<'keep' | 'auto' | null>(null)
   const [error, setError] = useState<string | null>(null)

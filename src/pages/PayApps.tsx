@@ -14,7 +14,7 @@ import { createContract, listContracts, loadContract, newApplication, type Loade
 import { fileApplication, layoutFor, pdfState, sheetOf } from '../lib/payFile'
 import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
 import type { PayText } from '../lib/pdf/payText'
-import { ReadSetup } from '../components/ReadSetup'
+import { ReadSetup, type Tag } from '../components/ReadSetup'
 import { checkCarry, checkMath, coverOf, sheetFromTable, type Rates, type Sheet } from '../lib/payReview'
 import { useProject } from '../lib/project'
 import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedger'
@@ -76,15 +76,15 @@ export default function PayApps() {
     await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })
   }
   // Showing the app where a form keeps things: the PDF it is shown on, as it was read.
-  const [fixing, setFixing] = useState<{ app?: Application; file?: File; bytes: Uint8Array; read: PayText; title: string } | null>(null)
-  async function showWhere(app: Application) {
+  const [fixing, setFixing] = useState<{ app?: Application; file?: File; bytes: Uint8Array; read: PayText; title: string; pick?: Tag } | null>(null)
+  async function showWhere(app: Application, pick?: Tag) {
     const path = app.pdf_read?.path
     if (!current || !chosen || !path || again) return
     setAgain(app.id); setError(null)
     try {
       const { payText } = await import('../lib/pdf/payText')
       const bytes = await readFile(current, path)
-      setFixing({ app, bytes, read: await payText(bytes, undefined, layoutFor(data?.applications ?? [], app.number)), title: `Application ${app.number}` })
+      setFixing({ app, bytes, read: await payText(bytes, undefined, layoutFor(data?.applications ?? [], app.number)), title: `Application ${app.number}`, ...(pick ? { pick } : {}) })
       setViewing(null)
     } catch (e) { setError(message(e)) } finally { setAgain(null) }
   }
@@ -259,7 +259,7 @@ export default function PayApps() {
   return (
     <section>
       {fixing && (
-        <ReadSetup bytes={fixing.bytes} read={fixing.read} title={fixing.title}
+        <ReadSetup bytes={fixing.bytes} read={fixing.read} title={fixing.title} pick={fixing.pick}
           inherited={fixing.app ? layoutFor(data?.applications ?? [], fixing.app.number) : layoutFor(data?.applications ?? [], Infinity)}
           onKeep={keepLayout} onClose={() => setFixing(null)} />
       )}
@@ -437,7 +437,7 @@ export default function PayApps() {
               before={before} missingBefore={!before && x.app.number > 1 && x.source === 'pdf' ? x.app.number - 1 : null}
               rates={ratesOf(openAt)} last={lastOne}
               onChanged={load} onRemoved={() => { setOpen(null); load() }} onBack={() => setOpen(null)} onTrouble={setError}
-              onSetup={() => void showWhere(x.app)} settingUp={again === x.app.id}
+              onSetup={(pick) => void showWhere(x.app, pick)} settingUp={again === x.app.id}
               prev={openAt > 0 ? { number: apps[openAt - 1].app.number, go: () => { setOpen(apps[openAt - 1].app.id); setByHand(false) } } : null}
               next={openAt < apps.length - 1 ? { number: apps[openAt + 1].app.number, go: () => { setOpen(apps[openAt + 1].app.id); setByHand(false) } } : null}
               onReplace={(f) => void replaceWith(f, x.app.number)} onByHand={() => setByHand(true)} />
