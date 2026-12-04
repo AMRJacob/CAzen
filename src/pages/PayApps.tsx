@@ -343,14 +343,14 @@ export default function PayApps() {
                         <td className="right mono">{x.app.certified_sum != null ? <Money n={x.app.certified_sum} /> : <span className="muted">—</span>}</td>
                         <td>
                           {x.app.status !== 'draft'
-                            ? <span className="payrev-verdict ok">✓ Certified{(x.app.review?.signedPath ?? x.app.pdf_read?.review?.signedPath) ? ' · signed' : ''}</span>
+                            ? <span className="payrev-verdict ok">✓ Certified{((x.app.review ?? x.app.pdf_read?.review)?.signedPath) ? ' · signed' : ''}</span>
                             : x.source === 'hand' ? <span className="muted">Entered by hand</span>
                               : look ? <span className="payrev-verdict look">{look} to look at</span>
                                 : <span className="payrev-verdict ok">Adds up — to certify</span>}
                         </td>
                         <td className="pay-pdf" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                           {(() => {
-                            const path = x.app.pdf_read?.path, signed = x.app.review?.signedPath ?? x.app.pdf_read?.review?.signedPath
+                            const path = x.app.pdf_read?.path, signed = (x.app.review ?? x.app.pdf_read?.review)?.signedPath
                             const state = pdfState(x.app, data.applications)
                             const busyHere = again === x.app.id
                             return <>

@@ -19,4 +19,9 @@ create policy own_rows on public.user_signatures for all
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update, delete on public.user_signatures to authenticated;
 
+-- Reviews kept beside the PDF's figures (pdf_read.review) while there was no column: copied into
+-- it. The copy beside the figures is left as it is, and is no longer read once the column is there.
+update public.pay_apps set review = pdf_read->'review'
+ where review = '{}'::jsonb and jsonb_typeof(pdf_read->'review') = 'object' and pdf_read->'review' <> '{}'::jsonb;
+
 notify pgrst, 'reload schema';

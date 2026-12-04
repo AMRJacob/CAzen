@@ -37,6 +37,7 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400)
     print('read again:',cls(0),'| reader',be.apps[-1]['pdf_read'].get('reader'),'| review kept:',be.apps[-1]['review'],'| PDFs in storage still',len(be.blobs))
     be.apps[-1]['review']={}
+    if PRE: [a.pop('review',None) for a in be.apps]   # a database without the column hands no review back at all
     with pg.expect_file_chooser() as fc: pg.click('.pay-pdf-btn.none')
     fc.value.set_files(pdfs[0]); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.none')",timeout=120000); pg.wait_for_timeout(300); print('PDF added to the one without:',col(),'| status kept:',be.apps[0]['status'])
     # the same PDF again asks before replacing

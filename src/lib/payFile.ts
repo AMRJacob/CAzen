@@ -104,7 +104,7 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   const pdf: PdfRead = {
     file: fileName, path, read_at: new Date().toISOString(), reader: READER,
     // Read again: the review kept beside the figures (before migration 0062) stays.
-    ...(again?.pdf_read?.review ? { review: again.pdf_read.review } : {}),
+    ...(again && again.review === undefined && again.pdf_read?.review ? { review: again.pdf_read.review } : {}),
     // A layout set on this application stays with it when its PDF is read again or replaced.
     ...((how.layout ?? existing?.pdf_read?.layout) ? { layout: how.layout ?? existing!.pdf_read!.layout } : {}),
     ...(table.layout && (table.layout.cols || table.layout.cover.length) ? { byLayout: true } : {}),
@@ -126,7 +126,7 @@ export async function fileApplication(project: ProjectStore, contractId: string,
 
   // The PDFs this one takes the place of are not kept: the contractor's earlier one, and a signed copy of it.
   if (existing && !again) {
-    const old = [existing.pdf_read?.path, existing.review?.signedPath ?? existing.pdf_read?.review?.signedPath].filter((x): x is string => !!x && x !== path)
+    const old = [existing.pdf_read?.path, (existing.review ?? existing.pdf_read?.review)?.signedPath].filter((x): x is string => !!x && x !== path)
     if (old.length) await deleteStoredFiles(project, old).catch(() => { /* left in storage; nothing depends on it */ })
   }
 

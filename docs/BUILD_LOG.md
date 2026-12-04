@@ -5161,3 +5161,10 @@ Jacob, 14:21: "TypeError: Load failed" certifying UCA Application 10 from the ph
 - The two messages are the two requests certifying makes — keeping the signed PDF (the files function) and recording the certificate (a PATCH) — both failing to leave the phone. The logs show the phone opening the certify screen (20:18 and 20:20 UTC) and no PATCH from it; Application 10 is still a draft. Both requests were started straight after the signed PDF's download was begun; on iOS a download starting cuts off requests under way.
 - `PayReview.certify`: the signed PDF is kept and the certificate recorded first, the download begun after — and begun whatever becomes of the rest, so the PDF is always in hand. `withRetry` (`errors.ts`): a request that never got through is sent once more after a moment; used for keeping the PDF, recording the certificate, and reloading the list.
 - Not reproduced: no iPhone here. `t_payreview.py` (desktop browser) certifies, keeps and downloads as before.
+
+## 2026-12-04 — Signatures kept with the account (migration 0062 applied)
+Jacob, 14:25: get the signature function implemented across devices.
+- Migration 0062 applied to production: `pay_apps.review` and `user_signatures` (each person reads and writes only their own row). Reviews kept beside the PDF's figures while there was no column were copied into it (4 applications; the copies beside the figures left as they are).
+- A signature kept in a browser moves to the account the first time that browser opens the certify screen or Settings → Personal preferences, if the account has none yet; after that every device reads the account's. No signature was in the table at the time of writing.
+- Code: once the column is there it is the only place a review is read from (`app.review ?? pdf_read.review`), so a review emptied by uncertifying does not fall back to the old copy beside the PDF.
+- Checks: `t_signature.py`, `t_payreview.py` with and without the column (the stand-in for the old database no longer hands back an empty review).

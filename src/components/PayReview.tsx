@@ -77,7 +77,8 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
 
   // What the reviewer has decided so far; kept as it changes.
   // (Read from beside the PDF's figures where the database has no review column yet.)
-  const stored = app.review && Object.keys(app.review).length ? app.review : app.pdf_read?.review ?? app.review ?? {}
+  // (The column, wherever the database has it — an empty one there means no review, not "look beside the PDF".)
+  const stored = app.review ?? app.pdf_read?.review ?? {}
   const [review, setReview] = useState<Review>(stored)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setReview(stored) }, [app.id, app.review, app.pdf_read?.review])
