@@ -19,10 +19,25 @@ const asked = (() => {
 
 /** Which app CAzen is framed in, or null when it is itself. */
 export const EMBED: 'archmgmt' | null = asked.get('embed') === 'archmgmt' ? 'archmgmt' : null
+const colour = (k: string, otherwise: string): string => (/^#[0-9a-f]{6}$/i.test(asked.get(k) ?? '') ? asked.get(k)! : otherwise)
 /**
- * archMGMT's accent colour in the theme it is showing, for the M of the corner mark (a six-digit
- * hex, or archMGMT's own orange when none is given).
+ * archMGMT's logo in the theme it is showing, for the corner mark: the colour of the A, the colour
+ * of the M, the sidebar they sit on, and the typeface of the M. Without them, archMGMT's own.
  */
-export const EMBED_ACCENT: string = /^#[0-9a-f]{6}$/i.test(asked.get('accent') ?? '') ? asked.get('accent')! : '#b5502d'
+export const EMBED_LOOK = {
+  a: colour('a', '#ffffff'),
+  m: colour('accent', '#b5502d'),
+  bg: colour('bg', '#1f2a2e'),
+  face: /^[\w -]{1,40}$/.test(asked.get('mf') ?? '') ? asked.get('mf')! : 'Inter',
+}
+if (EMBED) {
+  // The button the mark sits in takes the sidebar's colour (index.css, "framed in archMGMT").
+  document.documentElement.classList.add('in-archmgmt')
+  document.documentElement.style.setProperty('--am-bg', EMBED_LOOK.bg)
+  // The faces archMGMT's themes set MGMT in, so the M is the same letter here as there.
+  if (EMBED_LOOK.face === 'Jost') void import('@fontsource/jost/600.css')
+  if (EMBED_LOOK.face === 'Chakra Petch') void import('@fontsource/chakra-petch/600.css')
+  if (EMBED_LOOK.face === 'Architects Daughter') void import('@fontsource/architects-daughter/400.css')
+}
 /** The project the frame is for. */
 export const EMBED_PROJECT: string | null = EMBED ? asked.get('project') : null

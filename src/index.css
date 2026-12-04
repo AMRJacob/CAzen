@@ -5024,6 +5024,10 @@ div.sig-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; point
 .arch-link select { flex: 1; min-width: 0; font: inherit; font-size: 15px; border: none; border-bottom: 1px solid var(--rule); background: none; color: inherit; padding: 4px 0; }
 .nb-check .arch-task { flex: none; font-size: 13px; white-space: nowrap; }
 .nb-check .arch-task.made { color: var(--moss); }
+/* The corner mark there is archMGMT's AM on its sidebar's colour: a rounded rectangle, not a ring. */
+.in-archmgmt .nb-menu:not(.open) { width: 84px; border-radius: 12px; background: var(--am-bg); border-color: var(--am-bg); }
+.in-archmgmt .nb-menu:not(.open) .nb-menu-mark { width: 81px; border-radius: 10px; }
+.in-archmgmt .nb-menu { transition: width 0.26s cubic-bezier(0.2, 0.8, 0.3, 1), border-radius 0.26s, background 0.2s, border-color 0.2s; }
 /* In CAzen the corner mark is the way to a new page; someone meeting the book inside archMGMT is shown the button as well. */
 .shell.embedded .nb-contents .nb-today { display: flex; }
 

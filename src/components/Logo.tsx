@@ -1,4 +1,4 @@
-import { EMBED, EMBED_ACCENT } from '../lib/embed'
+import { EMBED, EMBED_LOOK } from '../lib/embed'
 
 /**
  * CAzen logo: a brush-stroke "CA" inside a dark gray ensō ring, followed by "zen".
@@ -89,23 +89,22 @@ const ENSO_PATH = ensoPath()
 const CA_IN_RING = 'translate(16.5 20) scale(0.9)'
 
 /**
- * Inside archMGMT the corner mark is that app's own (Jacob, 12/4): the A of ARCH and the M of MGMT
- * from its wordmark, with no ring — the button's own outline is the circle — and as large as that
- * outline allows. The A is the wordmark's letter itself, in gray: the outline of "A" in Architects
- * Daughter, in the font's own units (1024 to the em, y upward). The M is set as type, heavy, in
- * the face archMGMT's wordmark is set in on this machine, and in the colour of the theme archMGMT
- * is showing.
+ * Inside archMGMT the corner mark is that app's own logo, cut down to its two capitals (Jacob,
+ * 12/4): the A of ARCH and the M of MGMT side by side on the sidebar's colour, as they are in
+ * archMGMT's sidebar in the theme it is showing — the A in the sidebar's light lettering, the M
+ * heavy and in the theme's colour for MGMT. The A is the outline of "A" in Architects Daughter,
+ * in the font's own units (1024 to the em, y upward); the M is set as type in the face archMGMT
+ * names. The sizes keep the logo's own proportion (23 to 19). The button round it is a rounded
+ * rectangle of the sidebar's colour (index.css).
  */
 const ARCH_A = 'M549 366H577Q594 366 609.5 363.0Q625 360 625 341Q632 301 578 302Q563 303 550.5 304.0Q538 305 530.0 304.5Q522 304 523 299Q533 270 544.5 234.0Q556 198 570 162Q606 73 638 34Q621 13 598.5 -1.0Q576 -15 574.5 -15.0Q573 -15 572 -14L431 283L158 216L148 174Q119 59 83 14Q77 4 58 12Q26 24 26 32Q26 34 47.0 90.0Q68 146 89.5 203.5Q111 261 134.5 324.0Q158 387 179.0 444.0Q200 501 217.0 546.5Q234 592 241.0 612.5Q248 633 250.5 648.5Q253 664 258 675Q268 698 308 698Q351 674 374.5 635.5Q398 597 414.5 553.0Q431 509 447.0 464.0Q463 419 490 382Q499 368 517.0 367.0Q535 366 549 366ZM299 582Q291 521 263.0 457.0Q235 393 218.0 357.5Q201 322 189 292Q257 292 356 332Q381 343 404 352Q357 553 299 582Z'
 
 function ArchMark({ size, className }: { size: number; className: string }) {
-  // Drawn larger than the CA it stands in for: there is no ring to leave room for.
-  const s = Math.round(size * 1.4)
   return (
-    <svg width={s} height={s} viewBox="0 0 100 100" className={`mark mark-arch ${className}`} aria-hidden="true">
-      <path transform="translate(1 79) scale(0.0775 -0.0775)" d={ARCH_A} className="mark-ring" />
-      <text x="52" y="78" fill={EMBED_ACCENT} fontFamily="system-ui, -apple-system, 'Segoe UI', sans-serif" fontWeight="700" fontSize="62"
-        textLength="46" lengthAdjust="spacingAndGlyphs">M</text>
+    <svg width={Math.round(size * 2.4)} height={Math.round(size * 1.6)} viewBox="0 0 150 100" className={`mark mark-arch ${className}`} aria-hidden="true">
+      <path transform="translate(8 80) scale(0.092 -0.092)" d={ARCH_A} fill={EMBED_LOOK.a} />
+      <text x="107" y="80" textAnchor="middle" fill={EMBED_LOOK.m} fontWeight="700" fontSize="76"
+        fontFamily={`'${EMBED_LOOK.face}', system-ui, -apple-system, 'Segoe UI', sans-serif`}>M</text>
     </svg>
   )
 }
