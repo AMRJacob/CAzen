@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PdfStrip } from './PdfStrip'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { getDocument } from '../lib/pdf/pdfjs'
@@ -70,6 +70,10 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
   const arrive = useRef<'top' | 'bottom' | null>(null)
 
   const { zoom, width, height, fit, zoomAbout, view } = usePageZoom(scroller, pageEl, aspect)
+  // The page's shape arrives with the page: fitting must use the fit made for that shape, not
+  // the one in hand when the page was asked for (it fitted a sheet as if it were letter-size).
+  const fitDue = useRef(false)
+  useLayoutEffect(() => { if (fitDue.current && page) { fitDue.current = false; fit() } }, [fit, page])
   usePageRender(canvas, page, width, !busy)
   // Past the point where one canvas can hold the whole sheet sharply, the part on screen is
   // drawn again from the original vectors over the top of it.
@@ -100,7 +104,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
       setBusy(false)
       const how = arrive.current
       arrive.current = null
-      if (!how) { requestAnimationFrame(fit); return }
+      if (!how) { fitDue.current = true; return }
       // Read on into: keep the zoom and the place across the page, and start at the edge that
       // was come through — the top of the next page, the foot of the one before.
       requestAnimationFrame(() => {

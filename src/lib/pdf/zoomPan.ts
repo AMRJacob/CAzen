@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PDFPageProxy } from 'pdfjs-dist'
 
 /**
@@ -50,6 +50,11 @@ export function usePageZoom(
 
   const width = fitWidth
   const height = fitWidth / aspect
+  // The size as last rendered, for a paint or settle queued before it changed: a frame asked
+  // for by fit() would otherwise lay the sheet out at the size before the fit (12/7: a landscape
+  // sheet shown at the width of a letter page).
+  const size = useRef({ width, height })
+  useLayoutEffect(() => { size.current = { width, height } }, [width, height])
 
   /**
    * The sheet at rest is laid out at its zoomed size; while it moves it is a picture, scaled.
@@ -75,12 +80,12 @@ export function usePageZoom(
     const v = view.current
     el.style.willChange = 'auto'
     el.style.transform = `translate3d(${v.x}px, ${v.y}px, 0)`
-    el.style.width = `${width * v.zoom}px`
-    el.style.height = `${height * v.zoom}px`
+    el.style.width = `${size.current.width * v.zoom}px`
+    el.style.height = `${size.current.height * v.zoom}px`
     el.style.setProperty('--sv-k', String(v.zoom))
     el.classList.add('laid')
     laid.current = true
-  }, [page, width, height])
+  }, [page])
 
   /** Put the transform on the element now, without waiting for React. */
   const paint = useCallback(() => {
@@ -89,15 +94,15 @@ export function usePageZoom(
     const v = view.current
     if (laid.current) {
       el.classList.remove('laid')
-      el.style.width = `${width}px`
-      el.style.height = `${height}px`
+      el.style.width = `${size.current.width}px`
+      el.style.height = `${size.current.height}px`
       el.style.willChange = 'transform'
       laid.current = false
     }
     el.style.transform = `translate3d(${v.x}px, ${v.y}px, 0) scale(${v.zoom})`
     window.clearTimeout(settleTimer.current)
     settleTimer.current = window.setTimeout(layOut, 160)
-  }, [page, width, height, layOut])
+  }, [page, layOut])
   useEffect(() => () => window.clearTimeout(settleTimer.current), [])
 
   const schedule = useCallback(() => {
@@ -396,6 +401,8 @@ const BASE_OVERSAMPLE = 1.5
 
 /** What each page's whole-page canvas was actually drawn at, when a phone made it draw smaller. */
 const drawnAt = new WeakMap<PDFPageProxy, number>()
+/** The first, quick picture of a large page: about this many pixels. */
+const QUICK_PIXELS = 1_200_000
 
 /** Device pixels per PDF point the whole-page canvas is drawn at. */
 function baseScaleOf(page: PDFPageProxy, cssWidth: number): number {
@@ -451,6 +458,36 @@ export function usePageRender(
         if (!ctx) return
         if (fvp !== vp) drawnAt.set(page, fvp.scale); else drawnAt.delete(page)
         shown.current = page
+        // A large sheet takes seconds to draw at full size, and the canvas stays white until it
+        // is done (Jacob, 12/7: the upload preview "only showed a blank page"). So a small picture
+        // first, in a fraction of the time, then the sharp one drawn aside and swapped in whole.
+        const full = fvp.width * fvp.height
+        if (full > QUICK_PIXELS * 2) {
+          const qvp = page.getViewport({ scale: fvp.scale * Math.sqrt(QUICK_PIXELS / full) })
+          const fw = c.width, fh = c.height
+          c.width = Math.floor(qvp.width); c.height = Math.floor(qvp.height)
+          drawnAt.set(page, qvp.scale)
+          const q = page.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: qvp })
+          task = q
+          q.promise.then(() => {
+            if (gone) return
+            const off = document.createElement('canvas')
+            off.width = fw; off.height = fh
+            const octx = off.getContext('2d')
+            if (!octx) return
+            const t = page.render({ canvas: off, canvasContext: octx, viewport: fvp })
+            task = t
+            return t.promise.then(() => {
+              if (gone || !canvas.current || shown.current !== page) return
+              canvas.current.width = fw
+              canvas.current.height = fh
+              canvas.current.getContext('2d')!.drawImage(off, 0, 0)
+              off.width = off.height = 0
+              if (fvp !== vp) drawnAt.set(page, fvp.scale); else drawnAt.delete(page)
+            })
+          }).catch(() => { if (shown.current === page) shown.current = null })
+          return
+        }
         const t = page.render({ canvas: c, canvasContext: ctx, viewport: fvp })
         task = t
         t.promise.catch(() => { if (shown.current === page) shown.current = null })
