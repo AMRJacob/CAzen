@@ -87,7 +87,9 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   /** Reading again the PDF an application already has: the file, its review and its certificate all stay as they are. */
   again?: Application,
   /** A layout shown on this application's PDF, to keep with it (one with nothing in it: the reader left to itself from here on); the layout the PDF was read by, and whether it did not fit. */
-  how: { layout?: ReadLayout; layoutMissed?: boolean; layoutAt?: string } = {}): Promise<Filed> {
+  how: { layout?: ReadLayout; layoutMissed?: boolean; layoutAt?: string;
+    /** The PDF is already in the project's file storage, here: it is pointed at, not kept a second time. */
+    storedPath?: string } = {}): Promise<Filed> {
   let data = await loadContract(contractId)
   const sheet = sheetFromTable(table)
   const last = data.applications[data.applications.length - 1]?.number ?? 0
@@ -99,7 +101,7 @@ export async function fileApplication(project: ProjectStore, contractId: string,
 
   const period = table.periodTo ?? table.appliedOn ?? existing?.period_to ?? today()
   const id = existing?.id ?? await newApplication(contractId, number, period)
-  const path = again?.pdf_read?.path ?? await putFile(project, bytes, `${project.id}/payapps/${id}-${Date.now().toString(36)}.pdf`, {
+  const path = again?.pdf_read?.path ?? how.storedPath ?? await putFile(project, bytes, `${project.id}/payapps/${id}-${Date.now().toString(36)}.pdf`, {
     dirs: [SECTIONS.payApps, `Application ${number}`],
     name: safeName(`${period} Application ${number} - contractor - ${fileName.replace(/\.pdf$/i, '')}`) + '.pdf',
   })

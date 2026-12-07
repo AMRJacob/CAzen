@@ -135,6 +135,8 @@ export interface Issue {
    */
   kind: 'math' | 'carry' | 'read' | 'note'
   text: string
+  /** What it is about, where its wording carries figures that may be worded differently later: what an ignored finding is remembered by. */
+  topic?: string
   /** The figures behind it, for whoever wants them. */
   detail?: string
   /** Rows the issue is about, as indexes into the sheet's rows. */
@@ -270,11 +272,22 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
     const tol = full.completedAndStored * 0.0005 + rows.length
     if (full.retainageTotal < lo - tol || full.retainageTotal > hi + tol) {
       const held = (full.retainageTotal / full.completedAndStored) * 100
-      // A sheet with its own retainage column shows which lines it is held on.
-      const done = rows.filter((r) => r.G > 0), on = done.filter((r) => (r.I ?? 0) > 0)
-      const where = rows.some((r) => r.I != null) && on.length > 0 && on.length < done.length
-        ? ` The sheet holds it on ${on.length <= 8 ? list(on).replace(/^L/, 'l') : `${on.length} of the ${done.length} lines with work to date`} only.` : ''
-      out.push({ kind: 'math', page: 1, cover: ['retainageTotal', 'completedAndStored'], text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. At the contract’s ${work.length > 1 && lo !== hi ? `${pc(Math.min(...work))}–${pc(Math.max(...work))}` : pc(work[0])}${stored > 0.005 ? ` on work and ${rates.stored ? pc(rates.stored) : '0%'} on stored material` : ''} it comes to ${lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`}.${where}` })
+      // A sheet with its own retainage column shows which lines carry none — where to look, and why
+      // the total falls short — and whether the ones that do carry it are at the contract's rate.
+      const done = rows.filter((r) => r.G > 0)
+      const without = done.filter((r) => !((r.I ?? 0) > 0)), on = done.filter((r) => (r.I ?? 0) > 0)
+      const perLine = rows.some((r) => r.I != null) && on.length > 0 && without.length > 0
+      const ratesOn = [...new Set(on.map((r) => Math.round((r.I! / r.G) * 1000) / 10))]
+      const none = usd(sum(without.map((r) => r.G)))
+      const expected = `At the contract’s ${work.length > 1 && lo !== hi ? `${pc(Math.min(...work))}–${pc(Math.max(...work))}` : pc(work[0])}${stored > 0.005 ? ` on work and ${rates.stored ? pc(rates.stored) : '0%'} on stored material` : ''} it comes to ${lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`}.`
+      out.push(perLine ? {
+        kind: 'math', topic: 'retainage', rows: without.map((r) => rows.indexOf(r)), cover: ['retainageTotal'],
+        text: `Retainage: none is held on ${without.length <= 10 ? list(without).replace(/^L/, 'l') : `${without.length} of the ${done.length} lines with work to date`} — ${none} of the ${usd(full.completedAndStored)} completed and stored.`,
+        detail: `Held: ${usd(full.retainageTotal)}, on ${on.length <= 10 ? list(on).replace(/^L/, 'l') : `${on.length} lines`}${ratesOn.length === 1 ? ` at ${pc(ratesOn[0])} of each` : ''}. ${expected}`,
+      } : {
+        kind: 'math', topic: 'retainage', page: 1, cover: ['retainageTotal', 'completedAndStored'],
+        text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. ${expected}`,
+      })
     }
   }
   return out
@@ -549,6 +562,9 @@ export function zonesOf(sheet: Sheet): Zone[] {
   return out
 }
 
+/** What a finding is remembered by when it is set aside. */
+export const issueKey = (i: Issue): string => i.topic ?? i.text
+
 /** The key a corrected figure is kept under. */
 export const fixKey = {
   cover: (k: string) => `cover:${k}`,
@@ -589,6 +605,8 @@ export interface Review {
    * so reading the PDF again leaves them standing.
    */
   fixes?: Record<string, number>
+  /** Findings the reviewer has looked at and set aside as intended (`issueKey`): still listed, no longer counted. */
+  ignored?: string[]
   /** The application's date, where the reviewer set it over what the PDF gave (or did not give) — ISO. */
   dated?: string
   /** Where the certified, signed PDF is kept. */

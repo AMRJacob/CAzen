@@ -12,7 +12,7 @@ import type { Application } from '../lib/payapps'
 import { loadContract, removeApplication, setReview as keepReview } from '../lib/payappsDb'
 import { datedOf, syncLedger } from '../lib/payFile'
 import {
-  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines, zonesOf,
+  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, issueKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines, zonesOf,
   type Before, type Issue, type Place, type Rates, type Review, type Sheet, type SheetCol,
 } from '../lib/payReview'
 import type { Project } from '../lib/types'
@@ -63,12 +63,6 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const billed = useMemo(() => billedLines(sheet, before?.sheet), [sheet, before])
   const found = [...math, ...carry]
   // What needs looking at, and what is only worth knowing (no dollar is wrong).
-  const issues = found.filter((i) => i.kind !== 'note')
-  const notes = found.filter((i) => i.kind === 'note')
-  // Something about the reading looks off: a sum that does not hold, a row or a cover figure not
-  // made out, or a layout that did not fit. Only then is showing the app where things are offered.
-  const readOff = issues.some((i) => i.kind === 'math' || i.kind === 'read') || !!app.pdf_read?.layoutMissed
-    || (source === 'pdf' && (['contractSum', 'completedAndStored', 'due'] as const).some((k) => app.pdf_read?.g702?.[k] == null))
   const inStorage = useMemo(() => storedLines(sheet, before?.sheet), [sheet, before])
   // The sheet's own headings — scopes, change orders — where it has them.
   const sections = useMemo(() => sectionsOf(sheet), [sheet])
@@ -81,6 +75,15 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   // (The column, wherever the database has it — an empty one there means no review, not "look beside the PDF".)
   const stored = app.review ?? app.pdf_read?.review ?? {}
   const [review, setReview] = useState<Review>(stored)
+  // Findings the reviewer has set aside as intended stay listed, apart, and are not counted.
+  const setAside = new Set(review.ignored ?? [])
+  const issues = found.filter((i) => i.kind !== 'note' && !setAside.has(issueKey(i)))
+  const ignored = found.filter((i) => i.kind !== 'note' && setAside.has(issueKey(i)))
+  const notes = found.filter((i) => i.kind === 'note')
+  // Something about the reading looks off: a sum that does not hold, a row or a cover figure not
+  // made out, or a layout that did not fit. Only then is showing the app where things are offered.
+  const readOff = issues.some((i) => i.kind === 'math' || i.kind === 'read') || !!app.pdf_read?.layoutMissed
+    || (source === 'pdf' && (['contractSum', 'completedAndStored', 'due'] as const).some((k) => app.pdf_read?.g702?.[k] == null))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setReview(stored) }, [app.id, app.review, app.pdf_read?.review])
   const [typing, setTyping] = useState<Record<string, string>>({})
@@ -272,6 +275,16 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const tagOf = (w: Asked): import('./ReadSetup').Tag | undefined =>
     w.kind === 'date' ? undefined : w.kind === 'cover' ? (['originalSum', 'changeOrders', 'contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due', 'balanceToFinish'].includes(w.key) ? { kind: 'cover', key: w.key as never } : undefined)
       : w.kind === 'total' ? { kind: 'col', key: w.col } : w.col ? { kind: 'col', key: w.col } : undefined
+  /** A finding set aside as intended, or brought back: kept with the review. */
+  async function setAsideIssue(i: Issue, aside: boolean) {
+    const key = issueKey(i)
+    const list = (review.ignored ?? []).filter((k) => k !== key)
+    if (aside) list.push(key)
+    const next: Review = { ...review }
+    if (list.length) next.ignored = list; else delete next.ignored
+    setReview(next)
+    try { await keepReview(app, next); onChanged() } catch (e) { onTrouble(message(e)) }
+  }
   /** Corrections kept with the review; a figure put back to what the PDF read is no longer one. */
   async function keepFixes(change: Record<string, number | null>) {
     const fixes = { ...review.fixes }
@@ -418,13 +431,13 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
           <span className="payrev-n">1</span>
           <h3>The math</h3>
           <span className={`payrev-verdict ${issues.length ? 'look' : 'ok'}`}>
-            {source === 'hand' ? 'Worked out by CAzen' : issues.length ? `${issues.length} to look at` : '✓ Adds up'}
+            {source === 'hand' ? 'Worked out by CAzen' : issues.length ? `${issues.length} to look at` : ignored.length ? '✓ Nothing left to look at' : '✓ Adds up'}
           </span>
           <span className="muted small">
-            {source === 'pdf' && notes.length > 0 && (notes.length === 1 ? '1 note' : `${notes.length} notes`)}
+            {source === 'pdf' && [ignored.length ? `${ignored.length} set aside` : '', notes.length ? (notes.length === 1 ? '1 note' : `${notes.length} notes`) : ''].filter(Boolean).join(' · ')}
           </span>
         </div>
-        {source === 'pdf' && !issues.length && (
+        {source === 'pdf' && !issues.length && !ignored.length && (
           <p className="muted small">{notes.length ? 'The money adds up on every row and on the cover sheet' : 'Every row, the column totals and the cover sheet agree'}{before ? `, and it carries on from Application ${before.number}` : ''}.</p>
         )}
         {found.length > 0 && (
@@ -432,10 +445,29 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
             {[...issues, ...notes].map((i, k) => (
               <li key={k} className={i.kind}>
                 <span>{i.text}{i.detail && <span className="payrev-detail">{i.detail}</span>}</span>
-                {pdfPath && <button className="link" onClick={() => showIssue(i)}>Show on the PDF</button>}
+                <span className="payrev-issue-go">
+                  {pdfPath && <button className="link" onClick={() => showIssue(i)}>Show on the PDF</button>}
+                  {i.kind !== 'note' && !certified && <button className="link" title="Looked at, and as intended: keep it listed below, and stop counting it" onClick={() => void setAsideIssue(i, true)}>Ignore</button>}
+                </span>
               </li>
             ))}
           </ul>
+        )}
+        {ignored.length > 0 && (
+          <details className="payrev-ignored">
+            <summary>{ignored.length === 1 ? 'One finding' : `${ignored.length} findings`} set aside as intended</summary>
+            <ul className="payrev-issues">
+              {ignored.map((i, k) => (
+                <li key={k} className="ignored">
+                  <span>{i.text}{i.detail && <span className="payrev-detail">{i.detail}</span>}</span>
+                  <span className="payrev-issue-go">
+                    {pdfPath && <button className="link" onClick={() => showIssue(i)}>Show on the PDF</button>}
+                    {!certified && <button className="link" onClick={() => void setAsideIssue(i, false)}>Bring back</button>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {fixedCount > 0 && (
           <p className="payrev-setup">

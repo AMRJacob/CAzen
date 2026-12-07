@@ -61,4 +61,21 @@ with sync_playwright() as p:
     pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev')
     pg.locator('.payrev-title [data-fig="date"]').click(button='right'); pg.click('.payrev-menu button:has-text("Put back the PDF")'); pg.wait_for_timeout(500)
     a=be.apps[-1]; print(' put back:',pg.inner_text('.payrev-title [data-fig="date"]'),'|',a['review'],a['period_to'],a['applied_on'])
+    # a finding set aside as intended: listed apart, not counted — here or in the list — and brought back
+    n0=issues()[0]; first=pg.locator('.payrev-issues li').first.inner_text().split('\n')[0][:60]
+    pg.locator('.payrev-issues li').first.locator('button:has-text("Ignore")').click(); pg.wait_for_timeout(500)
+    print('ignore:',n0,'→',issues()[0],'|',pg.inner_text('.payrev-ignored summary'),'| kept:',len(be.apps[-1]['review'].get('ignored',[])),'| it was:',first)
+    pg.click('button:has-text("All")'); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(300); print(' in the list:',pg.locator('.pay-apps tbody tr').nth(0).inner_text().replace('\t',' | ').replace('\n',' ')[:60])
+    pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev'); pg.click('.payrev-ignored summary'); pg.click('.payrev-ignored button:has-text("Bring back")'); pg.wait_for_timeout(500)
+    print(' brought back:',issues()[0],'| review',be.apps[-1]['review'])
+    # PDFs already in file storage that no application points at: found, read and put back on their applications, nothing uploaded again
+    pg.click('button:has-text("All")'); pg.wait_for_selector('.pay-apps')
+    kept=[a['pdf_read']['path'] for a in be.apps]; blobs=len(be.blobs)
+    for a in be.apps: a['pdf_read']=None
+    pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400); print('links lost: PDF column',[pg.locator('.pay-apps tbody tr').nth(i).locator('.pay-pdf-btn').first.get_attribute('class').split()[-1] for i in range(2)])
+    pg.click('button:has-text("Look for PDFs already uploaded")'); pg.wait_for_function("document.querySelectorAll('.pay-reading li.done').length===2",timeout=300000); pg.wait_for_timeout(400)
+    print(' found and filed:',[t.replace('\n',' | ')[:70] for t in pg.locator('.pay-reading li').all_inner_texts()])
+    print(' back on their applications:',sorted((a['number'],a['pdf_read']['path'] in kept,len(a['pdf_read']['sheet'])) for a in be.apps),'| stored files',blobs,'→',len(be.blobs))
+    pg.click('button:has-text("Look for PDFs already uploaded")'); pg.wait_for_timeout(1500); print(' looked again:',[t.replace('\n',' | ')[:110] for t in pg.locator('.pay-reading li').all_inner_texts()][-1:])
+    pg.click('button:has-text("Read every PDF again")'); pg.wait_for_function("!document.querySelector('.pay-again button[disabled]')",timeout=300000); print(' every PDF read again:',[a['pdf_read']['read_at'][:10] for a in be.apps])
     print('page errors:',errs); b.close()

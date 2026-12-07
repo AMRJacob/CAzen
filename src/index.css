@@ -5060,3 +5060,10 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .ps-zone.col:nth-of-type(even) span { transform: translate(-50%, -22px); }
 .ps-zone.fig span { right: calc(100% + 5px); top: 50%; transform: translateY(-50%); }
 .ps-zone.fig span { pointer-events: auto; cursor: default; padding: 1px 6px; }
+
+/* ── Findings: ignore one that is intended; the ones set aside, apart ── */
+.payrev-issue-go { display: inline-flex; gap: 14px; align-items: baseline; white-space: nowrap; }
+.payrev-ignored { margin-top: 10px; }
+.payrev-ignored > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.payrev-issues li.ignored { background: transparent; border-left-color: var(--line); color: var(--muted); }
+.pay-again { display: flex; gap: 18px; justify-content: flex-end; margin: 8px 4px 0; font-size: 13px; }

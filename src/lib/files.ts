@@ -481,3 +481,24 @@ export function downloadPdf(bytes: Uint8Array, name: string): void {
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
+
+/**
+ * Pay application PDFs in a project's file storage that no application points at — uploaded once,
+ * and the application they were on since entered again, or never filed. The contractor's own PDFs
+ * only: a signed copy is made from one and is not read as an application. Oldest first.
+ */
+export async function strayPayPdfs(project: ProjectStore, linked: string[]): Promise<{ path: string; name: string; number: number | null }[]> {
+  if (project.storage !== 'r2') return []
+  const { files } = await callFiles<{ files: { key: string; size: number; modified: string | null }[] }>({ action: 'list', project_id: project.id, key: `${project.id}/` })
+  const taken = new Set(linked)
+  return files
+    .filter((f) => /\.pdf$/i.test(f.key) && (f.key.includes(`/${SECTIONS.payApps}/`) || /\/payapps\//.test(f.key)))
+    .filter((f) => !/[\s-]signed(?:-[a-z0-9]+)?\.pdf$/i.test(f.key) && !taken.has(R2 + f.key))
+    .sort((a, b) => (a.modified ?? '').localeCompare(b.modified ?? ''))
+    .map((f) => {
+      const last = f.key.split('/').pop() ?? f.key
+      const folder = f.key.match(/\/Application (\d+)\//i)
+      // As it was named when kept: "2026-10-29 Application 9 - contractor - <the file's own name>.pdf".
+      return { path: R2 + f.key, name: last.replace(/^\d{4}-\d\d-\d\d Application \d+ - contractor - /, ''), number: folder ? Number(folder[1]) : null }
+    })
+}

@@ -5,7 +5,7 @@ import { Money } from '../components/Money'
 import { PageTitle } from '../components/PageTitle'
 import { PayReview } from '../components/PayReview'
 import { PdfPreview } from '../components/PdfPreview'
-import { downloadPdf, readFile } from '../lib/files'
+import { downloadPdf, readFile, strayPayPdfs } from '../lib/files'
 import { usDate } from '../lib/dates'
 import { message, withRetry } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
@@ -15,7 +15,7 @@ import { datedOf, fileApplication, layoutFor, pdfState, sheetOf } from '../lib/p
 import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
 import type { PayText } from '../lib/pdf/payText'
 import { ReadSetup, type Tag } from '../components/ReadSetup'
-import { checkCarry, checkMath, coverOf, sheetFromTable, zonesOf, type Rates, type Sheet } from '../lib/payReview'
+import { checkCarry, checkMath, coverOf, issueKey, sheetFromTable, zonesOf, type Rates, type Sheet } from '../lib/payReview'
 import { useProject } from '../lib/project'
 import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedger'
 
@@ -151,9 +151,10 @@ export default function PayApps() {
   }
   // Every application read by an earlier reader, one after another, lowest number first.
   const [batch, setBatch] = useState<{ done: number; of: number } | null>(null)
-  async function readAll() {
+  /** Read again from the PDFs they already have: the applications marked for it, or every one that has a PDF. */
+  async function readAll(every = false) {
     if (!chosen || again || batch || !data) return
-    const stale = data.applications.filter((a) => pdfState(a, data.applications) === 'stale')
+    const stale = data.applications.filter((a) => (every ? !!a.pdf_read?.path : pdfState(a, data.applications) === 'stale'))
     if (!stale.length) return
     setError(null)
     const failed: string[] = []
@@ -163,6 +164,34 @@ export default function PayApps() {
     }
     setAgain(null); setBatch(null)
     if (failed.length) setError(`${failed.length === 1 ? 'One application wasn’t' : `${failed.length} applications weren’t`} read again. ${failed.join(' ')}`)
+  }
+  /**
+   * Pay application PDFs already in the project's file storage that no application points at: each
+   * read and filed under its number, pointing at the stored file (nothing is uploaded again).
+   */
+  const [seeking, setSeeking] = useState(false)
+  async function linkStored() {
+    if (!current || seeking || working || again || batch) return
+    setSeeking(true); setError(null)
+    try {
+      const linked = (data?.applications ?? []).flatMap((a) => [a.pdf_read?.path, (a.review ?? a.pdf_read?.review)?.signedPath]).filter((x): x is string => !!x)
+      const found = await strayPayPdfs(current, linked)
+      if (!found.length) { setReading([{ name: 'Already uploaded', done: true, say: 'No pay application PDF is in this project’s file storage that isn’t already on an application.' }]); return }
+      setReading(found.map((f) => ({ name: f.name, say: 'Waiting…' })))
+      const tell = (name: string, patch: Partial<Reading>) => setReading((rs) => rs.map((r) => (r.name === name ? { ...r, ...patch } : r)))
+      const { payText } = await import('../lib/pdf/payText')
+      for (const f of found) {
+        try {
+          tell(f.name, { say: 'Opening…' })
+          const bytes = await readFile(current, f.path)
+          const t = await payText(bytes, (p) => tell(f.name, { say: p.reading ? `Reading page ${p.page} of ${p.pages} from the scan…` : `Reading page ${p.page} of ${p.pages}…` }), layoutFor(data?.applications ?? [], Infinity))
+          if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) { tell(f.name, { failed: true, say: whyNoSheet(t), lost: { file: new File([bytes as BlobPart], f.name, { type: 'application/pdf' }), bytes, read: t } }); continue }
+          // Its number: as the PDF gives it, else the folder it was kept in, else its name.
+          const table = t.table.application ? t.table : { ...t.table, ...(f.number ?? applicationFromName(f.name) ? { application: String(f.number ?? applicationFromName(f.name)) } : {}) }
+          await fileOne(new File([bytes as BlobPart], f.name, { type: 'application/pdf' }), bytes, table, false, { storedPath: f.path, layoutMissed: t.layoutMissed })
+        } catch (e) { tell(f.name, { failed: true, say: message(e) }) }
+      }
+    } catch (e) { setError(message(e)) } finally { setSeeking(false) }
   }
   // A PDF chosen for an application that has none.
   const attach = useRef<HTMLInputElement>(null)
@@ -206,7 +235,9 @@ export default function PayApps() {
     if (x.source !== 'pdf') return 0
     const before = beforeOf(i)
     // Notes — nothing wrong in dollars — are not things to look at.
-    return [...checkMath(x.sheet, ratesOf(i)), ...(before ? checkCarry(x.sheet, before) : [])].filter((f) => f.kind !== 'note').length
+    // …nor are findings the reviewer has set aside as intended.
+    const aside = new Set((x.app.review ?? x.app.pdf_read?.review)?.ignored ?? [])
+    return [...checkMath(x.sheet, ratesOf(i)), ...(before ? checkCarry(x.sheet, before) : [])].filter((f) => f.kind !== 'note' && !aside.has(issueKey(f))).length
   }, [apps, beforeOf, ratesOf])
 
   /** Read the PDFs one after another, and file each under its own application number. */
@@ -384,6 +415,11 @@ export default function PayApps() {
                   })}
                 </tbody>
               </table>
+              {/* Reading again what is already here: every PDF, or PDFs in file storage that no application points at. */}
+              <p className="pay-again desk-only">
+                {data.applications.some((a) => a.pdf_read?.path) && <button className="link" disabled={working || !!again || !!batch || seeking} onClick={() => void readAll(true)}>{batch ? `Reading ${batch.done + 1} of ${batch.of}…` : 'Read every PDF again'}</button>}
+                {current?.storage === 'r2' && <button className="link" disabled={working || !!again || !!batch || seeking} onClick={() => void linkStored()} title="Pay application PDFs in this project’s file storage that no application points at are read and filed">{seeking ? 'Looking…' : 'Look for PDFs already uploaded'}</button>}
+              </p>
             </div>
           )}
 
