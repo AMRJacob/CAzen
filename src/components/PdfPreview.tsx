@@ -16,7 +16,9 @@ import { useDetailRender, usePageRender, usePageZoom } from '../lib/pdf/zoomPan'
 /** The gap kept between a page's edge and the window's when reading through. */
 const EDGE = 10
 
-export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks }: {
+export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks, zones }: {
+  /** Where things were read from on the document: offered as a switch in the bar, off to begin with. (Scrolling view only.) */
+  zones?: import('./PdfStrip').StripZone[]
   /** Places pointed at on the pages, shown as highlights. */
   marks?: import('./PdfStrip').StripMark[]
   /** With flow: a box on a page (where a figure was read), brought into view when it changes page or is first given. */
@@ -53,6 +55,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
   const [error, setError] = useState<string | null>(null)
   // Opened to point at something: close enough in to read it, not the whole page fitted.
   const [stripZoom, setStripZoom] = useState(marks?.length ? 1.7 : 1)
+  const [zonesOn, setZonesOn] = useState(false)
   const [goTo, setGoTo] = useState({ page: startPage ?? 1, ask: startPage && startPage > 1 ? 1 : 0 })
   // A box given (or moved to another page) is brought into view; dragging it about is not.
   const markKey = mark ? `${mark.page}` : ''
@@ -209,11 +212,16 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
           </div>
         )}
         <div className="sv-title"><span className="sv-name">{title}</span></div>
+        {flow && zones && zones.length > 0 && (
+          <button className={`sv-zones${zonesOn ? ' on' : ''}`} aria-pressed={zonesOn} onClick={() => setZonesOn((v) => !v)}
+            title="Show the parts of the cover sheet and the continuation sheet the figures were read from">Read from</button>
+        )}
         {pages > 1 && (
           <div className="sv-bar-group">
-            <button className="icon" disabled={number <= 1} onClick={() => toPage(number - 1)} aria-label="Previous page">‹</button>
+            {/* A document that scrolls from page to page needs no arrows to turn them. */}
+            {!flow && <button className="icon" disabled={number <= 1} onClick={() => toPage(number - 1)} aria-label="Previous page">‹</button>}
             <span className="muted small nowrap">Page {number} of {pages}</span>
-            <button className="icon" disabled={number >= pages} onClick={() => toPage(number + 1)} aria-label="Next page">›</button>
+            {!flow && <button className="icon" disabled={number >= pages} onClick={() => toPage(number + 1)} aria-label="Next page">›</button>}
           </div>
         )}
         <div className="sv-bar-group sv-inline-tools">
@@ -230,7 +238,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
       </div>
       {extra && <div className="pv-strip">{extra}</div>}
       <div className="sv-body" ref={body}>
-        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} />}
+        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} zones={zonesOn ? zones : undefined} />}
         <div className="sv-scroll" ref={scroller} style={flow ? { display: 'none' } : undefined}>
           {busy && <p className="muted sv-msg">Drawing the page…</p>}
           {error && <div className="notice error sv-msg">{error}</div>}

@@ -648,7 +648,11 @@ function rolesOf(cols: Column[], rows: (number | null)[][]): Roles | null {
       // Tie-breaks: the AIA order, and the percent column between G and H.
       const between = pct < 0 || (cols[G].r < cols[pct].r && cols[pct].r < cols[H].r)
       const tight = (hasF ? 1 : 0) + (between ? 1 : 0) + (d === c + 1 ? 0.5 : 0) + (g === f + 1 ? 0.5 : 0) + (hh === g + 1 ? 0.5 : 0)
-      const total = score * 10 + tight
+      // Last of all, between readings the rows cannot tell apart — a change-order column of zeros beside
+      // the previous column of zeros, the value before change orders beside the value after — the
+      // columns nearest the work: the revised value, and the one headed previous.
+      const nearest = (c + d) * 0.001
+      const total = score * 10 + tight + nearest
       if (!best || total > best.score) {
         const roles: Roles = { C, D, E, G, H }
         if (hasF) roles.F = F

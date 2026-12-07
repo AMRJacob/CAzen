@@ -501,6 +501,54 @@ export function storedLines(sheet: Sheet, before?: Sheet | null): Stored[] {
 /** A row's key in a review: its item number and name, which is what stays put if the PDF is read again. */
 export const rowKey = (r: SheetRow) => `${r.item ?? ''}|${norm(r.name)}`
 
+/** A part of the PDF the app read from: a column of the continuation sheet on one page, or a figure of the cover sheet. Fractions of the page. */
+export interface Zone { page: number; x: number; y: number; w: number; h: number; label: string; /** The label cut down to fit beside a figure: a cover line's number. */ short?: string; kind: 'col' | 'fig'; hue: number }
+
+const ZONE_COL: Record<SheetCol, [string, number]> = {
+  C: ['Scheduled value', 212], D: ['From previous', 268], E: ['This period', 172], F: ['Stored material', 32],
+  G: ['Completed & stored', 138], pct: ['% complete', 300], H: ['Balance to finish', 352], I: ['Retainage', 52],
+}
+const ZONE_COVER: Record<string, string> = {
+  originalSum: '1 Original contract sum', changeOrders: '2 Change orders', contractSum: '3 Contract sum to date', completedAndStored: '4 Completed & stored',
+  retainageWork: '5a Retainage on work', retainageStored: '5b Retainage on stored', retainageTotal: '5 Total retainage', earnedLessRetainage: '6 Earned less retainage',
+  previousCertificates: '7 Previous certificates', due: '8 Payment due', balanceToFinish: '9 Balance to finish',
+  coPreviousAdditions: 'Change orders before +', coPreviousDeductions: 'Change orders before −', coThisAdditions: 'Change orders this month +', coThisDeductions: 'Change orders this month −',
+}
+
+/**
+ * Everywhere on the PDF the app took something from: each cover figure, and on each page of the
+ * continuation sheet each column, from its first row to its last (the grand total's row included).
+ * Worked out from where the figures themselves were read, so it shows any reading kept with them.
+ */
+export function zonesOf(sheet: Sheet): Zone[] {
+  const out: Zone[] = []
+  for (const [key, at] of Object.entries(sheet.coverAt ?? {})) {
+    if (!at) continue
+    out.push({ page: at.page, x: at.x - 0.004, y: at.y - 0.004, w: at.w + 0.008, h: at.h + 0.008, label: ZONE_COVER[key] ?? key, ...(/^\d/.test(ZONE_COVER[key] ?? '') ? { short: ZONE_COVER[key].split(' ')[0] } : {}), kind: 'fig', hue: 212 })
+  }
+  const pages = new Map<number, Partial<Record<SheetCol, Box[]>>>()
+  const add = (page: number | undefined, cells: Partial<Record<SheetCol, Box>> | undefined) => {
+    if (!page || !cells) return
+    const on = pages.get(page) ?? {}
+    for (const [c, b] of Object.entries(cells) as [SheetCol, Box][]) (on[c] ??= []).push(b)
+    pages.set(page, on)
+  }
+  for (const r of sheet.rows) add(r.page, r.cellsAt)
+  add(sheet.totalAt?.page, sheet.totalAt?.cellsAt)
+  for (const [page, on] of [...pages].sort((a, b) => a[0] - b[0])) {
+    // Every column on a page runs the same height: from the first row read on it to the last.
+    const all = Object.values(on).flat()
+    const top = Math.min(...all.map((b) => b.y)) - 0.004, bottom = Math.max(...all.map((b) => b.y + b.h)) + 0.004
+    for (const c of ['C', 'D', 'E', 'F', 'G', 'pct', 'H', 'I'] as SheetCol[]) {
+      const boxes = on[c]
+      if (!boxes?.length) continue
+      const x0 = Math.min(...boxes.map((b) => b.x)) - 0.003, x1 = Math.max(...boxes.map((b) => b.x + b.w)) + 0.003
+      out.push({ page, x: x0, y: top, w: x1 - x0, h: bottom - top, label: ZONE_COL[c][0], kind: 'col', hue: ZONE_COL[c][1] })
+    }
+  }
+  return out
+}
+
 /** The key a corrected figure is kept under. */
 export const fixKey = {
   cover: (k: string) => `cover:${k}`,

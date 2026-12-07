@@ -12,7 +12,7 @@ import type { Application } from '../lib/payapps'
 import { loadContract, removeApplication, setReview as keepReview } from '../lib/payappsDb'
 import { datedOf, syncLedger } from '../lib/payFile'
 import {
-  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines,
+  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines, zonesOf,
   type Before, type Issue, type Place, type Rates, type Review, type Sheet, type SheetCol,
 } from '../lib/payReview'
 import type { Project } from '../lib/types'
@@ -302,6 +302,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     const keys = w.kind === 'row' && !w.col ? (['C', 'D', 'E', 'F', 'G', 'H', 'I'] as SheetCol[]).map((c) => fixKey.cell(sheet.rows[w.row], c)) : [keyOf(w)]
     void keepFixes(Object.fromEntries(keys.filter((k) => sheet.fixed && k in sheet.fixed).map((k) => [k, null])))
   }
+  const zones = useMemo(() => zonesOf(sheet), [sheet])
   const fixedCount = Object.keys(sheet.fixed ?? {}).length
   /** Marks a figure someone corrected, and says what the PDF read. */
   const fx = (key: string) => sheet.fixed && key in sheet.fixed
@@ -678,6 +679,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
       </div>
 
       {showing && <PdfPreview key={`${showing.title}:${showing.ask}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} marks={showing.marks} onDownload={() => downloadPdf(showing.bytes, showing.title)}
+        zones={source === 'pdf' ? zones : undefined}
         actions={onSetup && !certified && source === 'pdf' && showing.title !== signedName ? [{ label: settingUp ? 'Opening…' : 'Reading setup', title: 'Show where this form keeps its columns and cover figures', disabled: settingUp, onClick: () => { setShowing(null); onSetup() } }] : undefined}
         onClose={() => setShowing(null)} />}
       {signing && (

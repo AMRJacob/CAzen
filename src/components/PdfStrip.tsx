@@ -12,7 +12,12 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 /** A box on one page, as fractions of it, that can be moved and resized (where a figure was read). */
 export interface StripMark { page: number; x: number; y: number; w: number; h: number; /** Changed to bring the box into view again. */ ask?: number }
 
-export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks }: {
+/** A labelled part of a page, as fractions of it — shown, not moved: where something was read from. */
+export interface StripZone { page: number; x: number; y: number; w: number; h: number; label: string; short?: string; kind: 'col' | 'fig'; hue: number }
+
+export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks, zones }: {
+  /** Parts of the pages to show labelled, over them. */
+  zones?: StripZone[]
   /** Places only pointed at — any number, on any pages; the first is brought into view. */
   marks?: StripMark[]
   mark?: StripMark | null
@@ -166,6 +171,11 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks 
           <div key={n} className="ps-page" data-n={n} style={{ width: s.w, height: s.h }}>
             {near.has(n) && <PageCanvas pdf={pdf} n={n} width={s.w} />}
             {mark && mark.page === n && <MarkBox mark={mark} onMark={onMark} />}
+            {zones?.filter((z) => z.page === n).map((z, k) => (
+              <div key={`z${k}`} className={`ps-zone ${z.kind}`} style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%`, '--hue': z.hue } as React.CSSProperties}>
+                <span title={z.label}>{z.short ?? z.label}</span>
+              </div>
+            ))}
             {marks?.filter((m) => m.page === n).map((m, k) => (
               <div key={k} className="ps-mark show" style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` }} />
             ))}

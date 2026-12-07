@@ -15,7 +15,7 @@ import { datedOf, fileApplication, layoutFor, pdfState, sheetOf } from '../lib/p
 import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
 import type { PayText } from '../lib/pdf/payText'
 import { ReadSetup, type Tag } from '../components/ReadSetup'
-import { checkCarry, checkMath, coverOf, sheetFromTable, type Rates, type Sheet } from '../lib/payReview'
+import { checkCarry, checkMath, coverOf, sheetFromTable, zonesOf, type Rates, type Sheet } from '../lib/payReview'
 import { useProject } from '../lib/project'
 import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedger'
 
@@ -389,6 +389,11 @@ export default function PayApps() {
 
           <input ref={attach} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && attachTo.current != null) void replaceWith(f, attachTo.current) }} />
           {viewing && <PdfPreview key={viewing.path} bytes={viewing.bytes} title={viewing.title} flow docked onDownload={() => downloadPdf(viewing.bytes, viewing.name)}
+            zones={(() => {
+              // The contractor's PDF, or its signed copy (the same pages): where each figure was read.
+              const of = apps.find((x) => x.source === 'pdf' && (x.app.pdf_read?.path === viewing.path || (x.app.review ?? x.app.pdf_read?.review)?.signedPath === viewing.path))
+              return of ? zonesOf(of.sheet) : undefined
+            })()}
             actions={(() => {
               // The contractor's PDF of an application not yet certified: where its form keeps things can be shown from here too.
               const app = data?.applications.find((a) => a.pdf_read?.path === viewing.path && a.status === 'draft')

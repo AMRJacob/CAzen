@@ -25,6 +25,7 @@ with sync_playwright() as p:
     pg.click('.pay-pdf-btn.read >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked')
     with pg.expect_download() as dl: pg.click('.sheet-viewer.docked button:has-text("Download")')
     print('downloaded from the preview:',dl.value.suggested_filename,'| reading setup offered there:',pg.locator('.sheet-viewer.docked button:has-text("Reading setup")').count())
+    pg.click('.sv-zones'); pg.wait_for_timeout(500); print('read-from switch: cover figures',pg.locator('.ps-zone.fig').count(),'| columns',pg.locator('.ps-zone.col').count(),'| page arrows',pg.locator('.sheet-viewer.docked button[aria-label="Next page"]').count()); pg.click('.sv-zones'); print(' off again:',pg.locator('.ps-zone').count())
     print('opens the PDF beside the list, not the review:',pg.locator('.payrev').count()==0,'|',pg.inner_text('.sheet-viewer.docked').split('\n')[0][:40]); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
     # read by an older reader: yellow, and Read again brings it up to date from the PDF on file, keeping its review
     be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; p1=be.apps[0]['pdf_read'].pop('path')

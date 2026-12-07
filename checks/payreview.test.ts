@@ -1,6 +1,6 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, withFixes, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, withFixes, zonesOf, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
 import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
@@ -149,6 +149,20 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
   assert.deepEqual([fixed.cover?.due, fixed.cover?.previousCertificates], [76500, 0])
   assert.deepEqual(fixed.fixed, { [fixKey.cell(rows[1], 'G')]: 55000, [fixKey.cell(rows[1], 'H')]: rows[1].H, [fixKey.total('E')]: 60000, [fixKey.cover('due')]: 76000, [fixKey.cover('previousCertificates')]: null })
   assert.ok(checkMath(sheet).some((i) => i.kind === 'read') && !checkMath(fixed).some((i) => i.kind === 'read'))
+}
+
+// Where things were read from: each cover figure, and each column on each page from its first row to its last.
+{
+  const cell = (x: number, y: number) => ({ x, y, w: 0.05, h: 0.01 })
+  const r1: SheetRow = { ...row('1', 'Sitework', 100000, 20000, 10000), page: 2, cellsAt: { C: cell(0.3, 0.2), E: cell(0.5, 0.2), G: cell(0.7, 0.2) } }
+  const r2: SheetRow = { ...row('2', 'Concrete', 200000, 0, 50000), page: 2, cellsAt: { C: cell(0.29, 0.22), E: cell(0.5, 0.22), G: cell(0.7, 0.22) } }
+  const r3: SheetRow = { ...row('3', 'Steel', 300000, 0, 0), page: 3, cellsAt: { C: cell(0.3, 0.1), G: cell(0.7, 0.1) } }
+  const z = zonesOf({ rows: [r1, r2, r3], totalAt: { page: 3, cellsAt: { C: cell(0.28, 0.14), G: cell(0.7, 0.14) } }, coverAt: { due: { page: 1, x: 0.8, y: 0.5, w: 0.08, h: 0.012 }, contractSum: { page: 1, x: 0.8, y: 0.3, w: 0.08, h: 0.012 } } })
+  assert.deepEqual(z.map((x) => `${x.page}:${x.kind}:${x.short ?? x.label}`), ['1:fig:8', '1:fig:3', '2:col:Scheduled value', '2:col:This period', '2:col:Completed & stored', '3:col:Scheduled value', '3:col:Completed & stored'])
+  const c2 = z[2], c3 = z[5]
+  assert.ok(Math.abs(c2.x - 0.287) < 1e-9 && Math.abs(c2.x + c2.w - 0.353) < 1e-9 && Math.abs(c2.y - 0.196) < 1e-9 && Math.abs(c2.y + c2.h - 0.234) < 1e-9, 'a column spans its widest figure and every row on the page')
+  assert.ok(Math.abs(c3.y + c3.h - 0.154) < 1e-9, 'the grand total row is part of its page’s columns')
+  assert.deepEqual(zonesOf({ rows: [row('1', 'By hand', 1, 0, 0)] }), [])
 }
 
 console.log('payreview: ok')

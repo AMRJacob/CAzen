@@ -5046,3 +5046,17 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .payrev-fix input { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); text-align: right; min-width: 0; }
 .payrev-fix input[aria-invalid="true"] { border-color: var(--danger); }
 .payrev-fix-go { display: flex; gap: 14px; justify-content: flex-end; align-items: center; margin-top: 4px; }
+
+/* ── Where the figures were read from, shown over the PDF (the preview's "Read from" switch) ── */
+.sv-zones.on { background: var(--moss-soft); border-color: #5f9a63; color: #234a27; }
+.ps-zone { --hue: 212; position: absolute; box-sizing: border-box; pointer-events: none; border-radius: 3px; }
+.ps-zone.col { background: hsl(var(--hue) 70% 55% / 0.12); border: 1.5px solid hsl(var(--hue) 45% 50% / 0.75); }
+.ps-zone.fig { background: hsl(var(--hue) 70% 55% / 0.14); border: 1.5px solid hsl(var(--hue) 45% 50% / 0.85); }
+.ps-zone span {
+  position: absolute; white-space: nowrap; font-size: 11px; line-height: 1.2; font-weight: 500; padding: 2px 6px; border-radius: 999px;
+  color: hsl(var(--hue) 45% 22%); background: hsl(var(--hue) 70% 94%); border: 1px solid hsl(var(--hue) 45% 62%);
+}
+.ps-zone.col span { left: 50%; bottom: 100%; transform: translate(-50%, -3px); }
+.ps-zone.col:nth-of-type(even) span { transform: translate(-50%, -22px); }
+.ps-zone.fig span { right: calc(100% + 5px); top: 50%; transform: translateY(-50%); }
+.ps-zone.fig span { pointer-events: auto; cursor: default; padding: 1px 6px; }
