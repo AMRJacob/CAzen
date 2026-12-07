@@ -310,4 +310,39 @@ ok('cover sheet from a scan', () => {
   assert.deepEqual([t.periodTo, t.appliedOn], ['2026-02-28', '2026-03-01'])
 }
 
+// A sheet with some columns in whole dollars and some with cents, a percent column with no sign, a
+// scheduled value before and after change orders, a numbered heading with no figures, and the
+// application's number written out.
+{
+  const X = [330, 400, 480, 550, 620, 690, 770, 815, 890, 960] // scheduled, change order, revised, previous, this period, stored, total, %, balance, retainage
+  const right = (text: string, x: number, y: number): PlacedWord => ({ text, x: x - text.length * 5, y, w: text.length * 5, h: 10 })
+  const left = (text: string, x: number, y: number): PlacedWord[] => text.split(' ').map((t, i) => ({ text: t, x: x + i * 44, y, w: t.length * 5, h: 10 }))
+  const row = (item: string, name: string, figs: string[], y: number) => [...(item ? left(item, 30, y) : []), ...left(name, 60, y), ...figs.map((t, i) => right(t, X[i], y))]
+  const page = [
+    ...left('APPLICATION NO: One (1)', 600, 40), ...left('Period to: 9/30/2026', 600, 56),
+    ...row('1', 'General Conditions', ['882,036', '0.00', '882,036.00', '0.00', '28,932', '0.00', '28,932.00', '3', '853,104', '0.00'], 100),
+    ...row('2', 'Pre-Construction', ['15,000', '0.00', '15,000.00', '0.00', '15,000', '0.00', '15,000.00', '100', '0', '0.00'], 116),
+    ...row('3', 'Demolition', ['216,396', '0.00', '216,396.00', '0.00', '30,562', '0.00', '30,562.00', '14', '185,834', '1,528.10'], 132),
+    ...row('4', 'Sitework', ['755,174', '0.00', '755,174.00', '0.00', '2,500', '0.00', '2,500.00', '0', '752,674', '125.00'], 148),
+    ...row('5', 'Structural Steel', ['1,247,335', '0.00', '1,247,335.00', '0.00', '0', '474,688.00', '474,688.00', '38', '772,647', '0.00'], 164),
+    ...left('6 Allowances', 30, 180), right('0', X[4], 180),
+    ...row('7', 'Owners Allowance', ['225,000', '0.00', '225,000.00', '0.00', '0', '0.00', '0.00', '0', '225,000', '0.00'], 196),
+    ...row('', 'Signage Allowance', ['75,000', '0.00', '75,000.00', '0.00', '0', '0.00', '0.00', '0', '75,000', '0.00'], 212),
+    ...row('', 'TOTAL', ['3,415,941.00', '0.00', '3,415,941.00', '0.00', '76,994.00', '474,688.00', '551,682.00', '16', '2,864,259.00', '1,653.10'], 240),
+  ]
+  const t = readTable([page], [{ w: 1000, h: 300 }])
+  assert.equal(t.application, '1'); assert.equal(t.periodTo, '2026-09-30')
+  const lines = t.rows.filter((r) => r.kind === 'line')
+  assert.deepEqual(lines.map((r) => r.item), ['1', '2', '3', '4', '5', '6', '7', null])
+  assert.ok(lines.every((r) => !r.doubt && !r.mended.length), 'every row adds up as printed')
+  assert.deepEqual(lines[0].read, { C: 882036, D: 0, E: 28932, F: 0, G: 28932, H: 853104, I: 0, pct: 3 })
+  assert.deepEqual([lines[4].read.F, lines[4].read.pct, lines[2].read.I], [474688, 38, 1528.1])
+  assert.equal(lines[5].name, 'Allowances'); assert.deepEqual(t.missing, [])
+  assert.ok(t.totals.length >= 6 && t.totals.every((x) => x.agree))
+  // The number in words alone, and a whole-dollar column whose figures are rounded.
+  assert.equal(readTable([[...left('Application No. Twelve', 600, 40), ...page.slice(8)]], [{ w: 1000, h: 300 }]).application, '12')
+  const rounded = page.map((w) => (w.text === '853,104' ? { ...w, text: '853,105' } : w))
+  assert.ok(readTable([rounded], [{ w: 1000, h: 300 }]).rows.filter((r) => r.kind === 'line').every((r) => !r.doubt && !r.mended.length), 'a dollar of rounding in a whole-dollar column is not an error')
+}
+
 console.log(`paytable: ${n} checks pass`)

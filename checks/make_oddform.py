@@ -4,6 +4,7 @@
 #   the schedule's columns run Scheduled, %, This Period, Previous, Total to Date — out of the usual
 #   order, with no balance-to-finish, stored or retainage column.
 # All three add up and carry on from one another; oddform3.pdf has its columns moved.
+# oddscan1.pdf is oddform1.pdf as a scan: a picture of the page with no words of its own.
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 W, H = letter
@@ -35,3 +36,7 @@ if __name__ == '__main__':
     make('oddform1.pdf', 1, 'May 31, 2026', [(0, 40000), (0, 30000), (0, 18000), (0, 0), (0, 0)], 0)          # 88,000 billed; 79,200 net
     make('oddform2.pdf', 2, 'June 30, 2026', [(40000, 0), (30000, 30000), (18000, 72000), (0, 44000), (0, 0)], 79200)  # 234,000 billed; 210,600 net; 131,400 this invoice
     make('oddform3.pdf', 3, 'July 31, 2026', [(40000, 0), (60000, 0), (90000, 54000), (44000, 66000), (0, 20000)], 210600, moved=True)  # 374,000 billed; 336,600 net; 126,000 this invoice
+    import subprocess
+    from PIL import Image
+    subprocess.run(['pdftoppm', '-r', '200', '-png', 'oddform1.pdf', '/tmp/oddscan'], check=True)
+    Image.open('/tmp/oddscan-1.png').convert('RGB').save('oddscan1.pdf', 'PDF', resolution=200.0)

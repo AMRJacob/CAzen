@@ -99,4 +99,17 @@ with sync_playwright() as p:
     pg.click('button:has-text("Leave it to the reader")'); pg.wait_for_selector('.readsetup',state='detached',timeout=120000); pg.wait_for_timeout(400)
     r=be2.apps[-1]['pdf_read']; print(' left to the reader again: layout',{k:v for k,v in r['layout'].items() if k!='at'},'| line 9',r['g702'].get('balanceToFinish'),'| by a layout:',r.get('byLayout'),'|',pg.inner_text('.payrev-verdict >> nth=0'))
     print('page errors:',errs2)
+
+    # 6 — the same form as a scan (a picture, no words of its own): the message says what was found, and the setup has the picture's reading to work on
+    be3=PayBackend(contract=False); ctx3=b.new_context(viewport={'width':1440,'height':900}); be3.install(ctx3)
+    pg=ctx3.new_page(); errs3=[]; pg.on('pageerror',lambda e:errs3.append(str(e)))
+    pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.click('td.p-name'); pg.wait_for_selector('.overview'); pg.goto(BASE+'#/pay'); pg.wait_for_selector('.pay-drop')
+    pg.set_input_files('input[type=file][multiple]',['oddscan1.pdf']); pg.wait_for_selector('.pay-reading li.failed',timeout=200000)
+    print('as a scan:',pg.inner_text('.pay-reading li.failed').replace('\n',' | '))
+    pg.click('button:has-text("Show where its columns are")'); pg.wait_for_selector('.readsetup .rs-band',timeout=60000); pg.wait_for_timeout(600)
+    print(' setup: columns to drop on',pg.locator('.rs-band').count(),'| tags waiting',pg.locator('.rs-tray .rs-tag').count())
+    for name,k in [('Scheduled value',0),('% complete',1),('This period',2),('From previous',3),('Completed & stored',4)]: drag(name,band(k))
+    print(' shown:',status())
+    pg.click('.readsetup .primary-lite'); pg.wait_for_selector('.payrev',timeout=60000); pg.wait_for_timeout(400)
+    a=be3.apps[-1]; print(' filed: application',a['number'],'| rows',len(a['pdf_read']['sheet']),'|',pg.inner_text('.payrev-verdict >> nth=0'),'| page errors:',errs3)
     b.close()

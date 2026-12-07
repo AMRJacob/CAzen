@@ -125,7 +125,11 @@ export async function payText(
     ;(globalThis as { __payText?: unknown }).__payText = { fromOwn, fromPicture, seen }
     // A PDF that carries words on every page keeps them unless the picture reads strictly better:
     // its figures are exact, and a sheet that does not add up may simply not add up.
-    let table = (own.every(Boolean) ? score(fromPicture) > score(fromOwn) : score(fromPicture) >= score(fromOwn)) ? fromPicture : fromOwn
+    // A reading with lines in it is used before one with none, however many of its rows are in doubt:
+    // rows that do not add up can be looked at and put right; "no sheet" cannot.
+    const lines = (t: TableRead) => t.rows.some((r) => r.kind === 'line')
+    let table = lines(fromPicture) !== lines(fromOwn) ? (lines(fromPicture) ? fromPicture : fromOwn)
+      : (own.every(Boolean) ? score(fromPicture) > score(fromOwn) : score(fromPicture) >= score(fromOwn)) ? fromPicture : fromOwn
     // The cover sheet's figures, dates and application number are taken from the file's own words
     // wherever it has them: they are exact, and a picture's reading of "$1,682,671.00" is not always.
     if (table === fromPicture) {
@@ -147,7 +151,11 @@ export async function payText(
         ...(fromOwn.certAt ? { certAt: fromOwn.certAt } : {}),
       }
     }
-    const picture = table !== fromOwn
+    // The words handed back are the ones the table was read from — or, where none was made out,
+    // whichever reading has more to show where things are on.
+    const count = (ws: (PlacedWord[] | null)[]) => ws.reduce((n, w) => n + (w?.length ?? 0), 0)
+    const picture = table !== fromOwn || (!lines(table) && count(seen) > count(own))
+    if (!lines(table) && picture && fromPicture.nearest && (fromPicture.nearest.rows > (table.nearest?.rows ?? 0))) table = { ...table, nearest: fromPicture.nearest }
     return {
       table, pages, scanned,
       words: (picture ? seen : own).map((w) => w ?? []), sizes: picture ? seenSizes : sizes,

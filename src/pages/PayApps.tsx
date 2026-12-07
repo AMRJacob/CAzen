@@ -28,6 +28,13 @@ import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedg
  * and the amount to certify (`PayReview.tsx`).
  */
 
+/** Why no sheet was made out of a PDF, as nearly as the reading can say. */
+function whyNoSheet(t: PayText): string {
+  const near = t.table.nearest
+  if (near && near.rows >= 2) return `A table was found on page ${near.page} (${near.rows} rows of figures), but its columns couldn’t be told apart — which is the scheduled value, which this period, which the total.`
+  return `No rows of dollar figures were found on ${t.pages === 1 ? 'its page' : `any of its ${t.pages} pages`}.`
+}
+
 interface Reading { name: string; say: string; done?: boolean; failed?: boolean; exists?: { file: File; number: number }; other?: { file: File; number: number }
   /** No sheet could be made out: what was read, for showing the app where things are. */
   lost?: { file: File; bytes: Uint8Array; read: PayText } }
@@ -72,7 +79,7 @@ export default function PayApps() {
     const bytes = await readFile(current, path)
     const layout = layoutFor(data?.applications ?? [], app.number)
     const t = await payText(bytes, undefined, layout)
-    if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) throw new Error(`Application ${app.number}’s PDF couldn’t be read again — no continuation sheet was found in it.`)
+    if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) throw new Error(`Application ${app.number}’s PDF couldn’t be read again. ${whyNoSheet(t)}`)
     await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })
   }
   // Showing the app where a form keeps things: the PDF it is shown on, as it was read.
@@ -118,9 +125,13 @@ export default function PayApps() {
     if (!contractId) {
       const cover = coverOf(sheetFromTable(read))
       const held = cover.completedAndStored > 0 ? Math.round((cover.retainageTotal / cover.completedAndStored) * 400) / 4 : 5
+      // The rates the cover prints on lines 5a and 5b come first; what was actually held is the fallback.
+      const ok = (n: number | undefined): n is number => n != null && n > 0 && n <= 20
+      const printedWork = read.g702?.rateWork, printedStored = read.g702?.rateStored
       contractId = await createContract(current.id, {
         contractor: current.contractor_name ?? null, name: null,
-        original_sum: cover.originalSum ?? cover.contractSum, retainage_work: held > 0 && held <= 20 ? held : 5, retainage_stored: held > 0 && held <= 20 ? held : 5,
+        original_sum: cover.originalSum ?? cover.contractSum, retainage_work: ok(printedWork) ? printedWork : ok(held) ? held : 5,
+        retainage_stored: ok(printedStored) ? printedStored : ok(printedWork) ? printedWork : ok(held) ? held : 5,
       }, [])
       setContracts([{ id: contractId, name: null }]); setChosen(contractId); chosenNow.current = contractId
     }
@@ -223,7 +234,7 @@ export default function PayApps() {
         const n = Number(t.table.application ?? applicationFromName(f.name))
         if (Number.isInteger(n) && n > 0 && layoutFor(apps, n) !== layout) { layout = layoutFor(apps, n); t = await payText(bytes, progress, layout) }
         if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) {
-          tell(f.name, { failed: true, say: 'No continuation sheet could be made out in it.', lost: { file: f, bytes, read: t } })
+          tell(f.name, { failed: true, say: whyNoSheet(t), lost: { file: f, bytes, read: t } })
           continue
         }
         const id = await fileOne(f, bytes, t.table, replace, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })
@@ -458,7 +469,7 @@ export default function PayApps() {
       const bytes = new Uint8Array(await f.arrayBuffer())
       const layout = layoutFor(data?.applications ?? [], number)
       const t = await payText(bytes, (p) => tell({ say: p.reading ? `Reading page ${p.page} of ${p.pages} from the scan…` : `Reading page ${p.page} of ${p.pages}…` }), layout)
-      if (!t.table.pages) { tell({ failed: true, say: 'No continuation sheet could be made out in it.' }); return }
+      if (!t.table.pages) { tell({ failed: true, say: whyNoSheet(t) }); return }
       // A number read off the PDF that is not this application's: the reading may be wrong, so it is asked, not refused.
       if (!anyway && t.table.application && Number(t.table.application) !== number) { tell({ other: { file: f, number }, say: `This PDF reads as Application ${t.table.application}; the one open is Application ${number}.` }); return }
       await fileApplication(current, chosen, { ...t.table, application: String(number) }, bytes, f.name, true, undefined, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })

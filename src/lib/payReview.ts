@@ -202,7 +202,10 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
   if (badG.length > 4) out.push({ kind: 'math', text: `${list(badG.slice(4))}: completed and stored isn’t previous + this period + stored.`, ...at(badG.slice(4)) })
   const badH = sure.filter((r) => !badG.includes(r) && !near(r.C - r.G, r.H))
   if (badH.length) out.push({ kind: 'math', text: `${list(badH)}: balance to finish isn’t scheduled value less completed and stored${badH.length === 1 ? ` (${usd(r2(badH[0].C - badH[0].G))}, shown as ${usd(badH[0].H)})` : ''}.`, ...at(badH) })
-  const badP = sure.filter((r) => r.pct != null && r.C > 0 && Math.abs(r.pct - (r.G / r.C) * 100) > 0.06)
+  // A sheet that prints its percents whole — every one of them — is right to within the percent it rounds or cuts to.
+  const pcts = sure.filter((r) => r.pct != null && r.C > 0)
+  const wholePct = pcts.length > 0 && pcts.every((r) => Number.isInteger(r.pct))
+  const badP = pcts.filter((r) => Math.abs(r.pct! - (r.G / r.C) * 100) > (wholePct ? 1.0001 : 0.06))
   if (badP.length) out.push({ kind: 'math', text: `${list(badP)}: % complete isn’t completed ÷ scheduled${badP.length === 1 ? ` (${pc((badP[0].G / badP[0].C) * 100)}, shown as ${pc(badP[0].pct!)})` : ''}.`, ...at(badP) })
   const over = sure.filter((r) => r.G > r.C + 1.005 && r.C >= 0)
   if (over.length) out.push({ kind: 'math', text: `${list(over)} ${over.length === 1 ? 'is' : 'are'} billed past ${over.length === 1 ? 'its' : 'their'} scheduled value${over.length === 1 ? ` (${usd(over[0].G)} of ${usd(over[0].C)})` : ''}.`, ...at(over) })
@@ -267,7 +270,11 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
     const tol = full.completedAndStored * 0.0005 + rows.length
     if (full.retainageTotal < lo - tol || full.retainageTotal > hi + tol) {
       const held = (full.retainageTotal / full.completedAndStored) * 100
-      out.push({ kind: 'math', page: 1, cover: ['retainageTotal', 'completedAndStored'], text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. At the contract’s ${work.length > 1 && lo !== hi ? `${pc(Math.min(...work))}–${pc(Math.max(...work))}` : pc(work[0])}${stored > 0.005 ? ` on work and ${rates.stored ? pc(rates.stored) : '0%'} on stored material` : ''} it comes to ${lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`}.` })
+      // A sheet with its own retainage column shows which lines it is held on.
+      const done = rows.filter((r) => r.G > 0), on = done.filter((r) => (r.I ?? 0) > 0)
+      const where = rows.some((r) => r.I != null) && on.length > 0 && on.length < done.length
+        ? ` The sheet holds it on ${on.length <= 8 ? list(on).replace(/^L/, 'l') : `${on.length} of the ${done.length} lines with work to date`} only.` : ''
+      out.push({ kind: 'math', page: 1, cover: ['retainageTotal', 'completedAndStored'], text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. At the contract’s ${work.length > 1 && lo !== hi ? `${pc(Math.min(...work))}–${pc(Math.max(...work))}` : pc(work[0])}${stored > 0.005 ? ` on work and ${rates.stored ? pc(rates.stored) : '0%'} on stored material` : ''} it comes to ${lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`}.${where}` })
     }
   }
   return out

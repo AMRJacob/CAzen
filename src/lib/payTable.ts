@@ -80,6 +80,8 @@ export interface MoneyAt { value: number; box: Box }
 export interface TableRead {
   /** The columns of figures on each page a table was read from, for showing where the reader took each from. */
   columns?: PageColumns[]
+  /** Where no sheet could be made out: the page that came nearest — how many rows of figures and columns of figures it has — so what went wrong can be said. */
+  nearest?: { page: number; rows: number; cols: number }
   /** What of a layout shown to the app was used in this reading. */
   layout?: { cols: boolean; cover: G702Key[] }
   rows: TableRow[]
@@ -148,6 +150,18 @@ const PERIOD_TO_SCAN = /(?:PERIOD\s*(?:TO|ENDING|ENDED|END|THROUGH|THRU)|(?:FOR\
 const APPLIED_ON_SCAN = /(?:APPLICATION\s*DATE|DATE\s*OF\s*APPLICATION|(?:REQUEST|INVOICE|ESTIMATE)\s*DATE)\s*:?\s*([\dOo][\dOoIlTt|/'’`".,\-]{5,12})(?!\S)/i
 /** The application's number by its label: "APPLICATION NO", "PAY APP #", "PAY REQUEST NO.", "REQUISITION #", "ESTIMATE NO". */
 const APPLICATION_NO = /(?:APPLICATION|PAY\s*APP|PAY(?:MENT)?\s*REQUEST|REQUISITION|(?:PAY\s*)?ESTIMATE|DRAW(?:\s*REQUEST)?)\s*(?:NO|NUMBER|NUM|#)[.:#\s]*([\dOoIl](?:\s?[\dOoIl]){0,3})(?![\w])/i
+/** The number written out, with or without the figure after it: "One (1)", "Twelve", "Three (3)". */
+const APPLICATION_WORD = /(?:APPLICATION|PAY\s*APP|PAY(?:MENT)?\s*REQUEST|REQUISITION|(?:PAY\s*)?ESTIMATE|DRAW(?:\s*REQUEST)?)\s*(?:NO|NUMBER|NUM|#)[.:#\s]*(?:([A-Za-z]+(?:[-\s][A-Za-z]+)?)\s*)?(?:\(\s*(\d{1,3})\s*\))?/i
+const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']
+function applicationInWords(s: string): number {
+  const m = s.match(APPLICATION_WORD)
+  if (!m) return 0
+  if (m[2]) return Number(m[2])
+  const w = (m[1] ?? '').toLowerCase().replace(/\s+/g, '-')
+  const tens = w.match(/^(twenty|thirty|forty|fifty)-(\w+)$/)
+  if (tens) { const u = NUMBER_WORDS.indexOf(tens[2]) + 1; return u >= 1 && u <= 9 ? (['twenty', 'thirty', 'forty', 'fifty'].indexOf(tens[1]) + 2) * 10 + u : 0 }
+  return NUMBER_WORDS.indexOf(w.split('-')[0]) + 1 || ({ thirty: 30, forty: 40, fifty: 50 } as Record<string, number>)[w] || 0
+}
 
 /** The application's number as a file's name gives it — "Pay App 09 - October", "Pay App #001-approved", "PayApp_3", "Application 12" — where the PDF itself did not say. */
 export function applicationFromName(name: string): string | undefined {
@@ -346,8 +360,8 @@ export function g702From(lines: string[]): G702Read {
       if (n != null) out[key] = n
       labelled[key] = { line: lines.indexOf(line), after: m.index + m[0].length }
     }
-    // 5a and 5b: "a. 5.00% of Completed Work $80,688.00" — the rate stands before the words, the amount after.
-    for (const [label, amount, rate] of [[/of\s*completed\s*work/i, 'retainageWork', 'rateWork'], [/of\s*stored\s*materials?/i, 'retainageStored', 'rateStored']] as [RegExp, RetainageKey, RetainageKey][]) {
+    // 5a and 5b: "a. 5.00% of Completed Work $80,688.00" (or "of Completed Amount", "of Materials Stored", in either order) — the rate stands before the words, the amount after.
+    for (const [label, amount, rate] of [[/of\s*completed\s*(?:work|amount)/i, 'retainageWork', 'rateWork'], [/of\s*(?:stored\s*materials?|materials?\s*stored)/i, 'retainageStored', 'rateStored']] as [RegExp, RetainageKey, RetainageKey][]) {
       if (out[amount] != null) continue
       const m = label.exec(line)
       if (!m) continue
@@ -427,6 +441,14 @@ const isMoney = (t: string) => {
   return /^\(?-?\$?\s?-?[\dOo][\dOoIl,.]*[.,]\d\d\)?$/.test(s) || /^\(?-?\d[\d,.]*%\)?$/.test(s) || /^[Oo0]{2,4}%?$/.test(s)
 }
 
+const edgeless = (t: string) => t.replace(/\s+/g, '').replace(/[\]|}[{f]+$/g, '').replace(/^[[|{]+/, '')
+/** A figure in whole dollars, told by its thousands: "28,932", "$1,247,335", "(2,500)". */
+const isWholeMoney = (t: string) => /^\(?-?\$?-?\d{1,3}(,\d{3})+\)?$/.test(edgeless(t))
+/** A bare whole number of up to three digits: a zero in a whole-dollar column, or a percent printed without its sign. */
+const isPlainInt = (t: string) => /^\(?-?\d{1,3}\)?%?$/.test(edgeless(t))
+/** Printed with cents. */
+const hasCents = (t: string) => /[.,]\d\d\)?%?$/.test(edgeless(t))
+
 const ITEM = /^([A-Za-z]{0,4}[-.]?)([\dOoIlSs]{1,4})([a-z]?|\.\d{1,2})[.)\]|:]*$/
 
 function itemOf(text: string, inColumn = false): { shown: string; n: number | null } | null {
@@ -442,7 +464,11 @@ function itemOf(text: string, inColumn = false): { shown: string; n: number | nu
 }
 
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0 }
-const near = (a: number, b: number) => Math.abs(a - b) < 0.015
+// How far apart two figures may be and still be the same: a cent and a half, or — on a row with a
+// column printed in whole dollars, whose figures may be rounded — a dollar.
+let SLACK = 0.015
+const WHOLE_SLACK = 1.01
+const near = (a: number, b: number) => Math.abs(a - b) < SLACK
 
 interface Line { words: PlacedWord[]; y: number; h: number }
 
@@ -462,18 +488,29 @@ function linesOf(words: PlacedWord[]): Line[] {
 }
 
 interface Column { r: number; maxW: number; pct: boolean; count: number;
+  /** Its figures are printed without cents — whole dollars, or whole percents: read as written, and allowed a dollar's rounding. */
+  whole?: boolean;
   /** Put where a layout says a column is, the reader having found none there: only what is plainly a figure is taken from it — on a scan an empty column has specks in it. */
   put?: boolean }
 
 /** The columns of figures on a page, by where their right ends stack up. */
 function columnsOf(lines: Line[], h: number): Column[] {
-  const ends: { r: number; w: number; pct: boolean }[] = []
+  const ends: { r: number; w: number; pct: boolean; cents: boolean }[] = []
   let figureLines = 0
   for (const l of lines) {
-    const money = l.words.filter((w) => isMoney(w.text))
+    // A row of figures has three that are plainly money — with cents, or in whole dollars with
+    // their thousands. On such a row every number from the first of those on is in some column:
+    // a zero or a small sum in a whole-dollar column, a percent printed without its sign. (What
+    // stands before the first — the item's number, digits in its description — is not.)
+    const money = l.words.filter((w) => isMoney(w.text) || isWholeMoney(w.text))
     if (money.length < 3) continue
     figureLines++
-    for (const w of money) ends.push({ r: w.x + w.w - trailingJunk(w), w: w.w, pct: /%/.test(w.text) })
+    const from = money[0].x
+    for (const w of l.words) {
+      const plain = !isMoney(w.text) && !isWholeMoney(w.text)
+      if (plain && !(isPlainInt(w.text) && w.x >= from)) continue
+      ends.push({ r: w.x + w.w - trailingJunk(w), w: w.w, pct: /%/.test(w.text), cents: hasCents(w.text) })
+    }
   }
   if (figureLines < 2) return []
   ends.sort((a, b) => a.r - b.r)
@@ -485,7 +522,11 @@ function columnsOf(lines: Line[], h: number): Column[] {
   }
   return groups
     .filter((g) => g.length >= Math.max(2, figureLines * 0.25))
-    .map((g) => ({ r: median(g.map((e) => e.r)), maxW: Math.max(...g.map((e) => e.w)), pct: g.filter((e) => e.pct).length > g.length / 2, count: g.length }))
+    .map((g) => ({
+      r: median(g.map((e) => e.r)), maxW: Math.max(...g.map((e) => e.w)), pct: g.filter((e) => e.pct).length > g.length / 2, count: g.length,
+      // Printed in whole dollars (or whole percents): fewer than half its figures carry cents.
+      ...(g.filter((e) => e.cents).length < g.length / 2 ? { whole: true } : {}),
+    }))
 }
 
 /** Width of grid-rule leftovers stuck on the end of a word ("0.00]"), so its true right end is used. */
@@ -548,7 +589,13 @@ export interface Hint { C?: number; D?: number }
  * The row's figures made to add up, mending as few as it can. Where the percent column was read
  * it chooses between equally small mendings; so does what the app already knows of the line.
  */
-export function settle(read: Partial<Record<Col, number | null>>, hint: Hint = {}, dotless: Set<Fig> = new Set()): { value: Record<Fig, number>; mended: Fig[]; doubt?: string } {
+export function settle(read: Partial<Record<Col, number | null>>, hint: Hint = {}, dotless: Set<Fig> = new Set(), slack?: number): { value: Record<Fig, number>; mended: Fig[]; doubt?: string } {
+  if (slack == null) return settleRow(read, hint, dotless)
+  const was = SLACK
+  SLACK = slack
+  try { return settleRow(read, hint, dotless) } finally { SLACK = was }
+}
+function settleRow(read: Partial<Record<Col, number | null>>, hint: Hint, dotless: Set<Fig>): { value: Record<Fig, number>; mended: Fig[]; doubt?: string } {
   const v: Vals = { C: read.C ?? null, D: read.D ?? null, E: read.E ?? null, F: read.F ?? null, G: read.G ?? null, H: read.H ?? null }
   for (const most of [0, 1, 2]) {
     let found = solutions(v, most)
@@ -579,8 +626,9 @@ type Roles = Partial<Record<Col, number>>
 /** Which column is which: the reading of the columns under which the most rows add up. */
 function rolesOf(cols: Column[], rows: (number | null)[][]): Roles | null {
   const money = cols.map((c, i) => ({ c, i })).filter((x) => !x.c.pct)
-  const pct = cols.findIndex((c) => c.pct)
+  let pct = cols.findIndex((c) => c.pct)
   if (money.length < 4) return null
+  const close = (a: number, b: number, ...of: number[]) => Math.abs(a - b) < (of.some((i) => cols[i].whole) ? WHOLE_SLACK : 0.015)
   let best: { roles: Roles; score: number } | null = null
   const n = money.length
   const idx = money.map((m) => m.i)
@@ -595,7 +643,7 @@ function rolesOf(cols: Column[], rows: (number | null)[][]): Roles | null {
         const v = (i: number) => r[i] ?? 0
         const ff = hasF ? v(F) : 0
         if (r[C] == null && r[G] == null) continue
-        if (near(v(G), v(D) + v(E) + ff) && near(v(H), v(C) - v(G))) score += 1
+        if (close(v(G), v(D) + v(E) + ff, G, D, E, ...(hasF ? [F] : [])) && close(v(H), v(C) - v(G), H, C, G)) score += 1
       }
       // Tie-breaks: the AIA order, and the percent column between G and H.
       const between = pct < 0 || (cols[G].r < cols[pct].r && cols[pct].r < cols[H].r)
@@ -610,6 +658,21 @@ function rolesOf(cols: Column[], rows: (number | null)[][]): Roles | null {
         best = { roles, score: total }
       }
     }
+  // A percent column printed without the sign is told by what it says: the total as a share of
+  // the scheduled value, row after row. (Found last, so a form with no such column loses nothing.)
+  if (best && best.roles.pct == null) {
+    const { C, G } = best.roles as Required<Pick<Roles, 'C' | 'G'>>
+    const taken = new Set(Object.values(best.roles))
+    let found = -1, most = 0
+    cols.forEach((c, k) => {
+      if (taken.has(k)) return
+      const with_ = rows.filter((r) => r[C] != null && r[C]! > 0 && r[G] != null && r[k] != null)
+      const fit = with_.filter((r) => Math.abs((r[G]! / r[C]!) * 100 - r[k]!) <= (c.whole ? 1.001 : 0.06)).length
+      // Mostly zeros agree with anything: some row must be under way.
+      if (with_.length >= 3 && fit >= with_.length * 0.8 && with_.some((r) => r[k]! > 0) && fit > most) { most = fit; found = k }
+    })
+    if (found >= 0) { pct = found; best.roles.pct = found; if (best.roles.I === found) { const after = idx.filter((i) => i !== found && cols[i].r > cols[best!.roles.H!].r); if (after.length) best.roles.I = after[0]; else delete best.roles.I } }
+  }
   return best?.roles ?? null
 }
 
@@ -652,6 +715,7 @@ export function printedOver(
 export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number } | null)[], layout?: ReadLayout): TableRead {
   const columns: PageColumns[] = []
   let colsShown = false
+  let nearest: TableRead['nearest']
   const rows: TableRow[] = []
   const wraps: TableRead['wraps'] = []
   let tablePages = 0, application: string | undefined, g702: G702Read | undefined, periodTo: string | undefined, appliedOn: string | undefined
@@ -685,7 +749,8 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
         // so a reading of 0 is no reading, and the next place the number is printed is tried.
         const m = s.match(APPLICATION_NO)
         const n = m ? Number(m[1].replace(/\s/g, '').replace(/[Oo]/g, '0').replace(/[Il]/g, '1')) : 0
-        if (n > 0) { application = String(n); break }
+        const inWords = n > 0 ? 0 : applicationInWords(s)
+        if (n > 0 || inWords > 0) { application = String(n > 0 ? n : inWords); break }
       }
     }
     const cols = columnsOf(lines, h)
@@ -699,6 +764,11 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
         if (!cols.some((c) => Math.abs(c.r - f * width) < reach)) cols.push({ r: f * width, maxW: median(cols.map((c) => c.maxW)) || h * 5, pct: role === 'pct', count: 0, put: true })
       }
       cols.sort((a, b) => a.r - b.r)
+    }
+    {
+      // (For saying what went wrong where nothing is made out: the rows of figures on this page.)
+      const figureRows = lines.filter((l) => l.words.filter((w) => isMoney(w.text) || isWholeMoney(w.text)).length >= 3).length
+      if (figureRows > (nearest?.rows ?? 0)) nearest = { page: pi + 1, rows: figureRows, cols: cols.length }
     }
     if (cols.length < (shown ? 2 : 5)) return
     // Each column takes the words whose right end is at its edge, and no word that starts well
@@ -727,7 +797,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       const rest: PlacedWord[] = []
       for (const w of l.words) { const k = cellOf(w); if (k < 0) rest.push(w); else cells[k].push(w.text) }
       // A row of figures has at least three that are plainly money; a footer's years are not.
-      const filled = cells.filter((c) => c.length && isMoney(c.join(''))).length
+      const filled = cells.filter((c, k) => c.length && (isMoney(c.join('')) || isWholeMoney(c.join('')) || (cols[k].whole && !cols[k].pct && isPlainInt(c.join(''))))).length
       if (filled >= 3) raws.push({ line: l, cells, rest })
       else {
         const text = rest.filter((w) => w.x + w.w <= textEdge + h).map((w) => w.text).join(' ').trim()
@@ -735,11 +805,13 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       }
     }
     if (raws.length < 2) return
-    const cents = true
+    // A column put where a layout says, the reader having found none: whole dollars if what stands in it has no cents.
+    for (const c of cols) if (c.put) { const k = cols.indexOf(c); const in_ = raws.map((r) => r.cells[k].join('')).filter(Boolean); if (in_.length && in_.filter(hasCents).length < in_.length / 2) c.whole = true }
     const values = raws.map((r) => r.cells.map((c, k) => {
       if (!c.length) return null
-      if (cols[k].put && !isMoney(c.join(''))) return null
-      const f = figure(c.map((t) => t.replace(/^[[|{]+/, '').replace(/[\]|}f!]+$/, '')).join(''), cents)
+      if (cols[k].put && !isMoney(c.join('')) && !isWholeMoney(c.join('')) && !(cols[k].whole && isPlainInt(c.join('')))) return null
+      // A column printed with cents: a figure without them has lost its point. One printed in whole dollars is read as written.
+      const f = figure(c.map((t) => t.replace(/^[[|{]+/, '').replace(/[\]|}f!]+$/, '')).join(''), !cols[k].whole)
       return f ? f.n : null
     }))
     let roles: Roles | null
@@ -758,6 +830,8 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     } else roles = rolesOf(cols, values)
     if (!roles) return
     tablePages++
+    // A figure column printed in whole dollars: its rows are allowed a dollar's rounding.
+    const rounded = FIGURES.some((k) => roles![k] != null && cols[roles![k]!].whole)
     // Figure columns the form does not have, by what was shown: worked out from the ones it has.
     const absent = shown ? FIGURES.filter((k) => roles![k] == null) : []
 
@@ -773,7 +847,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       for (const [role, k] of Object.entries(roles) as [Col, number][]) {
         read[role] = values[ri][k]
         const joined = r.cells[k].join('')
-        if (role !== 'pct' && role !== 'I' && joined && !/[.,]\d\d\b/.test(joined.replace(/[\]|}f!]+$/, ''))) dotless.add(role as Fig)
+        if (role !== 'pct' && role !== 'I' && !cols[k].whole && joined && !/[.,]\d\d\b/.test(joined.replace(/[\]|}f!]+$/, ''))) dotless.add(role as Fig)
       }
       const text = r.rest.filter((w) => w.x + w.w <= textEdge + h)
       let item: string | null = null
@@ -798,7 +872,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
         if (absent.includes('H') && has('C') && has('G')) whole.H = r2(whole.C! - whole.G!)
         if (absent.includes('C') && has('G') && has('H')) whole.C = r2(whole.G! + whole.H!)
       }
-      const settled = settle(whole, {}, dotless)
+      const settled = settle(whole, {}, dotless, rounded ? WHOLE_SLACK : undefined)
       const s = absent.length ? { ...settled, mended: settled.mended.filter((k) => !absent.includes(k)) } : settled
       // Where it all is on the page, for pointing at it on the PDF.
       const pageSize = sizes?.[pi]
@@ -831,6 +905,11 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     // Lines of description with no figures: a name that runs onto two lines. Which row each
     // belongs to depends on which way the sheet wraps, decided against the schedule of values.
     const first = rows.length - raws.length
+    // A numbered line with no figures of its own — a heading over the lines that follow ("25
+    // Allowances") — where its number is the one missing between the rows either side of it.
+    const heads: { after: number; row: TableRow }[] = []
+    const wrapsFrom = wraps.length
+    const numberOf = (k: number | null) => (k != null && rows[k].item && /^\d+$/.test(rows[k].item!) ? Number(rows[k].item) : null)
     for (const o of orphans) {
       if (o.y < top - h * 3 || o.y > bottom + h * 3) continue
       if (o.y < top && /\b(item|description|scheduled|application|previous|period|stored|completed|balance|retainage|value|work)\b/i.test(o.text)) continue
@@ -842,7 +921,19 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       }
       // Across a page break the row above is the last line of the page before.
       if (above == null) for (let k = first - 1; k >= 0; k--) if (rows[k].kind === 'line') { above = k; break }
+      const numbered = o.text.match(/^(\d{1,3})[.)]?\s+(\S.*)$/)
+      const na = numberOf(above), nb = numberOf(below)
+      if (numbered && o.y > top && !(na != null && nb != null && nb <= na + 1) && ((na != null && Number(numbered[1]) === na + 1) || (nb != null && Number(numbered[1]) === nb - 1))) {
+        heads.push({ after: above ?? first - 1, row: { page: pi + 1, item: numbered[1], name: numbered[2].trim(), kind: 'line', read: {}, value: { C: 0, D: 0, E: 0, F: 0, G: 0, H: 0 }, mended: [], text: o.text, y: o.y } })
+        continue
+      }
       wraps.push({ text: o.text, above, below })
+    }
+    // Put in among the rows where they stand, the rows after them moving down one.
+    for (const hd of [...heads].sort((a, b) => b.after - a.after)) rows.splice(hd.after + 1, 0, hd.row)
+    if (heads.length) for (const w of wraps.slice(wrapsFrom)) {
+      const moved = (k: number | null) => (k == null ? k : k + heads.filter((hd) => hd.after < k).length)
+      w.above = moved(w.above); w.below = moved(w.below)
     }
   })
 
@@ -928,7 +1019,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
       }
     }
   }
-  return { rows, pages: tablePages, missing, totals, wraps, ...(columns.length ? { columns } : {}),
+  return { rows, pages: tablePages, missing, totals, wraps, ...(columns.length ? { columns } : {}), ...(!tablePages && nearest ? { nearest } : {}),
     ...(layout ? { layout: { cols: colsShown, cover: placed } } : {}),
     ...(application ? { application } : {}), ...(g702 ? { g702 } : {}), ...(g702At ? { g702At } : {}), ...(certAt ? { certAt } : {}),
     ...(periodTo ? { periodTo } : {}), ...(appliedOn ? { appliedOn } : {}) }
