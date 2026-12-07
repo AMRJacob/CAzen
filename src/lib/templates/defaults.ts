@@ -213,9 +213,13 @@ function simpleForm(title: string, prefix: string, numberLabel: string, body: El
 
 const ASI = (): Layout => simpleForm("Architect's Supplemental Instruction", 'asi', 'ASI #:', [
   labeled(36, 176, 540, 'asi.title', 'Subject:', 70, { bold: true }),
-  text(36, 196, 540, 34, 'The Work shall be carried out in accordance with the following supplemental instructions issued in accordance with the Contract Documents without change in Contract Sum or Contract Time.', { size: 8, color: 'muted' }),
-  heading(36, 238, 'Instructions:'),
-  field(36, 254, 540, 260, 'asi.description', { rich: true, flow: true }),
+  // The standing instruction sits between two rules, as on AMR's ASI (Jacob, 12/7).
+  hline(36, 194, 540),
+  text(36, 202, 120, 12, 'Special Instructions:', { size: 8.5, bold: true }),
+  text(36, 215, 540, 36, 'The work shall be carried out in accordance with the following supplemental instructions issued in accordance with the Contract Documents without Change in Contract Sum or Contract Time. Proceeding with the Work in accordance with these instructions indicates your acknowledgement that there will be no change in the Contract Sum or Contract Time.', { size: 8.5 }),
+  hline(36, 256, 540),
+  heading(36, 266, 'Instructions:'),
+  field(36, 282, 540, 232, 'asi.description', { rich: true, flow: true }),
   heading(36, 526, 'Sheets / Sections Affected:'),
   field(36, 542, 540, 40, 'asi.sheets'),
   { id: newId(), type: 'choices', x: 36, y: 594, w: 360, h: 40, field: 'asi.impact', size: 8.5, direction: 'vertical',
