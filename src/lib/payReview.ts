@@ -318,22 +318,31 @@ function alike(a: string, b: string): number {
 export function pairRows(now: SheetRow[], before: SheetRow[]): number[] {
   const taken = new Set<number>()
   const out = now.map(() => -1)
-  now.forEach((r, i) => {
-    const k = before.findIndex((b, j) => !taken.has(j) && sameItem(r.item, b.item) && (norm(r.name) === norm(b.name) || alike(r.name, b.name) >= 0.5))
-    if (k >= 0) { out[i] = k; taken.add(k) }
-  })
-  // Same words, another number: the nearest one not yet taken, in order.
-  now.forEach((r, i) => {
-    if (out[i] >= 0) return
-    const k = before.findIndex((b, j) => !taken.has(j) && norm(r.name) === norm(b.name) && norm(r.name) !== '')
-    if (k >= 0) { out[i] = k; taken.add(k) }
-  })
-  // What is left with the same number: a line renamed where it stands.
-  now.forEach((r, i) => {
-    if (out[i] >= 0) return
-    const k = before.findIndex((b, j) => !taken.has(j) && sameItem(r.item, b.item) && near(r.D, b.D + b.E))
-    if (k >= 0) { out[i] = k; taken.add(k) }
-  })
+  // A row before with no value and nothing on it — a line added to the schedule later, or added by
+  // mistake — is only paired once every row with something on it has had its turn: a line with
+  // money on it carries on from the line that had the money, whatever else shares its number or words.
+  const blank = (b: SheetRow) => !b.C && !b.D && !b.E && !b.F && !b.G
+  for (const open of [(b: SheetRow) => !blank(b), () => true]) {
+    const free = (b: SheetRow, j: number) => !taken.has(j) && open(b)
+    now.forEach((r, i) => {
+      if (out[i] >= 0) return
+      const k = before.findIndex((b, j) => free(b, j) && sameItem(r.item, b.item) && (norm(r.name) === norm(b.name) || alike(r.name, b.name) >= 0.5))
+      if (k >= 0) { out[i] = k; taken.add(k) }
+    })
+    // Same words, another number: the nearest one not yet taken, in order.
+    now.forEach((r, i) => {
+      if (out[i] >= 0) return
+      const k = before.findIndex((b, j) => free(b, j) && norm(r.name) === norm(b.name) && norm(r.name) !== '')
+      if (k >= 0) { out[i] = k; taken.add(k) }
+    })
+    // What is left with the same number: a line renamed where it stands (or its words misread, or
+    // cut short at the foot of a page) — its completed work carries on, or its scheduled value is the same.
+    now.forEach((r, i) => {
+      if (out[i] >= 0) return
+      const k = before.findIndex((b, j) => free(b, j) && sameItem(r.item, b.item) && (near(r.D, b.D + b.E) || (!!r.C && near(r.C, b.C))))
+      if (k >= 0) { out[i] = k; taken.add(k) }
+    })
+  }
   return out
 }
 

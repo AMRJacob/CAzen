@@ -93,6 +93,18 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
 {
   const later = sheet([row('1', 'Tie-in', 0, 0, 0), row('2', 'General Conditions', 100000, 30000, 0), row('3', 'Sitework', 250000, 100000, 0), row('4', 'Concrete', 320000, 50000, 0), row('5', 'Mechanical', 500000, 0, 0)])
   assert.deepEqual(pairRows(later.rows, one.rows), [-1, 0, 1, 2, -1])
+  // A line whose words were cut short at the foot of a page (Westrock 9, line 47) carries on from the line
+  // with its number and its money — not from an empty line of the same number and words added by mistake.
+  {
+    const row = (item: string | null, name: string, C: number, D: number, E = 0): SheetRow => ({ item, name, C, D, E, F: 0, G: D + E, H: C - D - E })
+    const was = [row('46', 'HVAC - Trimout', 28000, 0), row('47', 'Electrical - Wall / Ceiling Rough-in', 140000, 50000, 65000), row('47', 'Electrical - Wall/', 0, 0)]
+    assert.deepEqual(pairRows([row('46', 'HVAC - Trimout', 28000, 0), row('47', 'Electrical - Wall/', 140000, 115000, 20000)], was), [0, 1])
+    assert.deepEqual(checkCarry({ rows: [row('47', 'Electrical - Wall/', 140000, 115000, 20000)] }, { number: 8, sheet: { rows: was } }), [])
+    // Same number, same scheduled value, words unlike and "from previous" changed: still the same line.
+    assert.deepEqual(pairRows([row('48', 'Eq ui pment', 258000, 10)], [row('48', 'Electrical - Lighting / Equipment', 258000, 0)]), [0])
+    // An empty line is still paired when nothing else fits it.
+    assert.deepEqual(pairRows([row(null, 'Allowance', 0, 0)], [row(null, 'Allowance', 0, 0)]), [0])
+  }
   assert.deepEqual(checkCarry({ ...later, cover: undefined }, { number: 1, sheet: one }), [])
   const ch = scheduleChanges(later, one)!
   assert.deepEqual([ch.added.map((r) => r.name), ch.changed.map((c) => [c.row.name, c.was]), ch.removed.length, ch.totalWas, ch.total], [['Mechanical'], [['Concrete', 300000]], 0, 650000, 1170000])

@@ -114,7 +114,7 @@ export async function fileApplication(project: ProjectStore, contractId: string,
 
   // The schedule of values brought into line. A failure here leaves the application reviewable.
   let rows = sheet.rows
-  try { rows = await matchLedger(data, sheet) } catch { /* the review does not need it */ }
+  try { rows = await matchLedger(data, sheet, number) } catch { /* the review does not need it */ }
 
   const pdf: PdfRead = {
     file: fileName, path, read_at: new Date().toISOString(), reader: READER,
@@ -156,14 +156,25 @@ export async function fileApplication(project: ProjectStore, contractId: string,
 }
 
 /** Each row of a sheet given the schedule-of-values line it is kept against, adding the lines the schedule lacks. */
-async function matchLedger(data: LoadedContract, sheet: Sheet): Promise<SheetRow[]> {
+async function matchLedger(data: LoadedContract, sheet: Sheet, number: number): Promise<SheetRow[]> {
   const lines = data.lines
-  // What each line had completed as of the last application on record, to tell a renamed line by.
+  // What each line had completed as of the application before this one, to tell a renamed line by.
+  // Not this application's own figures: read a second time, they would make every line billed this
+  // period look as if it no longer carried on, and a line whose words did not match was added again.
   const done = new Map<string, number>()
-  for (const a of data.applications) for (const [lid, b] of data.billed.get(a.id) ?? []) done.set(lid, (done.get(lid) ?? 0) + b.this_period)
+  for (const a of data.applications) if (a.number < number) for (const [lid, b] of data.billed.get(a.id) ?? []) done.set(lid, (done.get(lid) ?? 0) + b.this_period)
   const asRows: SheetRow[] = lines.map((l) => ({ item: l.item_no, name: l.description, C: l.scheduled_value, D: done.get(l.id) ?? 0, E: 0, F: 0, G: 0, H: 0 }))
   const pair = pairRows(sheet.rows, asRows)
-  const out = sheet.rows.map((r, i) => (pair[i] >= 0 ? { ...r, id: lines[pair[i]].id } : { ...r }))
+  // A scanner's reading breaks words apart ("Structura l Stee l") and the reader keeps one line of a
+  // description that wraps ("Bond" of "Performance/Payment Bond"). Where the letters read are the
+  // schedule's own — all of them, or a run of them — the schedule's spelling of the line is used.
+  const letters = (t: string | null | undefined) => (t ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  const spelled = (r: SheetRow, l: (typeof lines)[number]) => {
+    const a = letters(r.name), b = letters(l.description)
+    return l.description && r.name !== l.description && a.length >= 3 && b.includes(a) && sameNumber(r.item, l.item_no) ? l.description : r.name
+  }
+  const sameNumber = (a: string | null, b: string | null) => letters(a).replace(/^0+(?=\d)/, '') === letters(b).replace(/^0+(?=\d)/, '')
+  const out = sheet.rows.map((r, i) => (pair[i] >= 0 ? { ...r, id: lines[pair[i]].id, name: spelled(r, lines[pair[i]]) } : { ...r }))
 
   // A heading on record that the PDF bills against is a line after all.
   for (let i = 0; i < out.length; i++) {
