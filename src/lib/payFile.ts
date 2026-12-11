@@ -1,4 +1,4 @@
-import type { ReadLayout, TableRead } from './payTable'
+import { coverBroken, type ReadLayout, type TableRead } from './payTable'
 import type { PdfRead } from './payCompare'
 import type { Application, Figures } from './payapps'
 import { pairRows, sheetFromTable, withFixes, type Sheet, type SheetRow } from './payReview'
@@ -52,8 +52,12 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
  * and read again from the PDF already on file.
  * 2 (12/3): cover figures off a scan, lines 5a/5b, where each row and figure is on the page.
  * 3 (12/4): a printed PDF read from its picture has each figure put right from the file's own words.
+ * 4 (12/11): a cover whose words are a scanner's reading — figures broken in pieces — is read from its
+ *   picture as well, and each line takes the figure its own sums hold for.
  */
-export const READER = 3
+export const READER = 4
+/** Readings by this reader or later stand unless their cover sheet does not hold its own sums — what reader 4 learned to put right. */
+const READER_SOUND = 3
 
 /** How an application stands with its PDF: read by the current reader; read by an older one (or with nothing kept to show where things are); or with no PDF on file. */
 export function pdfState(app: Application, applications?: Application[]): 'read' | 'stale' | 'none' {
@@ -61,7 +65,9 @@ export function pdfState(app: Application, applications?: Application[]): 'read'
   if (!pdf?.path) return 'none'
   // Read before a layout that now applies to it was shown (or since one was taken away).
   if (applications && (layoutFor(applications, app.number)?.at ?? '') !== (pdf.layoutAt ?? '')) return 'stale'
-  return pdf.sheet?.length && (pdf.reader ?? 0) >= READER ? 'read' : 'stale'
+  const reader = pdf.reader ?? 0
+  // An earlier reader's reading stands where its cover holds together: reading it again would give the same.
+  return pdf.sheet?.length && (reader >= READER || (reader >= READER_SOUND && !coverBroken(pdf.g702))) ? 'read' : 'stale'
 }
 
 /** The date an application goes by: the one the reviewer set, else its application date as the PDF prints it, else as filed. */

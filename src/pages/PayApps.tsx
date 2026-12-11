@@ -131,7 +131,8 @@ export default function PayApps() {
       contractId = await createContract(current.id, {
         contractor: current.contractor_name ?? null, name: null,
         original_sum: cover.originalSum ?? cover.contractSum, retainage_work: ok(printedWork) ? printedWork : ok(held) ? held : 5,
-        retainage_stored: ok(printedStored) ? printedStored : ok(printedWork) ? printedWork : ok(held) ? held : 5,
+        // A printed 0% on stored material, beside a printed rate on work, is the contractor's rate and not a blank.
+        retainage_stored: ok(printedStored) || (printedStored === 0 && ok(printedWork)) ? printedStored : ok(printedWork) ? printedWork : ok(held) ? held : 5,
       }, [])
       setContracts([{ id: contractId, name: null }]); setChosen(contractId); chosenNow.current = contractId
     }

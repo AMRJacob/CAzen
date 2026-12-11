@@ -101,6 +101,8 @@ export interface TableRead {
   g702?: G702Read
   /** Where on the PDF each of those figures was read: the page (1-based) and the box, as fractions of the page. */
   g702At?: Partial<Record<G702Key | CoKey, FigureAt>>
+  /** Figures standing by each cover label, for choosing between two readings of the cover. Not kept with the reading. */
+  g702Near?: Partial<Record<G702Key, number[]>>
   /** Where the architect's certificate is filled in on the cover sheet: the amount, the signature and its date. */
   certAt?: CertAt
   /** The rows were read from a picture of the page, not from words the PDF carries. */
@@ -308,19 +310,53 @@ const COVER_SUMS: [G702Key, G702Key, G702Key][] = [
 const coverSumHolds = (v: G702Read, a: G702Key, b: G702Key, c: G702Key) =>
   v[a] != null && v[b] != null && v[c] != null && Math.abs(v[a]! - (v[b]! - v[c]!)) < 1.005
 
+/** How many of the cover's own sums a reading satisfies, and whether any it could be held to is not satisfied. */
+const coverSumsHeld = (v: G702Read) => COVER_SUMS.filter(([a, b, c]) => coverSumHolds(v, a, b, c)).length
+/**
+ * Whether a cover reading falls short of its own sums: one of them, with at least two of its three
+ * figures read, does not hold. A cover with no figures read is not short — there is nothing to hold.
+ */
+export function coverShort(v: G702Read | undefined): boolean {
+  if (!v) return false
+  return COVER_SUMS.some(([a, b, c]) => [a, b, c].filter((k) => v[k] != null).length >= 2 && !coverSumHolds(v, a, b, c))
+}
+
+/** A cover reading one of whose own sums, with all three of its figures read, does not hold. */
+export function coverBroken(v: G702Read | undefined): boolean {
+  return !!v && COVER_SUMS.some(([a, b, c]) => v[a] != null && v[b] != null && v[c] != null && !coverSumHolds(v, a, b, c))
+}
+
 /**
  * One reading of a cover sheet laid over another (the file's own words over the picture's): the
- * first is taken wherever it has a figure, except where that leaves one of the cover's own sums
- * not holding and the second's figure for one of its lines makes it hold.
+ * first is taken wherever it has a figure, except where other figures make more of the cover's own
+ * sums hold. A file's words are not always the contractor's typing — a scanner writes its own
+ * reading into the file, and it can break a figure in pieces on several lines at once — so for each
+ * line every figure either reading has for it is tried (and, given `beside`, every figure standing
+ * by its label), and the mix holding the most sums with the fewest changes is used.
  */
-export function mergeCover(first: G702Read, second: G702Read): G702Read {
-  const out: G702Read = { ...second, ...first }
-  for (const [a, b, c] of COVER_SUMS) {
-    if (coverSumHolds(out, a, b, c)) continue
-    const fixes = [a, b, c].filter((k) => second[k] != null && second[k] !== out[k] && coverSumHolds({ ...out, [k]: second[k] }, a, b, c))
-    if (fixes.length === 1) out[fixes[0]] = second[fixes[0]]
+export function mergeCover(first: G702Read, second: G702Read, beside: (CoverNear | undefined)[] = []): G702Read {
+  const base: G702Read = { ...second, ...first }
+  const keys = [...new Set(COVER_SUMS.flat())]
+  const choices = keys.map((k) => {
+    const all = [base[k], second[k], ...beside.flatMap((b) => b?.[k] ?? [])].filter((n): n is number => n != null)
+    return [...new Set(all)].slice(0, 5)
+  })
+  if (choices.reduce((n, c) => n * Math.max(1, c.length), 1) > 300000) return base
+  let best = base, held = coverSumsHeld(base), changed = 0
+  const v: G702Read = { ...base }
+  const walk = (i: number, n: number) => {
+    if (i === keys.length) {
+      const h = coverSumsHeld(v)
+      if (h > held || (h === held && n < changed)) { best = { ...v }; held = h; changed = n }
+      return
+    }
+    const k = keys[i]
+    if (!choices[i].length) return walk(i + 1, n)
+    for (const c of choices[i]) { v[k] = c; walk(i + 1, n + (c === base[k] ? 0 : 1)) }
+    if (base[k] == null) delete v[k]; else v[k] = base[k]
   }
-  return out
+  walk(0, 0)
+  return best
 }
 
 /**
@@ -328,7 +364,11 @@ export function mergeCover(first: G702Read, second: G702Read): G702Read {
  * after it on the same line. The right half of the page (the certifications) shares those lines,
  * which is why it is the first figure after the label and not the last on the line.
  */
-export function g702From(lines: string[]): G702Read {
+export function g702From(lines: string[]): G702Read { return coverRead(lines).out }
+/** Beside each cover line's label, every dollar figure on its line and the two under it: what the line's figure could be. */
+export function g702Near(lines: string[]): CoverNear { return coverRead(lines).beside }
+export type CoverNear = Partial<Record<G702Key, number[]>>
+function coverRead(lines: string[]): { out: G702Read; beside: CoverNear } {
   const out: G702Read = {}
   // The change order summary's two rows, each an addition and a deduction.
   const pairs: [RegExp, CoKey, CoKey][] = [
@@ -398,6 +438,39 @@ export function g702From(lines: string[]): G702Read {
     }
     if (fixes.length === 1) out[fixes[0][0]] = fixes[0][1]
   }
+  const beside: CoverNear = {}
+  for (const [key] of G702_LABELS) { const n = near(key); if (n.length) beside[key] = n }
+  return { out, beside }
+}
+
+/**
+ * A dollar figure a scanner's reading broke apart inside one word — "$2,556,6 15. 13", "$ 124.7 14.30",
+ * or "$43 1.369.45 1" with the edge of the box it is printed in read as a digit — put back together.
+ * Only where the pieces close up into a whole figure with cents; anything else is left as it is.
+ */
+export function mendMoney(text: string): string {
+  const t = text.trim()
+  if (!/^\$/.test(t) || !/\s/.test(t)) return text
+  const whole = (x: string) => /^\$\d{1,3}(?:[.,]\d{3})*[.,]\d\d$/.test(x)
+  const parts = t.split(/\s+/)
+  const all = parts.join('')
+  if (whole(all)) return all
+  // A stray stroke at either end: the rule of a box, read as "1", "l" or "|".
+  if (parts.length > 2 && /^[1lI|]$/.test(parts[parts.length - 1]) && whole(parts.slice(0, -1).join(''))) return parts.slice(0, -1).join('')
+  return text
+}
+const mended = <T extends { words: PlacedWord[] }>(lines: T[]): T[] =>
+  lines.map((l) => (l.words.some((w) => mendMoney(w.text) !== w.text) ? { ...l, words: l.words.map((w) => ({ ...w, text: mendMoney(w.text) })) } : l))
+
+/** Where each of a cover's figures stands, looked for on every page by its label and its value. */
+export function g702Places(pages: PlacedWord[][], sizes: ({ w: number; h: number } | null)[], found: G702Read): Partial<Record<G702Key | CoKey, FigureAt>> {
+  let out: Partial<Record<G702Key | CoKey, FigureAt>> = {}
+  pages.forEach((all, pi) => {
+    const size = sizes[pi]
+    const words = all.filter((w) => w.text.trim() && !JUNK.test(w.text.trim()))
+    if (!size || !words.length) return
+    out = { ...g702Where(mended(linesOf(words)), found, pi + 1, size), ...out }
+  })
   return out
 }
 
@@ -724,6 +797,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
   const wraps: TableRead['wraps'] = []
   let tablePages = 0, application: string | undefined, g702: G702Read | undefined, periodTo: string | undefined, appliedOn: string | undefined
   let g702At: TableRead['g702At']
+  let g702Near: CoverNear | undefined
   let certAt: CertAt | undefined
   pages.forEach((all, pi) => {
     const words = all.filter((w) => w.text.trim() && !JUNK.test(w.text.trim()))
@@ -731,11 +805,13 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     const h = median(words.map((w) => w.h)) || 1
     const lines = linesOf(words)
     {
-      const found = g702From(lines.map((l) => l.words.map((w) => w.text).join(' ')))
+      const coverLines = mended(lines)
+      const { out: found, beside } = coverRead(coverLines.map((l) => l.words.map((w) => w.text).join(' ')))
       if (Object.keys(found).length >= 3) {
         g702 = { ...found, ...g702 }
+        g702Near = { ...beside, ...g702Near }
         const size = sizes?.[pi]
-        if (size) g702At = { ...g702Where(lines, found, pi + 1, size), ...g702At }
+        if (size) g702At = { ...g702Where(coverLines, found, pi + 1, size), ...g702At }
         if (size && !certAt) certAt = certifyWhere(all, pi + 1, size)
       }
     }
@@ -1025,7 +1101,7 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
   }
   return { rows, pages: tablePages, missing, totals, wraps, ...(columns.length ? { columns } : {}), ...(!tablePages && nearest ? { nearest } : {}),
     ...(layout ? { layout: { cols: colsShown, cover: placed } } : {}),
-    ...(application ? { application } : {}), ...(g702 ? { g702 } : {}), ...(g702At ? { g702At } : {}), ...(certAt ? { certAt } : {}),
+    ...(application ? { application } : {}), ...(g702 ? { g702 } : {}), ...(g702At ? { g702At } : {}), ...(g702Near ? { g702Near } : {}), ...(certAt ? { certAt } : {}),
     ...(periodTo ? { periodTo } : {}), ...(appliedOn ? { appliedOn } : {}) }
 }
 
@@ -1035,7 +1111,7 @@ export function moneyOn(words: PlacedWord[], size: { w: number; h: number }): Mo
   const f = (n: number) => Math.round(n * 1e4) / 1e4
   for (const l of linesOf(words.filter((w) => w.text.trim() && !JUNK.test(w.text.trim())))) {
     for (let i = 0; i < l.words.length; i++) {
-      const w = l.words[i]
+      const w = { ...l.words[i], text: mendMoney(l.words[i].text) }
       // A figure may be in two words: "$" then the number, or "$8" then "000,000.00".
       const next = l.words[i + 1]
       const lone = /^\$$/.test(w.text.trim())

@@ -1,7 +1,7 @@
 import { getDocument } from './pdfjs'
 import { readPageText } from './pageText'
 import { reader, type Reader } from './scheduleText'
-import { mergeCover, printedOver, readTable, type PlacedWord, type ReadLayout, type TableRead } from '../payTable'
+import { coverShort, g702Places, mergeCover, printedOver, readTable, type PlacedWord, type ReadLayout, type TableRead } from '../payTable'
 
 /**
  * A contractor's application for payment, read as a table — from the words the PDF carries where
@@ -77,7 +77,13 @@ export async function payText(
     }
     const fromOwn = read(own.map((w) => w ?? []), sizes)
     const ownMissed = missed
-    if (passes(fromOwn) && own.every(Boolean)) return { table: fromOwn, pages, scanned: 0, words: own.map((w) => w ?? []), sizes, ...(missed ? { layoutMissed: true } : {}) }
+    // A cover whose own sums do not hold as the file's words give them: the words may be a scanner's
+    // reading and not the contractor's typing, so the cover's pages are read from their picture too.
+    const coverPages = new Set<number>(coverShort(fromOwn.g702)
+      ? (Object.values(fromOwn.g702At ?? {}).length ? Object.values(fromOwn.g702At!).map((a) => a.page) : [1])
+      : [])
+    const bare = (t: TableRead): TableRead => { if (!t.g702Near) return t; const { g702Near: _near, ...rest } = t; return rest }
+    if (passes(fromOwn) && own.every(Boolean) && !coverPages.size) return { table: bare(fromOwn), pages, scanned: 0, words: own.map((w) => w ?? []), sizes, ...(missed ? { layoutMissed: true } : {}) }
 
     // Read the pictures: every page if the file's own words did not pass, otherwise only the
     // pages that had none. Stop after the page with the grand total — what follows is lien
@@ -87,7 +93,7 @@ export async function payText(
     let scanned = 0
     const all = !passes(fromOwn)
     for (let n = 1; n <= pages; n++) {
-      if (!all && own[n - 1]) continue
+      if (!all && own[n - 1] && !coverPages.has(n)) continue
       onProgress({ page: n, pages, reading: true })
       const page = await pdf.getPage(n)
       const one = page.getViewport({ scale: 1 })
@@ -117,7 +123,8 @@ export async function payText(
       const grand = [...so_far.rows].reverse().find((r) => r.kind === 'total')
       if (so_far.pages > 0 && grand) {
         const sum = so_far.g702?.contractSum ?? fromOwn.g702?.contractSum
-        if (sum == null || Math.abs((grand.read.C ?? grand.value.C) - sum) < 1.005 || !so_far.rows.some((r) => r.page === n)) break
+        const coverLeft = [...coverPages].some((c) => c > n)
+        if (!coverLeft && (sum == null || Math.abs((grand.read.C ?? grand.value.C) - sum) < 1.005 || !so_far.rows.some((r) => r.page === n))) break
       }
     }
     const fromPicture = read(seen.map((w) => w ?? []), seenSizes)
@@ -130,6 +137,26 @@ export async function payText(
     const lines = (t: TableRead) => t.rows.some((r) => r.kind === 'line')
     let table = lines(fromPicture) !== lines(fromOwn) ? (lines(fromPicture) ? fromPicture : fromOwn)
       : (own.every(Boolean) ? score(fromPicture) > score(fromOwn) : score(fromPicture) >= score(fromOwn)) ? fromPicture : fromOwn
+    // The cover's figures: the file's own, except where its own sums hold better with the picture's
+    // figure for a line or with another figure standing by the line's label. Each is placed where
+    // it is found on the page, in the file's words before the picture's.
+    const cover = (other: TableRead) => {
+      const g702 = mergeCover(fromOwn.g702!, other.g702 ?? {}, [fromOwn.g702Near, other.g702Near])
+      const g702At = { ...other.g702At, ...fromOwn.g702At }
+      const moved = (Object.keys(g702) as (keyof typeof g702)[]).filter((k) => g702[k] !== fromOwn.g702![k])
+      if (moved.length) {
+        // A figure taken from the other reading stands where that reading found it; one taken from
+        // beside a label is looked for on the page, in the picture before the file's words.
+        const at = { ...g702Places(own.map((w) => w ?? []), sizes, g702), ...g702Places(seen.map((w) => w ?? []), seenSizes, g702) }
+        for (const k of moved) {
+          const key = k as keyof typeof g702At
+          if (other.g702?.[k] === g702[k] && other.g702At?.[key]) g702At[key] = other.g702At[key]
+          else if (at[key]) g702At[key] = at[key]
+          else delete g702At[key]
+        }
+      }
+      return { g702, g702At }
+    }
     // The cover sheet's figures, dates and application number are taken from the file's own words
     // wherever it has them: they are exact, and a picture's reading of "$1,682,671.00" is not always.
     if (table === fromPicture) {
@@ -141,16 +168,12 @@ export async function payText(
         ...(fromOwn.application ? { application: fromOwn.application } : {}),
         ...(fromOwn.periodTo ? { periodTo: fromOwn.periodTo } : {}),
         ...(fromOwn.appliedOn ? { appliedOn: fromOwn.appliedOn } : {}),
-        ...(fromOwn.g702 ? (() => {
-          // The file's own figures, except one the cover's own sums show to be another line's.
-          const g702 = mergeCover(fromOwn.g702!, table.g702 ?? {})
-          const g702At = { ...table.g702At, ...fromOwn.g702At }
-          for (const k of Object.keys(g702) as (keyof typeof g702)[]) if (g702[k] !== fromOwn.g702![k] && table.g702At?.[k as keyof typeof g702At]) g702At[k as keyof typeof g702At] = table.g702At[k as keyof typeof g702At]
-          return { g702, g702At }
-        })() : {}),
+        ...(fromOwn.g702 ? cover(table) : {}),
         ...(fromOwn.certAt ? { certAt: fromOwn.certAt } : {}),
       }
     }
+    else if (coverPages.size && fromOwn.g702 && fromPicture.g702) table = { ...table, ...cover(fromPicture) }
+    table = bare(table)
     // The words handed back are the ones the table was read from — or, where none was made out,
     // whichever reading has more to show where things are on.
     const count = (ws: (PlacedWord[] | null)[]) => ws.reduce((n, w) => n + (w?.length ?? 0), 0)

@@ -1,6 +1,6 @@
 // node --experimental-strip-types paytable.test.ts — the continuation sheet read as a table.
 import assert from 'node:assert/strict'
-import { figure, g702From, isoOf, isoOfScan, layoutOf, mergeCover, moneyOn, printedOver, withLayout, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
+import { coverBroken, coverShort, figure, g702From, g702Near, mendMoney, isoOf, isoOfScan, layoutOf, mergeCover, moneyOn, printedOver, withLayout, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
 import { matchTable } from '../src/lib/payRead.ts'
 
 let n = 0
@@ -343,6 +343,42 @@ ok('cover sheet from a scan', () => {
   assert.equal(readTable([[...left('Application No. Twelve', 600, 40), ...page.slice(8)]], [{ w: 1000, h: 300 }]).application, '12')
   const rounded = page.map((w) => (w.text === '853,104' ? { ...w, text: '853,105' } : w))
   assert.ok(readTable([rounded], [{ w: 1000, h: 300 }]).rows.filter((r) => r.kind === 'line').every((r) => !r.doubt && !r.mended.length), 'a dollar of rounding in a whole-dollar column is not an error')
+}
+
+// A scanner's own reading written into the file (Westrock Pay App 9): figures broken in pieces, on several lines at once.
+{
+  assert.equal(mendMoney('$2,556,6 15. 13'), '$2,556,615.13')
+  assert.equal(mendMoney('$ 124.7 14.30'), '$124.714.30')
+  assert.equal(mendMoney('$43 1.369.45 1'), '$431.369.45')   // the box round line 8, read as a 1
+  assert.equal(mendMoney('$8 500 copies'), '$8 500 copies')
+  assert.equal(mendMoney('$1,200.00'), '$1,200.00')
+  // As the file's words give the cover, with the broken figures closed up:
+  const ownLines = [
+    '1. ORIGINAL CONTRACT SUM. ..... $4.469.000.00', '2. NET CHANGE BY CHANGE ORDERS ..... $69,554.87', '3. CONTRACT SUM TO DATE (Line I ± 2) ..... $4,538.554.87',
+    '4. TOTAL COMPLETED & STORED TO DATE (Column G on G703) $2.681.329.43', 'Tota l Retainage (Lines Sa + 5b or Total in Column I ofG703) ' + mendMoney('$ 124.7 14.30'),
+    '6. TOTAL EARNED LESS RETAINAGE ' + mendMoney('$2,556,6 15. 13'), '(L ine 4 Less Line 5 Total)', '7. LESS PREVIOUS CERTIFICATES FOR PAYMENT $2, l 25_,_245 .68', '(Line 6 from prior Ce rti ficate)',
+    '8. CURRENT PAYMENT DUE ..... 1 ' + mendMoney('$43 1.369.45 1'), '9. BALANCE TO FINISH, INCLUDING RET AINAGE AMOUNT CERTIFIED', '(L ine 3 less Linc 6) 1!.,28 1,939.74',
+  ]
+  // As the picture gives it: line 6 unreadable, line 8 lost in its box, the amount certified on line 9's row.
+  const seenLines = [
+    '1. ORIGINAL CONTRACT SUM $4,469,000.00', '2. NET CHANGE BY CHANGE ORDERS $69,554.87', '3. CONTRACT SUM TO DATE (Line 1 + 2) $4,538,554.87',
+    '4. TOTAL COMPLETED & STORED TO DATE (Column G on G703) $2.681.329.43', 'Total Retainage (Lines 5a + 5b or Total in Column I of G703) $124,714.30',
+    '6. TOTAL EARNED LESS RETAINAGE 52.556.61513', '(Line 4 Less Line 5 Total)', '7. LESS PREVIOUS CERTIFICATES FOR PAYMENT $2.125.245.68', '(Line 6 from prior Certificate)',
+    '8. CURRENT PAYMENT DUE Sian)', '9. BALANCE TO FINISH, INCLUDING RETAINAGE AMOUNT CERTIFIED $431,369.45', '(Line 3 less Line 6) $1.981.939.74',
+  ]
+  const own = g702From(ownLines), seen = g702From(seenLines)
+  assert.ok(coverShort(own), 'the cover as the file words it does not hold its sums')
+  const both = mergeCover(own, seen, [g702Near(ownLines), g702Near(seenLines)])
+  assert.deepEqual(
+    [both.contractSum, both.completedAndStored, both.retainageTotal, both.earnedLessRetainage, both.previousCertificates, both.due, both.balanceToFinish],
+    [4538554.87, 2681329.43, 124714.3, 2556615.13, 2125245.68, 431369.45, 1981939.74])
+  assert.ok(!coverShort(both) && !coverBroken(both))
+  assert.ok(coverBroken({ earnedLessRetainage: 25566, previousCertificates: 2, due: 43 }))
+  assert.ok(!coverBroken({ earnedLessRetainage: 3038478, due: 651238 }), 'a line not read is not a sum that fails')
+  // A cover that holds is left alone whatever stands beside its labels.
+  const sound = { contractSum: 1000, earnedLessRetainage: 400, balanceToFinish: 600 }
+  assert.deepEqual(mergeCover(sound, { balanceToFinish: 650 }, [{ balanceToFinish: [650, 700] }]), sound)
+  n++
 }
 
 console.log(`paytable: ${n} checks pass`)
