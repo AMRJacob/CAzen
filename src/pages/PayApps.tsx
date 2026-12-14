@@ -431,10 +431,10 @@ export default function PayApps() {
               const of = apps.find((x) => x.source === 'pdf' && (x.app.pdf_read?.path === viewing.path || (x.app.review ?? x.app.pdf_read?.review)?.signedPath === viewing.path))
               return of ? zonesOf(of.sheet) : undefined
             })()}
-            actions={(() => {
-              // The contractor's PDF of an application not yet certified: where its form keeps things can be shown from here too.
+            onZone={(() => {
+              // The contractor's PDF of an application not yet certified: a zone can be moved from here.
               const app = data?.applications.find((a) => a.pdf_read?.path === viewing.path && a.status === 'draft')
-              return app ? [{ label: again === app.id ? 'Opening…' : 'Reading setup', title: 'Show where this form keeps its columns and cover figures', disabled: !!again, onClick: () => void showWhere(app) }] : undefined
+              return app && !again ? (tag?: { kind: 'col' | 'cover'; key: string }) => void showWhere(app, tag as Tag | undefined) : undefined
             })()}
             onClose={() => setViewing(null)} />}
 

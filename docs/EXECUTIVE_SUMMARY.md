@@ -1,6 +1,6 @@
 # CAzen — Executive Summary
 
-This file in the repository is the source; the project-knowledge copy "CAzen Executive Summary" is written from it (last updated 2026-12-11).
+This file in the repository is the source; the project-knowledge copy "CAzen Executive Summary" is written from it (last updated 2026-12-14).
 
 ## Purpose
 
@@ -81,6 +81,7 @@ As of 2026-11-19. The running record of how each piece was built is `docs/BUILD_
 | Pay application sheets printed in whole dollars, in dollars and cents, or a mix column by column; a percent column with or without its sign; an application number written in words; a numbered heading with no figures; "no continuation sheet" replaced by what was actually found; the reading setup working on scans | Live (2026-12-07); the UAPB Health and Allied Sciences pay app reads in full (32 rows, every total), UCA 1–10 and Westrock 1 read exactly as before |
 | Pay applications: Ignore on any finding (set aside as intended, can be brought back); the retainage finding names the lines with none held; "Read every PDF again" and "Look for PDFs already uploaded" under the list; a "Read from" switch in the PDF preview showing where each figure was read | Live (2026-12-07) |
 | Pay application covers where the file's words are a scanner's reading with figures broken in pieces: the cover is read from its picture as well and each line takes the figure the cover's own sums hold for | Live (2026-12-11); Westrock Pay App 9 reads as printed, UCA 1–10, Westrock 1 and UAPB read exactly as before |
+| Pay application PDF preview: Show overlay / Hide overlay in the corner of the page, each zone right-clicked to move where it is read from; row titles shown by the schedule's spelling where a scan's words are broken | Live (2026-12-14); test browser only |
 | AI access to project content | Planned |
 
 ## Decisions made

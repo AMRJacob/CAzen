@@ -301,6 +301,25 @@ const COL: Record<'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I', string> = {
 
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 const sameItem = (a: string | null, b: string | null) => !!a && !!b && norm(a).replace(/^0+(?=\d)/, '') === norm(b).replace(/^0+(?=\d)/, '')
+/**
+ * The description to show for a row kept against a schedule line. A scanner's reading breaks words
+ * apart ("Structura l Stee l"), mistakes letters ("Aoo li ances") and the reader may keep part of a
+ * description that wraps, or a neighbour's wrapped line with it — so where the row and the line have
+ * the same number and the letters read are plainly the line's (all of them, a run of them, or mostly
+ * the same pairs of letters), the schedule's own spelling stands. A line renamed keeps the words read.
+ */
+export function scheduleName(read: string, item: string | null, line: { item_no: string | null; description: string }): string {
+  if (!line.description || read === line.description || !sameItem(item, line.item_no)) return read
+  const a = norm(read), b = norm(line.description)
+  if (a.length < 3 || b.length < 3) return read
+  if (a === b || b.includes(a)) return line.description
+  const pairs = (t: string) => { const m = new Map<string, number>(); for (let i = 0; i < t.length - 1; i++) { const k = t.slice(i, i + 2); m.set(k, (m.get(k) ?? 0) + 1) } return m }
+  const pa = pairs(a), pb = pairs(b)
+  let shared = 0
+  for (const [k, n] of pa) shared += Math.min(n, pb.get(k) ?? 0)
+  return (2 * shared) / (a.length - 1 + b.length - 1) >= 0.6 ? line.description : read
+}
+
 /** How alike two descriptions are, 0 to 1, by the words they share. */
 function alike(a: string, b: string): number {
   const wa = new Set(a.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)), wb = new Set(b.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean))
@@ -524,7 +543,8 @@ export function storedLines(sheet: Sheet, before?: Sheet | null): Stored[] {
 export const rowKey = (r: SheetRow) => `${r.item ?? ''}|${norm(r.name)}`
 
 /** A part of the PDF the app read from: a column of the continuation sheet on one page, or a figure of the cover sheet. Fractions of the page. */
-export interface Zone { page: number; x: number; y: number; w: number; h: number; label: string; /** The label cut down to fit beside a figure: a cover line's number. */ short?: string; kind: 'col' | 'fig'; hue: number }
+export interface Zone { page: number; x: number; y: number; w: number; h: number; label: string; /** The label cut down to fit beside a figure: a cover line's number. */ short?: string; kind: 'col' | 'fig'; hue: number;
+  /** What the reading setup calls it, where it can be moved there: a column, or a line of the cover. */ tag?: { kind: 'col'; key: SheetCol } | { kind: 'cover'; key: string } }
 
 const ZONE_COL: Record<SheetCol, [string, number]> = {
   C: ['Scheduled value', 212], D: ['From previous', 268], E: ['This period', 172], F: ['Stored material', 32],
@@ -536,6 +556,9 @@ const ZONE_COVER: Record<string, string> = {
   previousCertificates: '7 Previous certificates', due: '8 Payment due', balanceToFinish: '9 Balance to finish',
   coPreviousAdditions: 'Change orders before +', coPreviousDeductions: 'Change orders before −', coThisAdditions: 'Change orders this month +', coThisDeductions: 'Change orders this month −',
 }
+const ZONE_CO: Record<string, string> = { coPreviousAdditions: 'CO before +', coPreviousDeductions: 'CO before −', coThisAdditions: 'CO now +', coThisDeductions: 'CO now −' }
+/** The cover lines the reading setup has a tag for. */
+const COVER_TAGS = ['originalSum', 'changeOrders', 'contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due', 'balanceToFinish']
 
 /**
  * Everywhere on the PDF the app took something from: each cover figure, and on each page of the
@@ -546,7 +569,9 @@ export function zonesOf(sheet: Sheet): Zone[] {
   const out: Zone[] = []
   for (const [key, at] of Object.entries(sheet.coverAt ?? {})) {
     if (!at) continue
-    out.push({ page: at.page, x: at.x - 0.004, y: at.y - 0.004, w: at.w + 0.008, h: at.h + 0.008, label: ZONE_COVER[key] ?? key, ...(/^\d/.test(ZONE_COVER[key] ?? '') ? { short: ZONE_COVER[key].split(' ')[0] } : {}), kind: 'fig', hue: 212 })
+    const line = /^\d/.test(ZONE_COVER[key] ?? '')
+    out.push({ page: at.page, x: at.x - 0.004, y: at.y - 0.004, w: at.w + 0.008, h: at.h + 0.008, label: ZONE_COVER[key] ?? key, ...(line ? { short: ZONE_COVER[key].split(' ')[0] } : ZONE_CO[key] ? { short: ZONE_CO[key] } : {}), kind: 'fig', hue: line ? 212 : 268,
+      ...(COVER_TAGS.includes(key) ? { tag: { kind: 'cover' as const, key } } : {}) })
   }
   const pages = new Map<number, Partial<Record<SheetCol, Box[]>>>()
   const add = (page: number | undefined, cells: Partial<Record<SheetCol, Box>> | undefined) => {
@@ -565,7 +590,7 @@ export function zonesOf(sheet: Sheet): Zone[] {
       const boxes = on[c]
       if (!boxes?.length) continue
       const x0 = Math.min(...boxes.map((b) => b.x)) - 0.003, x1 = Math.max(...boxes.map((b) => b.x + b.w)) + 0.003
-      out.push({ page, x: x0, y: top, w: x1 - x0, h: bottom - top, label: ZONE_COL[c][0], kind: 'col', hue: ZONE_COL[c][1] })
+      out.push({ page, x: x0, y: top, w: x1 - x0, h: bottom - top, label: ZONE_COL[c][0], kind: 'col', hue: ZONE_COL[c][1], tag: { kind: 'col', key: c } })
     }
   }
   return out

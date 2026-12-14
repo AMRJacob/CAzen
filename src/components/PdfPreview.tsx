@@ -16,7 +16,9 @@ import { useDetailRender, usePageRender, usePageZoom } from '../lib/pdf/zoomPan'
 /** The gap kept between a page's edge and the window's when reading through. */
 const EDGE = 10
 
-export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks, zones }: {
+export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks, zones, onZone }: {
+  /** Change where a zone is read from (its tag), or open the whole reading setup (none). Without it the overlay is only shown. */
+  onZone?: (tag?: { kind: 'col' | 'cover'; key: string }) => void
   /** Where things were read from on the document: offered as a switch in the bar, off to begin with. (Scrolling view only.) */
   zones?: import('./PdfStrip').StripZone[]
   /** Places pointed at on the pages, shown as highlights. */
@@ -56,6 +58,15 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
   // Opened to point at something: close enough in to read it, not the whole page fitted.
   const [stripZoom, setStripZoom] = useState(marks?.length ? 1.7 : 1)
   const [zonesOn, setZonesOn] = useState(false)
+  const [zoneMenu, setZoneMenu] = useState<{ z: import('./PdfStrip').StripZone; x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!zoneMenu) return
+    const off = (e: Event) => { if (!(e.target as HTMLElement | null)?.closest?.('.sv-zone-menu')) setZoneMenu(null) }
+    // Escape closes the menu and nothing else: the preview behind it stays open.
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); setZoneMenu(null) } }
+    window.addEventListener('pointerdown', off, true); window.addEventListener('wheel', off, true); window.addEventListener('keydown', key, true)
+    return () => { window.removeEventListener('pointerdown', off, true); window.removeEventListener('wheel', off, true); window.removeEventListener('keydown', key, true) }
+  }, [zoneMenu])
   const [goTo, setGoTo] = useState({ page: startPage ?? 1, ask: startPage && startPage > 1 ? 1 : 0 })
   // A box given (or moved to another page) is brought into view; dragging it about is not.
   const markKey = mark ? `${mark.page}` : ''
@@ -216,10 +227,6 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
           </div>
         )}
         <div className="sv-title"><span className="sv-name">{title}</span></div>
-        {flow && zones && zones.length > 0 && (
-          <button className={`sv-zones${zonesOn ? ' on' : ''}`} aria-pressed={zonesOn} onClick={() => setZonesOn((v) => !v)}
-            title="Show the parts of the cover sheet and the continuation sheet the figures were read from">Read from</button>
-        )}
         {pages > 1 && (
           <div className="sv-bar-group">
             {/* A document that scrolls from page to page needs no arrows to turn them. */}
@@ -242,7 +249,23 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
       </div>
       {extra && <div className="pv-strip">{extra}</div>}
       <div className="sv-body" ref={body}>
-        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} zones={zonesOn ? zones : undefined} />}
+        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} zones={zonesOn ? zones : undefined}
+          onZone={onZone ? (z, x, y) => setZoneMenu({ z, x, y }) : undefined} />}
+        {/* In the corner of the page view: everything the figures were read from, laid over the PDF. */}
+        {flow && zones && zones.length > 0 && (
+          <div className="sv-overlay">
+            {zonesOn && <span className="sv-overlay-hint">{onZone ? 'Right-click a zone to change where it is read from' : 'Where each figure was read'}</span>}
+            <button className={zonesOn ? 'on' : ''} aria-pressed={zonesOn} onClick={() => { setZonesOn((v) => !v); setZoneMenu(null) }}
+              title="The parts of the cover sheet and the continuation sheet the figures were read from">{zonesOn ? 'Hide overlay' : 'Show overlay'}</button>
+          </div>
+        )}
+        {zoneMenu && onZone && (
+          <div className="certify-menu payrev-menu sv-zone-menu" role="menu" style={{ left: Math.min(zoneMenu.x, window.innerWidth - 300), top: Math.min(zoneMenu.y, window.innerHeight - 130) }}>
+            <div className="payrev-menu-title">{zoneMenu.z.label}{zoneMenu.z.kind === 'col' ? ' — column' : ''}</div>
+            {zoneMenu.z.tag && <button role="menuitem" onClick={() => { const t = zoneMenu.z.tag; setZoneMenu(null); onZone(t) }}>{zoneMenu.z.kind === 'col' ? 'Move this column…' : 'Move where this is read from…'}</button>}
+            <button role="menuitem" onClick={() => { setZoneMenu(null); onZone() }}>Edit every zone…</button>
+          </div>
+        )}
         <div className="sv-scroll" ref={scroller} style={flow ? { display: 'none' } : undefined}>
           {busy && <p className="muted sv-msg">Drawing the page…</p>}
           {error && <div className="notice error sv-msg">{error}</div>}

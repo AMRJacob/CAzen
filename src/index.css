@@ -5048,18 +5048,24 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .payrev-fix-go { display: flex; gap: 14px; justify-content: flex-end; align-items: center; margin-top: 4px; }
 
 /* ── Where the figures were read from, shown over the PDF (the preview's "Read from" switch) ── */
-.sv-zones.on { background: var(--moss-soft); border-color: #5f9a63; color: #234a27; }
-.ps-zone { --hue: 212; position: absolute; box-sizing: border-box; pointer-events: none; border-radius: 3px; }
-.ps-zone.col { background: hsl(var(--hue) 70% 55% / 0.12); border: 1.5px solid hsl(var(--hue) 45% 50% / 0.75); }
-.ps-zone.fig { background: hsl(var(--hue) 70% 55% / 0.14); border: 1.5px solid hsl(var(--hue) 45% 50% / 0.85); }
+.ps-zone { --hue: 212; position: absolute; box-sizing: border-box; pointer-events: auto; border-radius: 3px; transition: background 0.12s, box-shadow 0.12s; }
+.ps-zone.col { background: hsl(var(--hue) 75% 52% / 0.16); border: 2px solid hsl(var(--hue) 55% 42% / 0.9); }
+.ps-zone.fig { background: hsl(var(--hue) 75% 52% / 0.2); border: 2px solid hsl(var(--hue) 55% 42%); z-index: 1; }
+.ps-zone.can { cursor: context-menu; }
+.ps-zone:hover { background: hsl(var(--hue) 75% 52% / 0.3); box-shadow: 0 0 0 3px hsl(var(--hue) 75% 52% / 0.25); z-index: 2; }
 .ps-zone span {
-  position: absolute; white-space: nowrap; font-size: 11px; line-height: 1.2; font-weight: 500; padding: 2px 6px; border-radius: 999px;
-  color: hsl(var(--hue) 45% 22%); background: hsl(var(--hue) 70% 94%); border: 1px solid hsl(var(--hue) 45% 62%);
+  position: absolute; white-space: nowrap; font-size: 11.5px; line-height: 1.2; font-weight: 600; padding: 2px 7px; border-radius: 999px; pointer-events: none;
+  color: #fff; background: hsl(var(--hue) 55% 38%); box-shadow: 0 1px 3px rgba(43, 45, 44, 0.3);
 }
-.ps-zone.col span { left: 50%; bottom: 100%; transform: translate(-50%, -3px); }
-.ps-zone.col:nth-of-type(even) span { transform: translate(-50%, -22px); }
-.ps-zone.fig span { right: calc(100% + 5px); top: 50%; transform: translateY(-50%); }
-.ps-zone.fig span { pointer-events: auto; cursor: default; padding: 1px 6px; }
+.ps-zone.col span { left: 50%; bottom: 100%; transform: translate(-50%, -4px); }
+.ps-zone.col:nth-of-type(even) span { transform: translate(-50%, -24px); }
+.ps-zone.fig span { right: calc(100% + 5px); top: 50%; transform: translateY(-50%); padding: 1px 6px; }
+/* The overlay's switch, in the corner of the page view (clear of the scroll bar). */
+.sv-overlay { position: absolute; top: 10px; right: 26px; z-index: 5; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.sv-overlay > * { pointer-events: auto; }
+.sv-overlay button { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(43, 45, 44, 0.18); }
+.sv-overlay button.on { background: var(--moss-soft); border-color: #5f9a63; color: #234a27; }
+.sv-overlay-hint { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: rgba(43, 45, 44, 0.82); color: #fff; }
 
 /* ── Findings: ignore one that is intended; the ones set aside, apart ── */
 .payrev-issue-go { display: inline-flex; gap: 14px; align-items: baseline; white-space: nowrap; }

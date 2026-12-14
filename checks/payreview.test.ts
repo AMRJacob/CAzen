@@ -1,6 +1,6 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, pairRows, rowKey, scheduleChanges, sectionsOf, sheetFromTable, withFixes, zonesOf, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, pairRows, rowKey, scheduleChanges, scheduleName, sectionsOf, sheetFromTable, withFixes, zonesOf, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
 import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
@@ -102,6 +102,17 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
     assert.deepEqual(checkCarry({ rows: [row('47', 'Electrical - Wall/', 140000, 115000, 20000)] }, { number: 8, sheet: { rows: was } }), [])
     // Same number, same scheduled value, words unlike and "from previous" changed: still the same line.
     assert.deepEqual(pairRows([row('48', 'Eq ui pment', 258000, 10)], [row('48', 'Electrical - Lighting / Equipment', 258000, 0)]), [0])
+    // Row titles as a scanner's text gives them (Westrock 9), shown by the schedule's spelling.
+    for (const [read, sched] of [
+      ['General Cond itions', 'General Conditions'], ['Structura l Stee l', 'Structural Steel'], ['Coi ling Doors', 'Coiling Doors'], ['Metal Building - lnsu l', 'Metal Building - Insul'],
+      ['Aoo li ances', 'Appliances'], ['Back Patio Cone Slab', 'Back Patio - Conc Slab'], ['Curb & G utter', 'Curb and Gutter'], [' Rock Exe. in T re nch', 'Rock Exc. in Trench'],
+      ['Electrica l Lighting/ Ce il ing Rough-in Eq ui pment', 'Electrical - Lighting / Equipment'], ['Removal , Grad ing, Earthwork (Tree Dirtwork)', 'Earthwork (Tree Removal, Grading, Dirtwork)'],
+      ['Electrical - Wall/', 'Electrical - Wall / Ceiling Rough-in'], ['Bond', 'Performance and Payment Bond'], ['Heavy Concrete Pavemt', 'Heavy Concrete Pavement'],
+    ]) assert.equal(scheduleName(read, '7', { item_no: '7', description: sched }), sched, read)
+    // A line renamed, or another line's number: the words read stand.
+    assert.equal(scheduleName('Masonry - CMU Veneer', '10', { item_no: '10', description: 'Masonry - Block' }), 'Masonry - CMU Veneer')
+    assert.equal(scheduleName('Electrical Trimout', '49', { item_no: '49', description: 'Electrical at Storage Building' }), 'Electrical Trimout')
+    assert.equal(scheduleName('Structura l Stee l', '12', { item_no: '13', description: 'Structural Steel' }), 'Structura l Stee l')
     // An empty line is still paired when nothing else fits it.
     assert.deepEqual(pairRows([row(null, 'Allowance', 0, 0)], [row(null, 'Allowance', 0, 0)]), [0])
   }

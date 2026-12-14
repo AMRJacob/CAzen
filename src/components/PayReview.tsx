@@ -712,7 +712,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
 
       {showing && <PdfPreview key={`${showing.title}:${showing.ask}`} bytes={showing.bytes} title={showing.title} flow docked startPage={showing.page} marks={showing.marks} onDownload={() => downloadPdf(showing.bytes, showing.title)}
         zones={source === 'pdf' ? zones : undefined}
-        actions={onSetup && !certified && source === 'pdf' && showing.title !== signedName ? [{ label: settingUp ? 'Opening…' : 'Reading setup', title: 'Show where this form keeps its columns and cover figures', disabled: settingUp, onClick: () => { setShowing(null); onSetup() } }] : undefined}
+        onZone={onSetup && !certified && !settingUp && source === 'pdf' && showing.title !== signedName ? (tag) => { setShowing(null); onSetup(tag as import('./ReadSetup').Tag | undefined) } : undefined}
         onClose={() => setShowing(null)} />}
       {signing && (
         <CertifyPdf bytes={signing} at={app.pdf_read?.certAt} amount={cert.amount} asked={cert.asked} explain={explanation(cert)}

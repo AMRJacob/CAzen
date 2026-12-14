@@ -24,8 +24,10 @@ with sync_playwright() as p:
     print('PDF column:',col(),'|',cls(0))
     pg.click('.pay-pdf-btn.read >> nth=0'); pg.wait_for_selector('.sheet-viewer.docked')
     with pg.expect_download() as dl: pg.click('.sheet-viewer.docked button:has-text("Download")')
-    print('downloaded from the preview:',dl.value.suggested_filename,'| reading setup offered there:',pg.locator('.sheet-viewer.docked button:has-text("Reading setup")').count())
-    pg.click('.sv-zones'); pg.wait_for_timeout(500); print('read-from switch: cover figures',pg.locator('.ps-zone.fig').count(),'| columns',pg.locator('.ps-zone.col').count(),'| page arrows',pg.locator('.sheet-viewer.docked button[aria-label="Next page"]').count()); pg.click('.sv-zones'); print(' off again:',pg.locator('.ps-zone').count())
+    print('downloaded from the preview:',dl.value.suggested_filename,'| overlay switch there:',pg.inner_text('.sheet-viewer.docked .sv-overlay button'))
+    pg.click('.sv-overlay button'); pg.wait_for_timeout(500); print('overlay: button now',repr(pg.inner_text('.sv-overlay button')),'| cover figures',pg.locator('.ps-zone.fig').count(),'| columns',pg.locator('.ps-zone.col').count(),'| page arrows',pg.locator('.sheet-viewer.docked button[aria-label="Next page"]').count())
+    pg.locator('.ps-zone.col').first.click(button='right'); pg.wait_for_selector('.sv-zone-menu'); print(' right-click on a column:',pg.inner_text('.sv-zone-menu').replace('\n',' | ')); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.click('.sv-overlay button'); print(' hidden again:',pg.locator('.ps-zone').count(),repr(pg.inner_text('.sv-overlay button')))
     print('opens the PDF beside the list, not the review:',pg.locator('.payrev').count()==0,'|',pg.inner_text('.sheet-viewer.docked').split('\n')[0][:40]); pg.locator('.sheet-viewer.docked button:has-text("Close")').first.click()
     # read by an older reader: yellow, and Read again brings it up to date from the PDF on file, keeping its review
     be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; p1=be.apps[0]['pdf_read'].pop('path')

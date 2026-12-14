@@ -13,9 +13,11 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 export interface StripMark { page: number; x: number; y: number; w: number; h: number; /** Changed to bring the box into view again. */ ask?: number }
 
 /** A labelled part of a page, as fractions of it — shown, not moved: where something was read from. */
-export interface StripZone { page: number; x: number; y: number; w: number; h: number; label: string; short?: string; kind: 'col' | 'fig'; hue: number }
+export interface StripZone { page: number; x: number; y: number; w: number; h: number; label: string; short?: string; kind: 'col' | 'fig'; hue: number; tag?: { kind: 'col' | 'cover'; key: string } }
 
-export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks, zones }: {
+export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks, zones, onZone }: {
+  /** A zone right-clicked, or held on a touch screen: where the pointer was. */
+  onZone?: (z: StripZone, x: number, y: number) => void
   /** Parts of the pages to show labelled, over them. */
   zones?: StripZone[]
   /** Places only pointed at — any number, on any pages; the first is brought into view. */
@@ -172,8 +174,19 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks,
             {near.has(n) && <PageCanvas pdf={pdf} n={n} width={s.w} />}
             {mark && mark.page === n && <MarkBox mark={mark} onMark={onMark} />}
             {zones?.filter((z) => z.page === n).map((z, k) => (
-              <div key={`z${k}`} className={`ps-zone ${z.kind}`} style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%`, '--hue': z.hue } as React.CSSProperties}>
-                <span title={z.label}>{z.short ?? z.label}</span>
+              <div key={`z${k}`} className={`ps-zone ${z.kind}${onZone ? ' can' : ''}`} title={onZone ? `${z.label} — right-click to change where it is read from` : z.label}
+                style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%`, '--hue': z.hue } as React.CSSProperties}
+                onContextMenu={onZone ? (e) => { e.preventDefault(); e.stopPropagation(); onZone(z, e.clientX, e.clientY) } : undefined}
+                onPointerDown={onZone ? (e) => {
+                  // Held with a finger: the same menu a right-click opens.
+                  if (e.pointerType === 'mouse') return
+                  const x = e.clientX, y = e.clientY, el = e.currentTarget
+                  const t = window.setTimeout(() => onZone(z, x, y), 550)
+                  const off = () => { window.clearTimeout(t); el.removeEventListener('pointerup', off); el.removeEventListener('pointermove', moved); el.removeEventListener('pointercancel', off) }
+                  const moved = (m: PointerEvent) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 8) off() }
+                  el.addEventListener('pointerup', off); el.addEventListener('pointermove', moved); el.addEventListener('pointercancel', off)
+                } : undefined}>
+                <span>{z.short ?? z.label}</span>
               </div>
             ))}
             {marks?.filter((m) => m.page === n).map((m, k) => (
