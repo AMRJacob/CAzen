@@ -428,6 +428,18 @@ export function scheduleChanges(sheet: Sheet, before: Sheet): ScheduleChange | n
 
 // ── the sheet's own headings ──
 
+/** Rows made headings (true) or lines again (false) by hand, by `headKey`. */
+export type HeadMarks = Record<string, boolean>
+/** What a row is remembered by from one application to the next: its schedule line where it has one, else its number and words. */
+export const headKey = (r: SheetRow): string => (r.id ? `id:${r.id}` : `${r.item ?? ''}|${norm(r.name)}`)
+/** The marks in force on an application: those of every application before it, oldest first, then its own. */
+export function headMarks(reviews: (Review | null | undefined)[]): HeadMarks {
+  const out: HeadMarks = {}
+  for (const r of reviews) Object.assign(out, r?.heads)
+  return out
+}
+
+
 export interface Section {
   /** The heading's words: a heading row's description, or the prefix its lines share ("CO 001"). */
   name: string
@@ -456,25 +468,33 @@ const bare = (r: SheetRow) => !r.C && !r.D && !r.E && !r.F && !r.G
  * The first row of a sheet that has other headings is one too, if it is a row of zeros.
  * Returns nothing for a sheet with no sections.
  */
-export function sectionsOf(sheet: Sheet): Section[] {
+export function sectionsOf(sheet: Sheet, marks?: HeadMarks): Section[] {
   const rows = sheet.rows
   const heads = new Set<number>()
+  // Rows the reviewer made headings, or made lines again: these stand over what the sheet suggests.
+  const marked = new Set<number>(), unmarked = new Set<number>()
+  if (marks) rows.forEach((r, i) => { const m = marks[headKey(r)]; if (m === true) marked.add(i); else if (m === false) unmarked.add(i) })
   let seen = new Set<string>()
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i], next = rows[i + 1]
     const named = bare(r) && CO_NAME.test(r.name.trim()) && r.name.trim().replace(CO_NAME, '').trim() === ''
     const startsOver = bare(r) && !!next && norm(next.name) !== '' && seen.has(norm(next.name)) && !seen.has(norm(r.name))
-    if (named || startsOver) { heads.add(i); seen = new Set(); continue }
+    if (marked.has(i) || (!unmarked.has(i) && (named || startsOver))) { heads.add(i); seen = new Set(); continue }
     seen.add(norm(r.name))
   }
-  if (heads.size && rows.length > 1 && bare(rows[0]) && !heads.has(1)) heads.add(0)
+  if (heads.size && rows.length > 1 && bare(rows[0]) && !heads.has(1) && !unmarked.has(0)) heads.add(0)
 
   const out: Section[] = []
   const tagOf = (name: string) => CO_NAME.exec(name.trim())?.[1].replace(/\s+/g, ' ') ?? null
   const open = (name: string, heading: number | null) => { out.push({ name, heading, rows: [], scheduled: 0, toDate: 0, thisPeriod: 0, balance: 0 }) }
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i]
-    if (heads.has(i)) { open(r.name, i); continue }
+    if (heads.has(i)) {
+      open(r.name, i)
+      // A heading with figures of its own (a change order carried as one row) counts them in its section.
+      if (!bare(r)) { const sec = out[out.length - 1]; sec.scheduled = r2(sec.scheduled + r.C); sec.toDate = r2(sec.toDate + r.G); sec.thisPeriod = r2(sec.thisPeriod + r.E); sec.balance = r2(sec.balance + r.H) }
+      continue
+    }
     // Lines named for the same change order, with no heading row of their own.
     const tag = tagOf(r.name)
     const cur = out[out.length - 1]
@@ -483,7 +503,7 @@ export function sectionsOf(sheet: Sheet): Section[] {
     const sec = out[out.length - 1]
     sec.rows.push(i); sec.scheduled = r2(sec.scheduled + r.C); sec.toDate = r2(sec.toDate + r.G); sec.thisPeriod = r2(sec.thisPeriod + r.E); sec.balance = r2(sec.balance + r.H)
   }
-  const real = out.filter((x) => x.rows.length)
+  const real = out.filter((x) => x.rows.length || (x.heading != null && (marked.has(x.heading) || !bare(rows[x.heading]))))
   return real.length >= 2 || real.some((x) => x.name) ? real : []
 }
 
@@ -641,6 +661,8 @@ export interface Review {
   fixes?: Record<string, number>
   /** Findings the reviewer has looked at and set aside as intended (`issueKey`): still listed, no longer counted. */
   ignored?: string[]
+  /** Rows made headings, or lines again, by hand (`headKey`): they organise the sheet and change no figure. Carried to the applications after. */
+  heads?: Record<string, boolean>
   /** The application's date, where the reviewer set it over what the PDF gave (or did not give) — ISO. */
   dated?: string
   /** Where the certified, signed PDF is kept. */

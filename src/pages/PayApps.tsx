@@ -15,7 +15,7 @@ import { datedOf, fileApplication, layoutFor, pdfState, sheetOf } from '../lib/p
 import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
 import type { PayText } from '../lib/pdf/payText'
 import { ReadSetup, type Tag } from '../components/ReadSetup'
-import { checkCarry, checkMath, coverOf, issueKey, sheetFromTable, zonesOf, type Rates, type Sheet } from '../lib/payReview'
+import { checkCarry, checkMath, coverOf, headMarks, issueKey, sheetFromTable, zonesOf, type Rates, type Sheet } from '../lib/payReview'
 import { useProject } from '../lib/project'
 import { AgainstTheSchedule, Figure, OneApplication, Retainage } from './PayLedger'
 
@@ -491,6 +491,7 @@ export default function PayApps() {
               rates={ratesOf(openAt)} last={lastOne}
               onChanged={load} onRemoved={() => { setOpen(null); load() }} onBack={() => setOpen(null)} onTrouble={setError}
               onSetup={(pick) => void showWhere(x.app, pick)} settingUp={again === x.app.id}
+              marks={headMarks(apps.filter((y) => y.app.number < x.app.number).sort((a, b) => a.app.number - b.app.number).map((y) => y.app.review ?? y.app.pdf_read?.review))}
               prev={openAt > 0 ? { number: apps[openAt - 1].app.number, go: () => { setOpen(apps[openAt - 1].app.id); setByHand(false) } } : null}
               next={openAt < apps.length - 1 ? { number: apps[openAt + 1].app.number, go: () => { setOpen(apps[openAt + 1].app.id); setByHand(false) } } : null}
               onReplace={(f) => void replaceWith(f, x.app.number)} onByHand={() => setByHand(true)} />

@@ -50,7 +50,7 @@ export function CertifyPdf({ bytes, at, amount, asked, explain, title, onCertify
   const [menu, setMenu] = useState<{ part: Part; x: number; y: number } | null>(null)
   useEffect(() => {
     if (!menu) return
-    const away = (e: Event) => { if (!(e.target as HTMLElement | null)?.closest('.certify-menu')) setMenu(null) }
+    const away = (e: Event) => { const t = e.target as HTMLElement | null; if (t?.closest && !t.closest('.certify-menu')) setMenu(null) }  // (the page itself scrolling is no click away)
     window.addEventListener('pointerdown', away); window.addEventListener('scroll', away, true)
     return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('scroll', away, true) }
   }, [menu])

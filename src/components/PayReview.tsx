@@ -12,7 +12,7 @@ import type { Application } from '../lib/payapps'
 import { loadContract, removeApplication, setReview as keepReview } from '../lib/payappsDb'
 import { datedOf, syncLedger } from '../lib/payFile'
 import {
-  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, issueKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines, zonesOf,
+  billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, headKey, issueKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines, zonesOf,
   type Before, type Issue, type Place, type Rates, type Review, type Sheet, type SheetCol,
 } from '../lib/payReview'
 import type { Project } from '../lib/types'
@@ -25,7 +25,9 @@ import type { Project } from '../lib/types'
  * against what was seen on site; and the amount to certify. Certifying writes the amount, the
  * reviewer's signature and the date on the contractor's own PDF.
  */
-export function PayReview({ project, contractor, app, sheet, source, before, missingBefore, rates, last, onChanged, onRemoved, onBack, onTrouble, onReplace, onByHand, onSetup, settingUp, prev, next }: {
+export function PayReview({ project, contractor, app, sheet, source, before, missingBefore, rates, last, onChanged, onRemoved, onBack, onTrouble, onReplace, onByHand, onSetup, settingUp, marks, prev, next }: {
+  /** Rows made headings or lines on the applications before this one. */
+  marks?: import('../lib/payReview').HeadMarks
   /** Show the app where this contractor's form keeps things — offered only when something about the reading looks off. */
   onSetup?: (pick?: import('./ReadSetup').Tag) => void
   settingUp?: boolean
@@ -65,7 +67,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   // What needs looking at, and what is only worth knowing (no dollar is wrong).
   const inStorage = useMemo(() => storedLines(sheet, before?.sheet), [sheet, before])
   // The sheet's own headings — scopes, change orders — where it has them.
-  const sections = useMemo(() => sectionsOf(sheet), [sheet])
+
   const [openSection, setOpenSection] = useState<number | null>(null)
   // Rows whose scheduled value is new or changed since the application before.
   const changedRows = useMemo(() => new Set([...(changes?.changed.map((c) => c.row) ?? []), ...(changes?.added ?? [])].map((r) => sheet.rows.indexOf(r))), [changes, sheet])
@@ -75,6 +77,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   // (The column, wherever the database has it — an empty one there means no review, not "look beside the PDF".)
   const stored = app.review ?? app.pdf_read?.review ?? {}
   const [review, setReview] = useState<Review>(stored)
+  const sections = useMemo(() => sectionsOf(sheet, { ...marks, ...review.heads }), [sheet, marks, review.heads])
   // Findings the reviewer has set aside as intended stay listed, apart, and are not counted.
   const setAside = new Set(review.ignored ?? [])
   const issues = found.filter((i) => i.kind !== 'note' && !setAside.has(issueKey(i)))
@@ -241,7 +244,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   }
   useEffect(() => {
     if (!menu) return
-    const away = (e: Event) => { if (!(e.target as HTMLElement | null)?.closest('.certify-menu')) setMenu(null) }
+    const away = (e: Event) => { const t = e.target as HTMLElement | null; if (t?.closest && !t.closest('.certify-menu')) setMenu(null) }  // (the page itself scrolling is no click away)
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null) }
     window.addEventListener('pointerdown', away); window.addEventListener('scroll', away, true); window.addEventListener('keydown', key)
     return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('scroll', away, true); window.removeEventListener('keydown', key) }
@@ -275,6 +278,14 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   const tagOf = (w: Asked): import('./ReadSetup').Tag | undefined =>
     w.kind === 'date' ? undefined : w.kind === 'cover' ? (['originalSum', 'changeOrders', 'contractSum', 'completedAndStored', 'retainageTotal', 'earnedLessRetainage', 'previousCertificates', 'due', 'balanceToFinish'].includes(w.key) ? { kind: 'cover', key: w.key as never } : undefined)
       : w.kind === 'total' ? { kind: 'col', key: w.col } : w.col ? { kind: 'col', key: w.col } : undefined
+  /** A row made a heading, or a line again: it organises the sheet and changes no figure. Kept with the review. */
+  async function keepHead(row: number, on: boolean) {
+    const r = sheet.rows[row]
+    if (!r) return
+    const next: Review = { ...review, heads: { ...review.heads, [headKey(r)]: on } }
+    setReview(next)
+    try { await keepReview(app, next); onChanged() } catch (e) { onTrouble(message(e)) }
+  }
   /** A finding set aside as intended, or brought back: kept with the review. */
   async function setAsideIssue(i: Issue, aside: boolean) {
     const key = issueKey(i)
@@ -329,6 +340,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
           {pdfPath && placeOf(menu.what).length > 0 && <button role="menuitem" onClick={() => { const at = placeOf(menu.what); setMenu(null); void show(at[0].page, at) }}>Show where it was read on the PDF</button>}
           {!certified && <button role="menuitem" onClick={() => { setFixing(menu); setMenu(null) }}>{menu.what.kind === 'date' ? 'Set the date…' : menu.what.kind === 'row' && !menu.what.col ? 'Correct this row’s figures…' : 'Correct this figure…'}</button>}
           {!certified && onSetup && tagOf(menu.what) && <button role="menuitem" onClick={() => { const t = tagOf(menu.what); setMenu(null); setShowing(null); onSetup(t) }}>{menu.what.kind === 'cover' ? 'It was read from the wrong place — move it…' : 'The wrong column was read — move it…'}</button>}
+          {menu.what.kind === 'row' && (() => { const row = menu.what.row, is = sectionHead.has(row); return <button role="menuitem" onClick={() => { setMenu(null); void keepHead(row, !is) }}>{is ? 'Make it a line again' : 'Make this a heading'}</button> })()}
           {!certified && isFixed(menu.what) && <button role="menuitem" onClick={() => { putBack(menu.what); setMenu(null) }}>{menu.what.kind === 'date' ? 'Put back the PDF’s date' : 'Put back what the PDF read'}</button>}
           {menu.what.kind === 'date' && certified && <div className="payrev-menu-title muted">Uncertify to change the date.</div>}
           {pdfPath && !placeOf(menu.what).length && certified && <div className="payrev-menu-title muted">Where it was read wasn’t kept.</div>}
@@ -586,7 +598,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
           <div className="payrev-sections" data-help="pay-sections">
             {sections.map((sec, k) => {
               const pct = sec.scheduled > 0 ? (sec.toDate / sec.scheduled) * 100 : 0
-              const now = billed.filter((p) => sec.rows.includes(p.index)).reduce((n, p) => n + p.asked, 0)
+              const now = billed.filter((p) => sec.rows.includes(p.index) || p.index === sec.heading).reduce((n, p) => n + p.asked, 0)
               const was = sec.scheduled > 0 ? ((sec.toDate - now) / sec.scheduled) * 100 : 0
               const isOpen = openSection === k
               return (
@@ -628,10 +640,20 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
               </tr></thead>
               <tbody>
                 {sheet.rows.map((r, i) => sectionHead.has(i) ? (
-                  <tr key={i} className="payrev-sheet-head">
+                  !r.C && !r.D && !r.E && !r.F && !r.G ? (
+                  <tr key={i} data-row={i} className="payrev-sheet-head">
                     <td className="mono payrev-item">{r.item}</td>
                     <td colSpan={9}>{r.name}{(() => { const sec = sections.find((x) => x.heading === i); return sec && sec.scheduled > 0 ? <span className="muted"> — {money(sec.toDate)} of {money(sec.scheduled)}, {percent(Math.round((sec.toDate / sec.scheduled) * 1000) / 10)}</span> : null })()}</td>
                   </tr>
+                  ) : (
+                  // A heading with figures of its own: they show, and count, as any line's do.
+                  <tr key={i} data-row={i} className="payrev-sheet-head">
+                    <td className="mono payrev-item">{r.item}</td><td className="payrev-name">{r.name}</td>
+                    {(['C', 'D', 'E', 'F', 'G'] as const).map((c) => { const f = fx(fixKey.cell(r, c)); return <td key={c} className={`right mono ${f.className ?? ''}`} title={f.title} data-fig={`cell:${i}:${c}`}><Money n={r[c]} /></td> })}
+                    <td className="right mono">{r.C > 0 ? percent((r.G / r.C) * 100) : '—'}</td>
+                    <td className="right mono"><Money n={r.H} /></td><td className="right mono">{r.I != null ? <Money n={r.I} /> : '—'}</td>
+                  </tr>
+                  )
                 ) : (
                   <tr key={i} data-row={i} className={`${flagged.has(i) ? 'flagged' : ''}${r.E || r.F ? ' moved' : ''}${changedRows.has(i) ? ' changed' : ''}`}
                     title={changedRows.has(i) && before ? `Scheduled value new or changed since Application ${before.number}` : undefined}>

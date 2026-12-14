@@ -1,6 +1,6 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, pairRows, rowKey, scheduleChanges, scheduleName, sectionsOf, sheetFromTable, withFixes, zonesOf, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, headKey, headMarks, pairRows, rowKey, scheduleChanges, scheduleName, sectionsOf, sheetFromTable, withFixes, zonesOf, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
 import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
@@ -160,6 +160,23 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
   assert.deepEqual(sectionsOf(s).map((x) => [x.name, x.heading, x.rows, x.scheduled, x.toDate]),
     [['Tie-in', 0, [1, 2, 3], 150, 125], ['Balance of Work', 4, [5, 6, 7], 700, 100], ['PR 001', 8, [9], 80, 40], ['CO 002', null, [10, 11], 40, 10]])
   assert.deepEqual(sectionsOf(one), [], 'a plain sheet has no sections')
+  // A row made a heading by hand: it keeps its figures, counts them in its section, and the rows before it are a section of their own.
+  {
+    const row = (item: string | null, name: string, C: number, G = 0, id?: string): SheetRow => ({ item, name, C, D: G, E: 0, F: 0, G, H: C - G, ...(id ? { id } : {}) })
+    const plain: Sheet = { rows: [row('1', 'General Conditions', 1000, 400), row('2', 'Sitework', 2000, 0), row(null, 'Change Order 00 I', 500, 0, 'co1'), row('80', 'Added door', 300, 100)] }
+    assert.deepEqual(sectionsOf(plain), [])
+    assert.equal(headKey(plain.rows[2]), 'id:co1')
+    const marked = sectionsOf(plain, { 'id:co1': true })
+    assert.deepEqual(marked.map((x) => [x.name, x.heading, x.rows, x.scheduled, x.toDate]), [['', null, [0, 1], 3000, 400], ['Change Order 00 I', 2, [3], 800, 100]])
+    // The last row of a sheet made a heading, with nothing under it, is still one.
+    assert.deepEqual(sectionsOf({ rows: plain.rows.slice(0, 3) }, { 'id:co1': true }).map((x) => [x.name, x.heading, x.scheduled]), [['', null, 3000], ['Change Order 00 I', 2, 500]])
+    // A heading the sheet suggests, made a line again.
+    const auto: Sheet = { rows: [row('1', 'General Conditions', 1000), row(null, 'CO 001', 0), row('2', 'Added door', 300)] }
+    assert.equal(sectionsOf(auto).length, 2)
+    assert.deepEqual(sectionsOf(auto, { [headKey(auto.rows[1])]: false }), [])
+    // Marks carry from the applications before, the latest word standing.
+    assert.deepEqual(headMarks([{ heads: { a: true, b: true } }, undefined, { heads: { b: false } }]), { a: true, b: false })
+  }
 }
 // Figures corrected by hand stand in place of what was read, and say what they took the place of.
 {
