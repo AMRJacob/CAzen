@@ -62,6 +62,7 @@ export async function weatherAt(
   if (lat == null || lon == null) return null
   const ageDays = (Date.now() - when.getTime()) / 86_400_000
   if (ageDays > 6.5 || ageDays < -0.5) return null // outside what observations cover
+  let half: string[] | undefined
 
   try {
     const stations = await stationsNear(lat, lon, signal)
@@ -80,14 +81,20 @@ export async function weatherAt(
       })).filter((o: Observation) => o.time && (o.text || o.tempF != null))
       if (!rows.length) continue
 
-      // Closest to the time of the visit.
-      rows.sort((a, b) => Math.abs(+new Date(a.time) - +when) - Math.abs(+new Date(b.time) - +when))
-      const best = rows[0]
-      const parts = [best.text, best.tempF == null ? '' : temperatureBand(best.tempF)].filter(Boolean)
+      // Closest to the time of the visit, conditions and temperature each from the nearest reading
+      // that has it: a station's report can carry one without the other (Jacob, 12/14: an OAC
+      // meeting's weather came back "Mostly Cloudy" with no temperature).
+      const near = (ok: (o: Observation) => boolean) => rows.filter(ok)
+        .sort((a, b) => Math.abs(+new Date(a.time) - +when) - Math.abs(+new Date(b.time) - +when))[0]
+      const sky = near((o) => !!o.text), temp = near((o) => o.tempF != null)
+      const parts = [sky?.text ?? '', temp?.tempF == null ? '' : temperatureBand(temp.tempF)].filter(Boolean)
+      // A station with only half of it: the next one may have both.
+      if (parts.length === 1 && id !== stations[stations.length - 1]) { half ??= parts; continue }
       if (parts.length) return parts.join(', ')
     }
+    if (half) return half.join(', ')
   } catch {
-    return null // a field report is not worth blocking on the weather
+    return half ? half.join(', ') : null // a field report is not worth blocking on the weather
   }
   return null
 }

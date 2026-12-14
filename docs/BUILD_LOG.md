@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-14 — Weather keeps its temperature
+
+Today's OAC meeting page got "Mostly Cloudy" with no temperature, and 11/30's got "Mid 50s°F" with no sky. Both came from taking everything from the single station reading nearest the meeting time, which can carry one without the other. Now the conditions come from the nearest reading that has them and the temperature from the nearest that has it, within the same ±90 minutes. A station with only half of it passes to the next station. If no station has both, the half that was found is kept rather than nothing. Check: `checks/weather.test.ts`.
+
+---
+
 ## 2026-12-14 — Camera on site: zoom, the wide lens, way up; Rotate; Remove asks
 
 From Jacob's day on site with an iPhone:

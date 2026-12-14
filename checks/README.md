@@ -101,3 +101,4 @@ Needs Python Playwright and Chrome. Screenshots are written beside the scripts a
 - `t_nozoom.py` — touch screens: no box under 16px on the punch list or in the photo window (12/3)
 - `t_handrows.py` / `handrows.test.ts` — photo table: drag photos between rows, new rows, row heights; PDF follows (12/3)
 - `t_camera.py` / `cameraturn.test.ts` — camera: pinch and lens buttons, sideways shots turned upright, Rotate, Remove asks (12/14)
+- `weather.test.ts` — weather: conditions and temperature each from the nearest reading that has it (12/14)
