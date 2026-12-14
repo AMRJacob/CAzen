@@ -25,13 +25,13 @@ with sync_playwright() as p:
         print(f'{name}: shutter → photo window {s} s | caption box focused:',pg.evaluate("document.activeElement && document.activeElement.placeholder"),
               '| Done beside it:',pg.locator('.nb-light-done').count())
         vw=pg.evaluate("[document.querySelector('.nb-light-in').getBoundingClientRect().right, innerWidth]")
-        print('  window within the screen:',vw[0]<=vw[1],vw,'| buttons:',pg.locator('.nb-light-foot button').all_inner_texts(),'| circle menu shown:',pg.locator('.phone-nav').is_visible() if pg.locator('.phone-nav').count() else False)
+        print('  window within the screen:',vw[0]<=vw[1],vw,'| buttons:',pg.locator('.nb-light-foot button').evaluate_all("bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText)"),'| circle menu shown:',pg.locator('.phone-nav').is_visible() if pg.locator('.phone-nav').count() else False)
         pg.screenshot(path='/tmp/pq_view.png')
         pg.locator('.photo-viewer input').fill('Cracked tile')
         if name.startswith('weak'):
             old=pg.evaluate("document.querySelector('.photo-viewer img') && document.querySelector('.photo-viewer img').src")
             n0=pg.evaluate("document.querySelectorAll('.pb-qphoto, .pb-with-photos img, .pb-qp img').length")
-            pg.locator('.nb-light-foot button:has-text("Retake")').tap(); pg.wait_for_selector('.cam'); print('  Retake opens the camera:',True,'| photo window put away:',pg.locator('.photo-viewer').count()==0)
+            pg.locator('.nb-light-foot button[aria-label="Retake"]').tap(); pg.wait_for_selector('.cam'); print('  Retake opens the camera:',True,'| photo window put away:',pg.locator('.photo-viewer').count()==0)
             pg.wait_for_function('document.querySelector(".cam-video").readyState>=2'); pg.locator('.cam-shutter').tap(); pg.wait_for_selector('.photo-viewer'); pg.wait_for_timeout(300)
             print('  after the retake: caption carried',pg.locator('.photo-viewer input').input_value(),'| photos waiting on the item (was 1):',pg.locator('.pb-with-photo').count())
         pg.locator('.nb-light-done').tap(); pg.wait_for_timeout(300)

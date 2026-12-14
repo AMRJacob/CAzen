@@ -5078,3 +5078,18 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .photo-ask span { font-weight: 600; margin-right: auto; color: #fff; }
 .photo-ask button { flex: 0 0 auto; }
 .photo-ask button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+/* Photo window: buttons as pictures, and the photograph's own menu (12/14). */
+.photo-icons { justify-content: center; gap: 10px; }
+.photo-icons > button { width: 52px; height: 44px; min-width: 0; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.photo-icons > button.drawn svg { color: #ffd60a; }
+.photo-icons > button.turning svg { animation: photo-turn 0.8s linear infinite; }
+@keyframes photo-turn { to { transform: rotate(360deg); } }
+.photo-icons > button.photo-x svg { color: #e5483b; }
+.photo-icons > button.photo-ok { flex: 0 0 auto; width: 64px; }
+.photo-icons > button.photo-ok svg { color: #2f9e55; }
+.photo-icons > span { margin-right: auto; }
+.nb-light-img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.photo-menu-off { position: fixed; inset: 0; z-index: 40; }
+.photo-menu { position: fixed; z-index: 41; min-width: 170px; }
+.photo-said { position: absolute; left: 50%; transform: translateX(-50%); top: 14px; background: rgba(0,0,0,.75); color: #fff; padding: 6px 12px; border-radius: 14px; font-size: 13px; z-index: 42; pointer-events: none; }

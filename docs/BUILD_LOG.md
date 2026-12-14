@@ -11,6 +11,14 @@ from it.
 
 ---
 
+## 2026-12-14 — Photo window: buttons as pictures; the photograph's menu
+
+- The photo window's buttons are pictures (Jacob): a pencil (Draw on it; yellow once drawn on), a camera (Retake), a clockwise circular arrow (Rotate, spinning while it works), a red × (Remove, which still asks), and a green tick in a box (Done). Each keeps its name as its label and tooltip.
+- **Make cover** has moved off the buttons onto the photograph's own menu: right-click, or a long press on a phone or tablet. The menu also has **Copy**, which puts the photograph, with any drawing on it, on the clipboard as a picture. The picture is handed to the clipboard as a promise, so Safari accepts it within the tap. The page's cover shows as "The cover photograph", greyed out. The finger lifting after a long press doesn't close the menu; a tap elsewhere or Escape does. The phone's own long-press callout on the picture is off.
+- Checks updated to find the buttons by label; `t_drawon.py` and `t_camera.py` cover the menu (right-click, long press, Copy to the clipboard, cover).
+
+---
+
 ## 2026-12-14 — Weather keeps its temperature
 
 Today's OAC meeting page got "Mostly Cloudy" with no temperature, and 11/30's got "Mid 50s°F" with no sky. Both came from taking everything from the single station reading nearest the meeting time, which can carry one without the other. Now the conditions come from the nearest reading that has them and the temperature from the nearest that has it, within the same ±90 minutes. A station with only half of it passes to the next station. If no station has both, the half that was found is kept rather than nothing. Check: `checks/weather.test.ts`.
