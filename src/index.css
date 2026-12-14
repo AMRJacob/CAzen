@@ -5093,3 +5093,10 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .photo-menu-off { position: fixed; inset: 0; z-index: 40; }
 .photo-menu { position: fixed; z-index: 41; min-width: 170px; }
 .photo-said { position: absolute; left: 50%; transform: translateX(-50%); top: 14px; background: rgba(0,0,0,.75); color: #fff; padding: 6px 12px; border-radius: 14px; font-size: 13px; z-index: 42; pointer-events: none; }
+
+/* Documentation photos dragged into order (12/14). */
+.nb-gallery { position: relative; }
+.nb-shot { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nb-shot.lifted { opacity: .35; }
+.nb-gallery.dragging .nb-shot { cursor: grabbing; }
+.nb-shot-bar { position: absolute; width: 3px; border-radius: 2px; background: var(--moss); pointer-events: none; z-index: 2; }

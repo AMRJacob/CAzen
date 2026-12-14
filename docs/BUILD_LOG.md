@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-14 — Documentation photos dragged into order
+
+A field notes page's documentation photos can be dragged into a different order (Jacob). A mouse drags at once. A finger or pencil holds still 0.3 s first, so a swipe over the photos still scrolls. While dragging, a green bar shows where the photo will land and a small copy follows the pointer. The order is saved to the page (`photos`), which is also the order the field report's photo table starts from. A click that ends a drag doesn't open the photo; a plain click does. The helper (`src/components/DragOrder.tsx`: `useDragOrder`, `placedAt`) works for any list of things marked `data-order`. Checks: `checks/dragorder.test.ts`, `checks/t_dragphotos.py` (computer and phone).
+
+---
+
 ## 2026-12-14 — Photo window: buttons as pictures; the photograph's menu
 
 - The photo window's buttons are pictures (Jacob): a pencil (Draw on it; yellow once drawn on), a camera (Retake), a clockwise circular arrow (Rotate, spinning while it works), a red × (Remove, which still asks), and a green tick in a box (Done). Each keeps its name as its label and tooltip.

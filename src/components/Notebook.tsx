@@ -43,6 +43,7 @@ import {
 } from '../lib/visits'
 import { addPerson, asLine, setPerson, linesOf, listPeople, listPeopleElsewhere, nameIn, type Person } from '../lib/people'
 import { metresBetween, placeAt, weatherAt } from '../lib/weather'
+import { useDragOrder } from './DragOrder'
 import { readPref } from '../lib/prefs'
 import { useAuth } from '../lib/auth'
 import { useFirm } from '../lib/firm'
@@ -801,6 +802,8 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const [viewing, setViewing] = useState<{ path: string; fresh: boolean } | null>(null)
   const retaking = useRef<{ path: string; caption: string } | null>(null)
   const [recovering, setRecovering] = useState(false)
+  // Documentation photos put in order by dragging (Jacob, 12/14).
+  const shots = useDragOrder(page.photos, (photos) => change({ photos }))
   /** The observation being written or changed, in the same form the sheets and the list use. */
   const [observing, setObserving] = useState<Observation | 'new' | null>(null)
   /** The shape of the sketch's frame, so the still fills it instead of sitting in a letterbox. */
@@ -1217,14 +1220,18 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
               onAdd={(paths) => { setRecovering(false); change({ photos: [...page.photos, ...paths.filter((x) => !page.photos.includes(x))] }) }} />
           )}
           {!page.photos.length ? <p className="nb-none">None yet.</p> : (
-            <div className="nb-gallery">
+            <div className={`nb-gallery${shots.drag ? ' dragging' : ''}`} ref={shots.host}>
               {page.photos.map((p) => (
-                <button key={p} className={`nb-shot${cover === p ? ' cover' : ''}`} onClick={() => setViewing({ path: p, fresh: false })}
-                  aria-label={label(p) || 'Photograph'}>
+                <button key={p} data-order={p} className={`nb-shot${cover === p ? ' cover' : ''}${shots.drag?.id === p ? ' lifted' : ''}`}
+                  onClick={() => { if (!shots.wasDrag()) setViewing({ path: p, fresh: false }) }}
+                  onPointerDown={(e) => shots.start(e, p)} onDragStart={(e) => e.preventDefault()}
+                  aria-label={label(p) || 'Photograph'} title="Click to open · drag to move">
                   <Thumb project={project} path={p} />
                   {label(p) && <span className="nb-shot-label">{label(p)}</span>}
                 </button>
               ))}
+              {(() => { const b = shots.bar(); return b && <span className="nb-shot-bar" style={b} /> })()}
+              {shots.drag?.img && <img className="psheet-ghost" src={shots.drag.img} alt="" style={{ left: shots.drag.x, top: shots.drag.y }} />}
             </div>
           )}
         </section>
