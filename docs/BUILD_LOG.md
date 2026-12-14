@@ -11,6 +11,17 @@ from it.
 
 ---
 
+## 2026-12-14 — Camera on site: zoom, the wide lens, way up; Rotate; Remove asks
+
+From Jacob's day on site with an iPhone:
+- **Pinch to zoom, and lens buttons.** CAzen's camera reads the camera's zoom range (`getCapabilities().zoom`) and zooms the lens itself (`applyConstraints({ advanced: [{ zoom }] })`), so pinching and the buttons (.5, 1, 2, 3, as far as the camera reaches) change the lens. On iPhones with an ultra-wide, Safari's rear camera is the combined camera, where zoom 1 is the standard view and lower is the ultra-wide (WebKit bugs 253186, 253646), so .5 is the wide-angle lens. A camera with no zoom setting is zoomed by cropping the middle (to 5×). The button for the lens in use shows the zoom as it stands.
+- **Photographs upright however the phone is held.** The phone's tilt (DeviceOrientation β/γ, which iOS reports to the standard: WebKit bug 137134) says which edge is down at the shutter. The picture is turned that far, less whatever the page itself has turned, so a sideways photograph with rotation lock on comes out upright. iOS asks once for motion access, from the camera button's tap. Flat on its back (floor or ceiling), it keeps the last way it was held. Helpers in `src/lib/cameraTurn.ts`.
+- **Rotate** in the photo window turns a photograph a quarter clockwise. It's kept as a new photograph in the old one's place (`turnPhoto`), with the caption, cover, and who took it and when. Not offered once a photograph has a drawing on it, since the drawing would no longer line up.
+- **Remove asks first**: "Remove this photograph?" Keep it / Remove.
+- Checks: `checks/cameraturn.test.ts`, `checks/t_camera.py` (an iPhone with Chrome's fake camera: crop zoom, a stand-in lens zoom of 0.5–10× with pinch, a sideways shot turned upright, Rotate, Remove asking).
+
+---
+
 # Checkpoint — 2026-12-03, 15:37 CST (the phone circle rises for the keyboard only)
 
 Jacob, 15:36: on the iPhone Duo, after unfolding (changing the screen size), the circle menu

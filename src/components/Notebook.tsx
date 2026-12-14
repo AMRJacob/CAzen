@@ -1335,6 +1335,10 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             change({ photos: page.photos.filter((x) => x !== p), photo_labels: next })
           }}
           onRetake={(p, caption) => { retaking.current = { path: p, caption }; setViewing(null); takePhoto(camera.current, (f) => void taken(f)) }}
+          onReplace={(p, next, caption) => {
+            const labels = { ...(page.photo_labels ?? {}) }; delete labels[p]; if (caption) labels[next] = caption
+            change({ photos: page.photos.map((x) => (x === p ? next : x)), photo_labels: labels, ...(cover === p ? { cover_photo: next } : {}) })
+          }}
           cover={{ on: cover === viewing.path, set: () => change({ cover_photo: viewing.path }) }} />
       )}
 

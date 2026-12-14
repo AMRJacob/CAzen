@@ -5067,3 +5067,14 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .payrev-ignored > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .payrev-issues li.ignored { background: transparent; border-left-color: var(--line); color: var(--muted); }
 .pay-again { display: flex; gap: 18px; justify-content: flex-end; margin: 8px 4px 0; font-size: 13px; }
+
+/* Camera: pinch and lens buttons (12/14). */
+.cam-view { flex: 1; min-height: 0; overflow: hidden; display: flex; touch-action: none; }
+.cam-view .cam-video { flex: 1; transform-origin: center; }
+.cam-zoom { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(118px + env(safe-area-inset-bottom)); display: flex; gap: 8px; padding: 4px; border-radius: 22px; background: rgba(0,0,0,.35); }
+.cam-zoom button { min-width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(40,40,40,.75); color: #fff; font-size: 12px; font-weight: 600; padding: 0 6px; }
+.cam-zoom button.on { color: #ffd60a; min-width: 44px; height: 44px; margin: -4px 0; font-size: 13px; }
+.photo-ask { gap: 8px; align-items: center; justify-content: center; padding: 8px 10px; background: #3b2220; border: 1px solid #a2463b; border-radius: 10px; color: #fff; }
+.photo-ask span { font-weight: 600; margin-right: auto; color: #fff; }
+.photo-ask button { flex: 0 0 auto; }
+.photo-ask button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }

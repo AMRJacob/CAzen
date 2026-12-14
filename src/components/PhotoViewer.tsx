@@ -4,7 +4,7 @@ import { NotePad, PadStill } from './NotePad'
 import { ZoomPhoto } from './ZoomPhoto'
 import { isPicture, listMarks, newPad, setPad, type NotePad as Pad, type PadMark } from '../lib/pads'
 import { forgetPhotoPads, PHOTO_PAD, photoPadsOf } from '../lib/photoInk'
-import { photoUrl } from '../lib/photos'
+import { photoUrl, turnPhoto } from '../lib/photos'
 import { message } from '../lib/errors'
 import type { ProjectStore } from '../lib/files'
 
@@ -69,7 +69,9 @@ function usePhone(): boolean {
   return on
 }
 
-export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo, onClose, onRemove, onRetake, day, cover }: {
+export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo, onClose, onRemove, onRetake, onReplace, day, cover }: {
+  /** A turned copy takes this photograph's place, caption and all (12/14). */
+  onReplace?: (path: string, next: string, caption: string) => void
   /** Take this photograph again: the camera opens, and the new one takes its place once it is kept (12/3). */
   onRetake?: (path: string, caption: string) => void
   project: ProjectStore
@@ -95,9 +97,25 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
   const captionBox = useRef<HTMLInputElement | null>(null)
   // Put back square when the window closes, should anything have panned the page sideways under it (12/3).
   useEffect(() => () => { if (window.scrollX) window.scrollTo(0, window.scrollY) }, [])
+  const [asking, setAsking] = useState(false)
+  const [turning, setTurning] = useState(false)
+  // A different photograph: no question left standing from the last.
+  useEffect(() => { setAsking(false) }, [path])
   const at = paths.indexOf(path)
+  // Turned a quarter clockwise, as a new photograph in its place (Jacob, 12/14).
+  async function turn() {
+    if (!onReplace || turning) return
+    const caption = (captionBox.current?.value ?? label(path)).trim()
+    setTurning(true)
+    try {
+      const next = await turnPhoto(project, path)
+      onReplace(path, next, caption)
+      onGo(next)
+    } catch (e) { setTrouble(message(e)) } finally { setTurning(false) }
+  }
   const remove = () => {
     if (!onRemove) return
+    setAsking(false)
     const rest = paths.filter((x) => x !== path)
     onRemove(path)
     const go = rest[Math.min(at, rest.length - 1)]
@@ -149,12 +167,26 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
             onBlur={(e) => { if (e.target.value.trim() !== label(path)) onLabel(path, e.target.value) }} />
           <button disabled={at >= paths.length - 1} onClick={() => onGo(paths[at + 1])} aria-label="Next photograph">›</button>
         </div>
+        {/* Remove asks first (Jacob, 12/14: one stray tap took a photograph away). */}
+        {asking && (
+          <div className="nb-light-row photo-ask" role="alertdialog" aria-label="Remove this photograph?">
+            <span>Remove this photograph?</span>
+            <button onClick={() => setAsking(false)} autoFocus>Keep it</button>
+            <button className="danger" onClick={remove}>Remove</button>
+          </div>
+        )}
         {/* Draw on it, Retake, Remove, Done — plain buttons on every screen (Jacob, 12/3), not the circle menu. */}
         <div className="nb-light-row nb-light-foot">
           {!phone && <span>{at + 1} of {paths.length}</span>}
           <button onClick={() => void draw()}>{pads[path] ? 'Draw again' : 'Draw on it'}</button>
           {onRetake && <button onClick={() => { keepCaption(); onRetake(path, captionBox.current?.value.trim() ?? label(path)) }}>Retake</button>}
-          {onRemove && <button onClick={remove}>Remove</button>}
+          {onReplace && (
+            <button onClick={() => void turn()} disabled={turning || !!pads[path]}
+              title={pads[path] ? 'A photograph with a drawing on it keeps its way up' : 'Turn a quarter clockwise'}>
+              {turning ? 'Turning…' : 'Rotate'}
+            </button>
+          )}
+          {onRemove && <button onClick={() => setAsking(true)}>Remove</button>}
           {cover && <button className={cover.on ? 'on' : ''} onClick={cover.set} disabled={cover.on}>{cover.on ? 'Cover' : 'Make cover'}</button>}
           <button className="nb-light-done" onClick={() => { keepCaption(); onClose() }}>Done</button>
         </div>

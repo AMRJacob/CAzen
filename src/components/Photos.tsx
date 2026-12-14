@@ -109,7 +109,11 @@ export function Photos({ project, paths, about, editable, onChange, onTrouble, c
         <PhotoViewer project={project} paths={paths} path={viewing.path} fresh={viewing.fresh} day={day ?? new Date().toISOString().slice(0, 10)}
           label={label} onLabel={onLabels ? setLabel : () => {}} onGo={(p) => setViewing({ path: p, fresh: false })} onClose={() => setViewing(null)}
           onRemove={editable ? (p) => { onChange(paths.filter((x) => x !== p)); if (labels?.[p] && onLabels) { const n = { ...labels }; delete n[p]; onLabels(n) } } : undefined} 
-          onRetake={editable ? (p, caption) => { retaking.current = { path: p, caption }; setViewing(null); takePhoto(input.current, (f) => void take(f)) } : undefined} />
+          onRetake={editable ? (p, caption) => { retaking.current = { path: p, caption }; setViewing(null); takePhoto(input.current, (f) => void take(f)) } : undefined}
+          onReplace={editable ? (p, next, caption) => {
+            onChange(paths.map((x) => (x === p ? next : x)))
+            if (onLabels) { const n = { ...(labels ?? {}) }; delete n[p]; if (caption) n[next] = caption; onLabels(n) }
+          } : undefined} />
       )}
       <input ref={input} type="file" accept="image/*" capture="environment" hidden
         onChange={(e) => void take(e.target.files)} />

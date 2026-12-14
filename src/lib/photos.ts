@@ -1,7 +1,7 @@
 import { plannedPath, putFile, readFile, SECTIONS, type ProjectStore } from './files'
 import { queue } from './offline/outbox'
 import { cacheFile, fileFromCache } from './offline/store'
-import { exifTakenAt, recordPhoto } from './photoInfo'
+import { exifTakenAt, originOf, recordPhoto } from './photoInfo'
 
 /**
  * Photographs taken on site.
@@ -102,4 +102,30 @@ export async function photoUrl(project: ProjectStore, path: string): Promise<str
   if (cached) return URL.createObjectURL(cached)
   const bytes = await readFile(project, path)
   return URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/jpeg' }))
+}
+
+/**
+ * A photograph turned a quarter clockwise, kept as a new photograph to take the old one's place
+ * (Jacob, 12/14: "I need the ability to rotate an image after it's taken"). It keeps the original's
+ * name and who took it when, so it sorts and reads as the same photograph.
+ */
+export async function turnPhoto(project: ProjectStore, path: string): Promise<string> {
+  const cached = await fileFromCache(path).catch(() => null)
+  const blob = cached ?? new Blob([await readFile(project, path) as BlobPart], { type: 'image/jpeg' })
+  const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' })
+  const c = document.createElement('canvas')
+  c.width = bitmap.height; c.height = bitmap.width
+  const g = c.getContext('2d')
+  if (!g) throw new Error('This browser will not turn images.')
+  g.translate(c.width, 0)
+  g.rotate(Math.PI / 2)
+  g.drawImage(bitmap, 0, 0)
+  bitmap.close?.()
+  const turned = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.92))
+  if (!turned) throw new Error('This browser will not turn images.')
+  // What it belongs to, from its own name ("Field report 20261214-101500 abc.jpg" → "Field report").
+  const name = path.split('/').pop() ?? ''
+  const about = name.replace(/ \d{8}-\d{6}.*$/, '') || 'Photo'
+  const from = await originOf(path).catch(() => ({ takenAt: null, byName: null }))
+  return keepPhoto(project, turned, about, 1, from)
 }

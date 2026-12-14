@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { turnFromTilt, turnNeeded, zoomStops } from './cameraTurn'
 
 /**
  * Taking a photograph with the rear camera (Jacob, 12/3: on an Android phone the photo tool
@@ -31,6 +32,8 @@ export const wantsInAppCamera = () =>
 /** Open the rear camera: CAzen's own screen on Android, the input (the phone's camera) elsewhere. */
 export function takePhoto(input: HTMLInputElement | null, onFiles: (files: FileList) => void) {
   if (!wantsInAppCamera()) { input?.click(); return }
+  // iOS asks once before a page may read how the phone is held, and only from a tap: this is the tap.
+  askForTilt()
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -65,18 +68,45 @@ async function rearStream(): Promise<MediaStream> {
   }
 }
 
+/** Leave to read the phone's tilt (iOS asks; elsewhere it is simply there). */
+function askForTilt() {
+  const ask = (window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined)?.requestPermission
+  if (typeof ask === 'function') void ask.call(window.DeviceOrientationEvent).catch(() => {})
+}
+
+/** The page's own turn, in degrees clockwise. */
+const screenAngle = () => screen.orientation?.angle ?? ((((window as unknown as { orientation?: number }).orientation ?? 0) + 360) % 360)
+
+/** Zoom by the lens where the camera offers it (iPhone: 0.5× is the ultra-wide), else by cropping. */
+interface Zoom { lens: boolean; min: number; max: number }
+const DIGITAL: Zoom = { lens: false, min: 1, max: 5 }
+
 function CameraScreen({ onShot, onClose, onFallback }: { onShot: (f: FileList) => void; onClose: () => void; onFallback: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
   const stream = useRef<MediaStream | null>(null)
   const [ready, setReady] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [flash, setFlash] = useState(false)
+  // Pinching and the lens buttons (Jacob, 12/14: no pinch to zoom, and no wide-angle lens).
+  const [range, setRange] = useState<Zoom>(DIGITAL)
+  const [zoom, setZoomNow] = useState(1)
+  const zoomRef = useRef(1)
+  const applying = useRef<{ busy: boolean; next: number | null }>({ busy: false, next: null })
+  // How the phone is held, kept as it changes, read at the shutter (12/14: not turned every time).
+  const held = useRef<0 | 90 | 180 | 270>(0)
 
   useEffect(() => {
     let live = true
     rearStream().then((s) => {
       if (!live) { s.getTracks().forEach((t) => t.stop()); return }
       stream.current = s
+      const track = s.getVideoTracks()[0]
+      const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number } }
+      if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+        setRange({ lens: true, min: caps.zoom.min, max: Math.min(caps.zoom.max, 10) })
+        const now = (track.getSettings() as { zoom?: number }).zoom ?? 1
+        zoomRef.current = now; setZoomNow(now)
+      }
       const v = video.current
       if (v) { v.srcObject = s; void v.play().catch(() => {}) }
     }).catch((e) => {
@@ -88,22 +118,75 @@ function CameraScreen({ onShot, onClose, onFallback }: { onShot: (f: FileList) =
     })
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', key)
+    const tilt = (e: DeviceOrientationEvent) => {
+      if (e.beta == null || e.gamma == null) return
+      const t = turnFromTilt(e.beta, e.gamma)
+      if (t != null) held.current = t
+    }
+    window.addEventListener('deviceorientation', tilt)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       live = false
       stream.current?.getTracks().forEach((t) => t.stop())
       window.removeEventListener('keydown', key)
+      window.removeEventListener('deviceorientation', tilt)
       document.body.style.overflow = prev
     }
   }, [onClose])
 
+  // The lens is asked for one zoom at a time; pinching faster than it answers keeps only the latest.
+  function setZoom(z: number) {
+    const v = Math.min(range.max, Math.max(range.min, z))
+    zoomRef.current = v; setZoomNow(v)
+    if (!range.lens) return
+    const a = applying.current
+    a.next = v
+    if (a.busy) return
+    const track = stream.current?.getVideoTracks()[0]
+    if (!track) return
+    const run = () => {
+      const want = a.next; a.next = null
+      if (want == null) { a.busy = false; return }
+      a.busy = true
+      track.applyConstraints({ advanced: [{ zoom: want } as MediaTrackConstraintSet] })
+        .catch(() => track.applyConstraints({ zoom: want } as MediaTrackConstraints).catch(() => {}))
+        .finally(run)
+    }
+    run()
+  }
+
+  // Two fingers apart and together, anywhere on the picture.
+  const touches = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ gap: number; from: number } | null>(null)
+  const gapOf = () => { const [a, b] = [...touches.current.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
+  const down = (e: React.PointerEvent) => {
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (touches.current.size === 2) pinch.current = { gap: gapOf(), from: zoomRef.current }
+  }
+  const move = (e: React.PointerEvent) => {
+    if (!touches.current.has(e.pointerId)) return
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pinch.current && touches.current.size === 2) setZoom(pinch.current.from * gapOf() / Math.max(1, pinch.current.gap))
+  }
+  const up = (e: React.PointerEvent) => { touches.current.delete(e.pointerId); if (touches.current.size < 2) pinch.current = null }
+
   const shoot = () => {
     const v = video.current
     if (!v || !v.videoWidth) return
+    // Zoomed by cropping: the middle of the picture, as the screen shows it.
+    const crop = range.lens ? 1 : zoomRef.current
+    const sw = Math.round(v.videoWidth / crop), sh = Math.round(v.videoHeight / crop)
+    const sx = Math.round((v.videoWidth - sw) / 2), sy = Math.round((v.videoHeight - sh) / 2)
+    // Turned upright by how the phone was held, less what the page had turned already.
+    const turn = turnNeeded(held.current, screenAngle())
     const c = document.createElement('canvas')
-    c.width = v.videoWidth; c.height = v.videoHeight
-    c.getContext('2d')!.drawImage(v, 0, 0)
+    const side = turn === 90 || turn === 270
+    c.width = side ? sh : sw; c.height = side ? sw : sh
+    const g = c.getContext('2d')!
+    g.translate(c.width / 2, c.height / 2)
+    g.rotate((turn * Math.PI) / 180)
+    g.drawImage(v, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh)
     setFlash(true)
     c.toBlob((b) => {
       if (!b) { setTrouble('The photograph couldn’t be kept.'); return }
@@ -115,9 +198,28 @@ function CameraScreen({ onShot, onClose, onFallback }: { onShot: (f: FileList) =
     }, 'image/jpeg', 0.92)
   }
 
+  const stops = range.lens ? zoomStops(range.min, range.max) : [1, 2, 3]
+  const shown = (z: number) => (z < 1 ? `.${Math.round(z * 10)}` : `${Math.round(z * 10) / 10}`)
+
   return (
     <div className="cam" role="dialog" aria-label="Camera">
-      <video ref={video} className="cam-video" playsInline muted autoPlay onPlaying={() => setReady(true)} />
+      <div className="cam-view" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <video ref={video} className="cam-video" playsInline muted autoPlay onPlaying={() => setReady(true)}
+          style={range.lens || zoom === 1 ? undefined : { transform: `scale(${zoom})` }} />
+      </div>
+      {ready && !trouble && (
+        <div className="cam-zoom" role="group" aria-label="Zoom">
+          {stops.map((z) => {
+            // The button for the lens in use carries the zoom as it stands (".7×", "1.4×").
+            const near = z === [...stops].reverse().find((t) => t <= zoom + 0.01)
+            return (
+              <button key={z} type="button" className={near ? 'on' : ''} aria-pressed={near} onClick={() => setZoom(z)}>
+                {near ? `${shown(zoom)}×` : shown(z)}
+              </button>
+            )
+          })}
+        </div>
+      )}
       {flash && <div className="cam-flash" aria-hidden="true" />}
       {trouble && (
         <div className="cam-trouble">

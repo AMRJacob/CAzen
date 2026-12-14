@@ -933,7 +933,11 @@ function PunchPage({ project, page, all, setAll, types, custom, onPage, onGone, 
               onGo={(p) => setQViewing({ path: p, fresh: false })}
               onClose={() => { setQViewing(null); titleBox.current?.focus() }}
               onRemove={(p) => setQPhotos((ps) => ps.filter((x) => x !== p))}
-              onRetake={(p, caption) => { retaking.current = { path: p, caption }; setQViewing(null); takePhoto(camera.current, (f) => void takePhotos(f)) }} />
+              onRetake={(p, caption) => { retaking.current = { path: p, caption }; setQViewing(null); takePhoto(camera.current, (f) => void takePhotos(f)) }}
+              onReplace={(p, next, caption) => {
+                setQPhotos((ps) => ps.map((x) => (x === p ? next : x)))
+                setQLabels((l) => { const n = { ...l }; delete n[p]; if (caption) n[next] = caption; return n })
+              }} />
           )}
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
           <input ref={library} type="file" accept="image/*" multiple hidden onChange={(e) => { void takePhotos(e.target.files); e.target.value = '' }} />
