@@ -5106,3 +5106,10 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .nb-shot.lifted { opacity: .35; }
 .nb-gallery.dragging .nb-shot { cursor: grabbing; }
 .nb-shot-bar { position: absolute; width: 3px; border-radius: 2px; background: var(--moss); pointer-events: none; z-index: 2; }
+
+/* Notes from a scan: the sign-in sheet (12/15). */
+.scan-people { list-style: none; margin: 4px 0 10px; padding: 0; max-height: 170px; overflow: auto; border: 1px solid var(--line, #ddd); border-radius: 6px; }
+.scan-people li { display: grid; grid-template-columns: 1.1fr 1.2fr 1.5fr; gap: 8px; padding: 4px 8px; font-size: 13px; border-top: 1px solid var(--line, #eee); }
+.scan-people li:first-child { border-top: none; }
+.scan-people li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-people li.new span:first-child::after { content: ' new'; color: var(--moss); font-size: 11px; font-weight: 600; }

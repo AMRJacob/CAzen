@@ -1185,13 +1185,13 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           <div className="nb-z-top"><h2 title="Right-click, or hold, for Spread out and Check with AI">Notes</h2></div>
           {/* Typed, then dragged where it belongs. The numbered outline is on the report's page. */}
           <NoteBoard notes={notes} onChange={(next) => { setNotes(next); change({ notes: next }) }} />
-          {scanning && <ScanNotes notes={notes} onClose={() => setScanning(false)}
+          {scanning && <ScanNotes notes={notes} names={page.names ?? ''} onClose={() => setScanning(false)}
             context={{
               kind, project: [project.number, project.name].filter(Boolean).join(' '), date: page.visited_on,
               people: (page.names ?? '').split(/\n|;|,(?![^(]*\))/).map((x) => x.replace(/\(.*?\)/g, '').trim()).filter(Boolean),
               headings: readOutline(notes).filter((l) => l.level === 0).map((l) => l.text),
             }}
-            onApply={(next) => { setScanning(false); setNotes(next); change({ notes: next }) }} />}
+            onApply={(next, names) => { setScanning(false); setNotes(next); change({ notes: next, ...(names != null ? { names } : {}) }) }} />}
           {checking && <AiCheck notes={notes} kind={kind} onClose={() => setChecking(false)}
             onApply={(next) => { setChecking(false); setNotes(next); change({ notes: next }) }} />}
         </section>

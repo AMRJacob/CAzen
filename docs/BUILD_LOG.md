@@ -11,6 +11,18 @@ from it.
 
 ---
 
+## 2026-12-15 — Notes from a scan: the sign-in sheet
+
+The request copied from **Notes from a scan** now covers the sign-in sheet (Jacob), which is usually scanned on its own:
+- **Asking for it:** if no sign-in sheet is attached, the AI is to ask "Is there a sign-in sheet for this meeting? If so, attach it." before writing anything, and to go on without it if there isn't one.
+- **How to write it:** with a sheet, the reply comes in two labelled parts, `SIGN-IN` (one person to a line as `Name | Company | Email`, the page's own attendee format) and `NOTES` (the outline). Names are written as signed in normal capitals, companies in full, emails in lower case. An unwritten part is left empty, phone numbers, titles and signatures are left out, and unsure readings are marked [?].
+- **Reading the reply** (`splitScan`): the sign-in is taken off before the outline is read. It tolerates `SIGN-IN:`, `**Sign-in**`, `## Notes`, bullets, and a markdown table with its header and rule. A reply with no SIGN-IN label is all notes, as before.
+- **Into the page** (`mergePeople`): new people are added to the attendees. Someone already there keeps their line, with a company or email the page didn't have filled in. Nobody is taken off.
+- **The window** lists who signed (new ones marked, [?] highlighted) above the notes. A reply with the sign-in alone (a sheet found after the notes went in) has **Add to the attendees** and leaves the notes as they are.
+- Checks: `checks/scannotes.test.ts` (extended), `checks/t_scansignin.py`.
+
+---
+
 ## 2026-12-14 — Documentation photos dragged into order
 
 A field notes page's documentation photos can be dragged into a different order (Jacob). A mouse drags at once. A finger or pencil holds still 0.3 s first, so a swipe over the photos still scrolls. While dragging, a green bar shows where the photo will land and a small copy follows the pointer. The order is saved to the page (`photos`), which is also the order the field report's photo table starts from. A click that ends a drag doesn't open the photo; a plain click does. The helper (`src/components/DragOrder.tsx`: `useDragOrder`, `placedAt`) works for any list of things marked `data-order`. Checks: `checks/dragorder.test.ts`, `checks/t_dragphotos.py` (computer and phone).
