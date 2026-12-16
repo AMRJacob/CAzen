@@ -160,7 +160,8 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   // The PDFs this one takes the place of are not kept: the contractor's earlier one, and a signed copy of it.
   if (existing && !again) {
     const old = [existing.pdf_read?.path, (existing.review ?? existing.pdf_read?.review)?.signedPath].filter((x): x is string => !!x && x !== path)
-    if (old.length) await deleteStoredFiles(project, old).catch(() => { /* left in storage; nothing depends on it */ })
+    // …in CAzen's file storage and in the project folder's CAzen copy alike, so no second copy is left taking up room.
+    if (old.length) await deleteStoredFiles(project, old, true).catch(() => { /* left in storage; nothing depends on it */ })
   }
 
   try {
