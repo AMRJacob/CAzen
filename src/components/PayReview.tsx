@@ -289,7 +289,8 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
   /** The contract's retainage set to the rate this application holds — where the contract's own was set up wrong. */
   async function useRate(rate: number) {
     if (!app.contract_id) return
-    try { await setContract(app.contract_id, { retainage_work: rate, retainage_stored: rate }); onChanged() } catch (e) { onTrouble(message(e)) }
+    // (Where the form prints 0% on stored material, that stands.)
+    try { await setContract(app.contract_id, { retainage_work: rate, retainage_stored: sheet.cover?.rateStored === 0 ? 0 : rate }); onChanged() } catch (e) { onTrouble(message(e)) }
   }
   /** A finding set aside as intended, or brought back: kept with the review. */
   async function setAsideIssue(i: Issue, aside: boolean) {

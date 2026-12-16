@@ -10,7 +10,7 @@ import { usDate } from '../lib/dates'
 import { message, withRetry } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
 import { figure, type Application, type Billed, type Figures } from '../lib/payapps'
-import { createContract, listContracts, loadContract, newApplication, type LoadedContract } from '../lib/payappsDb'
+import { createContract, listContracts, loadContract, newApplication, setContract, type LoadedContract } from '../lib/payappsDb'
 import { datedOf, fileApplication, keepReading, layoutFor, pdfState, readingFaults, sheetOf } from '../lib/payFile'
 import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
 import type { PayText } from '../lib/pdf/payText'
@@ -134,8 +134,10 @@ export default function PayApps() {
     const tell = (patch: Partial<Reading>) => setReading((rs) => rs.map((r) => (r.name === f.name ? { ...r, ...patch } : r)))
     // (Kept beside the state: several PDFs dropped on a new project are filed one after another before the page draws again.)
     let contractId = chosenNow.current
-    // The first application on a project sets its contract up, from its own cover sheet.
-    if (!contractId) {
+    // The first application on a project sets its contract up, from its own cover sheet — and so does the
+    // first on a contract with nothing on it yet (its applications removed to start over): what an
+    // earlier reading set it up with is not kept.
+    const terms = () => {
       const cover = coverOf(sheetFromTable(read))
       const held = cover.completedAndStored > 0 ? Math.round((cover.retainageTotal / cover.completedAndStored) * 400) / 4 : 5
       // The rates the cover prints on lines 5a and 5b come first; what was actually held is the fallback.
@@ -145,13 +147,18 @@ export default function PayApps() {
       // everything completed — is a misread digit: the money stands. (Only where one rate covers it all.)
       const share = cover.completedAndStored > 0 ? (cover.retainageTotal / cover.completedAndStored) * 100 : 0
       const heldAll = ok(held) && Math.abs(share - held) < 0.02 && ok(printedWork) && printedWork !== held && (printedStored == null || printedStored === printedWork)
-      contractId = await createContract(current.id, {
-        contractor: current.contractor_name ?? null, name: null,
+      return {
         original_sum: cover.originalSum ?? cover.contractSum, retainage_work: heldAll ? held : ok(printedWork) ? printedWork : ok(held) ? held : 5,
         // A printed 0% on stored material, beside a printed rate on work, is the contractor's rate and not a blank.
         retainage_stored: heldAll ? held : ok(printedStored) || (printedStored === 0 && ok(printedWork)) ? printedStored : ok(printedWork) ? printedWork : ok(held) ? held : 5,
-      }, [])
+      }
+    }
+    if (!contractId) {
+      contractId = await createContract(current.id, { contractor: current.contractor_name ?? null, name: null, ...terms() }, [])
       setContracts([{ id: contractId, name: null }]); setChosen(contractId); chosenNow.current = contractId
+    } else {
+      const now = await loadContract(contractId).catch(() => null)
+      if (now && !now.applications.length && !now.lines.length) await setContract(contractId, terms()).catch(() => { /* the review says so if the rates are off */ })
     }
     tell({ say: 'Filing…' })
     // Where the PDF does not give its number, its file's name may.
