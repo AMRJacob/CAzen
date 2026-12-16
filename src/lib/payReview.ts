@@ -135,6 +135,8 @@ export interface Issue {
    */
   kind: 'math' | 'carry' | 'read' | 'note'
   text: string
+  /** On a retainage finding: the one round rate the application itself holds on everything, where it differs from the contract's — the contract's rate may be what is wrong. */
+  rate?: number
   /** What it is about, where its wording carries figures that may be worded differently later: what an ignored finding is remembered by. */
   topic?: string
   /** The figures behind it, for whoever wants them. */
@@ -287,6 +289,8 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
       } : {
         kind: 'math', topic: 'retainage', page: 1, cover: ['retainageTotal', 'completedAndStored'],
         text: `Retainage held is ${usd(full.retainageTotal)} — ${pc(held)} of the work to date. ${expected}`,
+        // Held at one round rate on everything (5.00%, 7.5%): offered as the contract's rate.
+        ...(held > 0 && held <= 20 && Math.abs(held - Math.round(held * 4) / 4) < 0.02 ? { rate: Math.round(held * 4) / 4 } : {}),
       })
     }
   }

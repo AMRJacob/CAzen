@@ -59,8 +59,9 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
  *   picture as well, and each line takes the figure its own sums hold for.
  * 5 (12/16): a figure the file's text gives in pieces ("108" ",000.00") is one figure; a boxed figure with the
  *   box's stroke at its end is read; a cover figure only the picture gave, one digit off its sums, is put right.
+ * 6 (12/16): a sheet with no "from previous" column at all is read as one (Devil's Den).
  */
-export const READER = 5
+export const READER = 6
 /** Readings by this reader or later stand unless their cover sheet does not hold its own sums — what reader 4 learned to put right. */
 const READER_SOUND = 3
 

@@ -16,20 +16,18 @@ with sync_playwright() as p:
     r=a2['pdf_read']['sheet'][1]; was=r['D']; r['D']=0; a2['pdf_read']['reader']=reader-1
     row=a2['pdf_read']['sheet'][2]; key='row:%s|%s:G'%(row['item'],''.join(c for c in row['name'].lower() if c.isalnum()))
     a2['review']={'fixes':{key:140000},'ignored':['retainage'],'heads':{'id:'+a2['pdf_read']['sheet'][3]['id']:True}}
-    # Application 1: an earlier reader's too, sound, with one line more than the reader now makes of the PDF.
-    a1['pdf_read']['reader']=reader-1; a1['pdf_read']['sheet'][0]['G']+=500   # (a broken row, so it is tried)
-    extra=dict(a1['pdf_read']['sheet'][-1]); extra['item']='999'; extra['name']='A line only the old reading has'; extra.pop('id',None); a1['pdf_read']['sheet'].append(extra)
-    a1['pdf_read']['sheet'][0]['G']-=500; a1['pdf_read']['g702']=dict(a1['pdf_read'].get('g702') or {},earnedLessRetainage=1,due=5,previousCertificates=1)  # a cover that fails a sum
+    # Application 1: an earlier reader's too, and nothing wrong with it — it is left alone, not read again.
+    a1['pdf_read']['reader']=reader-1
     n1=len(a1['pdf_read']['sheet']); files=len(be.blobs); read1=a1['pdf_read']['read_at']
     pg.reload(); pg.wait_for_selector('.pay-apps')
     for _ in range(240):
         pg.wait_for_timeout(500)
-        if all(a['pdf_read'].get('reader')==reader for a in be.apps): break
+        if sorted(be.apps,key=lambda a:a['number'])[1]['pdf_read'].get('reader')==reader: break
     pg.wait_for_timeout(1500)
     a1,a2=[a for a in sorted(be.apps,key=lambda a:a['number'])]
     print('application 2 read again unasked: reader',a2['pdf_read']['reader'],'| the broken figure',0,'->',a2['pdf_read']['sheet'][1]['D'],'(was',was,')','| same PDF',a2['pdf_read']['path']==path,'| files in storage',files,'->',len(be.blobs))
     print(' its review as it was:',a2['review'])
-    print('application 1 left as it was (the new reading had fewer lines): reader',a1['pdf_read']['reader'],'| lines',n1,'->',len(a1['pdf_read']['sheet']),'| read_at unchanged',a1['pdf_read']['read_at']==read1)
+    print('application 1, sound, not read again: reader still',a1['pdf_read']['reader'],'| read_at unchanged',a1['pdf_read']['read_at']==read1)
     print(' nothing left yellow:',pg.locator('.pay-pdf-btn.stale').count()==0)
     pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev'); pg.click('.payrev-all'); pg.wait_for_selector('.payrev-sheet')
     print(' on the review: corrected cell',pg.locator('.payrev-sheet [data-fig="cell:2:G"]').inner_text(),'| headings',pg.locator('.payrev-sheet-head').count(),'| set aside',pg.locator('.payrev-ignored').count())

@@ -5113,3 +5113,10 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .scan-people li:first-child { border-top: none; }
 .scan-people li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scan-people li.new span:first-child::after { content: ' new'; color: var(--moss); font-size: 11px; font-weight: 600; }
+
+/* ── What the colours of the findings mean ── */
+.payrev-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 2px 0 8px; }
+.payrev-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.payrev-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; background: #fbf5e6; border-left: 3px solid #d9b65c; }
+.payrev-legend i.read { background: var(--wash); border-left-color: var(--faint); }
+.payrev-legend i.note { background: var(--wash); border-left-color: #b9c6b8; }

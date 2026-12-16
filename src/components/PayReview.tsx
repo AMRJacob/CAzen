@@ -9,7 +9,7 @@ import { message, withRetry } from '../lib/errors'
 import { deleteStoredFiles, downloadPdf, putFile, readFile, safeName, SECTIONS } from '../lib/files'
 import { money, percent } from '../lib/money'
 import type { Application } from '../lib/payapps'
-import { loadContract, removeApplication, setReview as keepReview } from '../lib/payappsDb'
+import { loadContract, removeApplication, setContract, setReview as keepReview } from '../lib/payappsDb'
 import { datedOf, syncLedger } from '../lib/payFile'
 import {
   billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, headKey, issueKey, placesOf, rowKey, scheduleChanges, sectionsOf, storedLines, zonesOf,
@@ -286,6 +286,11 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
     setReview(next)
     try { await keepReview(app, next); onChanged() } catch (e) { onTrouble(message(e)) }
   }
+  /** The contract's retainage set to the rate this application holds — where the contract's own was set up wrong. */
+  async function useRate(rate: number) {
+    if (!app.contract_id) return
+    try { await setContract(app.contract_id, { retainage_work: rate, retainage_stored: rate }); onChanged() } catch (e) { onTrouble(message(e)) }
+  }
   /** A finding set aside as intended, or brought back: kept with the review. */
   async function setAsideIssue(i: Issue, aside: boolean) {
     const key = issueKey(i)
@@ -452,6 +457,16 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
         {source === 'pdf' && !issues.length && !ignored.length && (
           <p className="muted small">{notes.length ? 'The money adds up on every row and on the cover sheet' : 'Every row, the column totals and the cover sheet agree'}{before ? `, and it carries on from Application ${before.number}` : ''}.</p>
         )}
+        {found.length > 0 && (() => {
+          const has = (k: string[]) => [...issues, ...notes].some((i) => k.includes(i.kind))
+          return (has(['math', 'carry']) ? 1 : 0) + (has(['read']) ? 1 : 0) + (has(['note']) ? 1 : 0) > 0 && (
+            <p className="payrev-legend muted small" aria-label="What the colours mean">
+              {has(['math', 'carry']) && <span><i className="math" />The figures don’t agree</span>}
+              {has(['read']) && <span><i className="read" />Couldn’t be read for certain — check against the PDF</span>}
+              {has(['note']) && <span><i className="note" />For information — no dollar is wrong</span>}
+            </p>
+          )
+        })()}
         {found.length > 0 && (
           <ul className="payrev-issues">
             {[...issues, ...notes].map((i, k) => (
@@ -459,6 +474,7 @@ export function PayReview({ project, contractor, app, sheet, source, before, mis
                 <span>{i.text}{i.detail && <span className="payrev-detail">{i.detail}</span>}</span>
                 <span className="payrev-issue-go">
                   {pdfPath && <button className="link" onClick={() => showIssue(i)}>Show on the PDF</button>}
+                  {i.rate != null && app.contract_id && <button className="link" title={`The contract on record says otherwise. If ${i.rate}% is what the agreement says, this sets the contract’s retainage to it, on work and stored material, for every application`} onClick={() => void useRate(i.rate!)}>The contract is {i.rate}%</button>}
                   {i.kind !== 'note' && !certified && <button className="link" title="Looked at, and as intended: keep it listed below, and stop counting it" onClick={() => void setAsideIssue(i, true)}>Ignore</button>}
                 </span>
               </li>

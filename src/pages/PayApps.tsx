@@ -82,12 +82,14 @@ export default function PayApps() {
     const readable = !!t.table.pages && t.table.rows.some((r) => r.kind === 'line')
     if (auto) {
       // Brought up to date without being asked: the new reading takes the old one's place only where
-      // it is no worse — no more rows that fail to add up, no fewer lines. Otherwise what is on record
+      // it is no worse — no more rows that fail to add up, and no fewer lines than a sound reading had. Otherwise what is on record
       // stands, marked as seen by this reader so it is not tried again.
       const { sheetFromTable } = await import('../lib/payReview')
       const next = readable ? sheetFromTable(t.table) : null
       const lines = (rows: { item: string | null }[] | undefined) => (rows ?? []).filter((r) => r.item).length
-      const worse = !next || readingFaults({ sheet: next.rows, g702: t.table.g702, missing: next.missing }) > readingFaults(app.pdf_read) || lines(next.rows) < lines(app.pdf_read?.sheet)
+      const had = readingFaults(app.pdf_read)
+      // (Fewer lines counts against it only where the reading on record had nothing wrong with it: a faulty one may have taken a total for a line.)
+      const worse = !next || readingFaults({ sheet: next.rows, g702: t.table.g702, missing: next.missing }) > had || (had === 0 && lines(next.rows) < lines(app.pdf_read?.sheet))
       if (worse) { await keepReading(app); return }
     }
     if (!readable) throw new Error(`Application ${app.number}’s PDF couldn’t be read again. ${whyNoSheet(t)}`)
@@ -139,11 +141,15 @@ export default function PayApps() {
       // The rates the cover prints on lines 5a and 5b come first; what was actually held is the fallback.
       const ok = (n: number | undefined): n is number => n != null && n > 0 && n <= 20
       const printedWork = read.g702?.rateWork, printedStored = read.g702?.rateStored
+      // A printed rate the cover's own money contradicts — retainage held is exactly another round rate of
+      // everything completed — is a misread digit: the money stands. (Only where one rate covers it all.)
+      const share = cover.completedAndStored > 0 ? (cover.retainageTotal / cover.completedAndStored) * 100 : 0
+      const heldAll = ok(held) && Math.abs(share - held) < 0.02 && ok(printedWork) && printedWork !== held && (printedStored == null || printedStored === printedWork)
       contractId = await createContract(current.id, {
         contractor: current.contractor_name ?? null, name: null,
-        original_sum: cover.originalSum ?? cover.contractSum, retainage_work: ok(printedWork) ? printedWork : ok(held) ? held : 5,
+        original_sum: cover.originalSum ?? cover.contractSum, retainage_work: heldAll ? held : ok(printedWork) ? printedWork : ok(held) ? held : 5,
         // A printed 0% on stored material, beside a printed rate on work, is the contractor's rate and not a blank.
-        retainage_stored: ok(printedStored) || (printedStored === 0 && ok(printedWork)) ? printedStored : ok(printedWork) ? printedWork : ok(held) ? held : 5,
+        retainage_stored: heldAll ? held : ok(printedStored) || (printedStored === 0 && ok(printedWork)) ? printedStored : ok(printedWork) ? printedWork : ok(held) ? held : 5,
       }, [])
       setContracts([{ id: contractId, name: null }]); setChosen(contractId); chosenNow.current = contractId
     }

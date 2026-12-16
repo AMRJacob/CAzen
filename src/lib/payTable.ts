@@ -759,28 +759,33 @@ function rolesOf(cols: Column[], rows: (number | null)[][]): Roles | null {
   const n = money.length
   const idx = money.map((m) => m.i)
   const pick = (k: number[]) => k.map((j) => idx[j])
-  // C < D < E < (F) < G < H in reading order; F may be missing from a contractor's own form.
-  for (let c = 0; c < n; c++) for (let d = c + 1; d < n; d++) for (let e = d + 1; e < n; e++)
+  // C < (D) < E < (F) < G < H in reading order; F may be missing from a contractor's own form, and
+  // so may D — a form that leaves "from previous" empty on a first application prints nothing there
+  // at all, and no column is found (d === c: none).
+  for (let c = 0; c < n; c++) for (let d = c; d < n; d++) for (let e = d + 1; e < n; e++)
     for (let f = e; f < n; f++) for (let g = f + 1; g < n; g++) for (let hh = g + 1; hh < n; hh++) {
-      const hasF = f !== e
+      const hasF = f !== e, hasD = d !== c
       const [C, D, E, F, G, H] = pick([c, d, e, f, g, hh])
       let score = 0
       for (const r of rows) {
         const v = (i: number) => r[i] ?? 0
-        const ff = hasF ? v(F) : 0
+        const ff = hasF ? v(F) : 0, dd = hasD ? v(D) : 0
         if (r[C] == null && r[G] == null) continue
-        if (close(v(G), v(D) + v(E) + ff, G, D, E, ...(hasF ? [F] : [])) && close(v(H), v(C) - v(G), H, C, G)) score += 1
+        if (close(v(G), dd + v(E) + ff, G, E, ...(hasD ? [D] : []), ...(hasF ? [F] : [])) && close(v(H), v(C) - v(G), H, C, G)) score += 1
       }
+      // A form without a "from previous" column is believed only where its rows say so, most of them.
+      if (!hasD && score < Math.max(2, rows.length * 0.6)) continue
       // Tie-breaks: the AIA order, and the percent column between G and H.
       const between = pct < 0 || (cols[G].r < cols[pct].r && cols[pct].r < cols[H].r)
-      const tight = (hasF ? 1 : 0) + (between ? 1 : 0) + (d === c + 1 ? 0.5 : 0) + (g === f + 1 ? 0.5 : 0) + (hh === g + 1 ? 0.5 : 0)
+      const tight = (hasD ? 1 : 0) + (hasF ? 1 : 0) + (between ? 1 : 0) + (hasD && d === c + 1 ? 0.5 : 0) + (g === f + 1 ? 0.5 : 0) + (hh === g + 1 ? 0.5 : 0)
       // Last of all, between readings the rows cannot tell apart — a change-order column of zeros beside
       // the previous column of zeros, the value before change orders beside the value after — the
       // columns nearest the work: the revised value, and the one headed previous.
       const nearest = (c + d) * 0.001
       const total = score * 10 + tight + nearest
       if (!best || total > best.score) {
-        const roles: Roles = { C, D, E, G, H }
+        const roles: Roles = { C, E, G, H }
+        if (hasD) roles.D = D
         if (hasF) roles.F = F
         if (pct >= 0) roles.pct = pct
         const after = idx.filter((i) => cols[i].r > cols[H].r)
@@ -966,7 +971,8 @@ export function readTable(pages: PlacedWord[][], sizes?: ({ w: number; h: number
     // A figure column printed in whole dollars: its rows are allowed a dollar's rounding.
     const rounded = FIGURES.some((k) => roles![k] != null && cols[roles![k]!].whole)
     // Figure columns the form does not have, by what was shown: worked out from the ones it has.
-    const absent = shown ? FIGURES.filter((k) => roles![k] == null) : []
+    // (Left to itself the reader may find no "from previous" column: worked out the same way.)
+    const absent = shown ? FIGURES.filter((k) => roles![k] == null) : roles.D == null ? (['D'] as Fig[]) : []
 
     // The left edge of the item numbers: where the first word of most figure rows starts.
     const firstX = median(raws.map((r) => r.rest[0]?.x ?? Infinity).filter(Number.isFinite))

@@ -409,4 +409,34 @@ ok('cover sheet from a scan', () => {
   n++
 }
 
+// A contractor's sheet with no "from previous" and no "stored" column at all (Devil's Den, Application 1):
+// scheduled, this period, completed to date, %, balance, retainage. Read with a "previous" column it does
+// not have, this period became previous and the balance became the total.
+{
+  const right = (text: string, x: number, y: number): PlacedWord => ({ text, x: x - text.length * 5, y, w: text.length * 5, h: 10 })
+  const X = [330, 400, 470, 520, 600, 670]
+  const f = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const data: [string, string, number, number][] = [
+    ['1', 'Insurances, Bonding & Permit', 105956.27, 105956.27], ['2', 'General Conditions', 233554.31, 12000], ['3', 'Selective Demolition', 16200, 8910],
+    ['4', 'Conservation Treatment on Masonry', 35000, 0], ['5', 'Railings/Handrails', 24418, 0], ['6', 'Framing', 16200, 0], ['7', 'Wood Shutters', 124950, 0],
+    ['8', 'Exterior Siding', 749700, 20682], ['9', 'Patch holes, sand and painting', 114000, 5700], ['10', 'Electrical', 193955, 35202], ['11', 'Fee', 140993.29, 6500],
+  ]
+  const page: PlacedWord[] = []
+  data.forEach(([item, name, c, g], k) => {
+    const y = 200 + k * 16
+    page.push({ text: item, x: 40, y, w: item.length * 5, h: 10 }, ...name.split(' ').map((t, i) => ({ text: t, x: 70 + i * 34, y, w: t.length * 5, h: 10 })))
+    ;[f(c), f(g), f(g), `${Math.round((g / c) * 100)}%`, f(c - g), f(g * 0.05)].forEach((t, i) => page.push(right(t, X[i], y)))
+  })
+  const C = data.reduce((a, d) => a + d[2], 0), G = data.reduce((a, d) => a + d[3], 0)
+  page.push({ text: 'GRAND', x: 70, y: 400, w: 25, h: 10 }, { text: 'TOTALS', x: 104, y: 400, w: 30, h: 10 }, ...[f(C), f(G), f(G), '11%', f(C - G), f(G * 0.05)].map((t, i) => right(t, X[i], 400)))
+  const t = readTable([page], [{ w: 720, h: 600 }])
+  const lines = t.rows.filter((r) => r.kind === 'line')
+  assert.deepEqual(lines.slice(0, 4).map((r) => [r.item, r.value.C, r.value.D, r.value.E, r.value.F, r.value.G, r.value.H, r.read.I]), [
+    ['1', 105956.27, 0, 105956.27, 0, 105956.27, 0, 5297.81], ['2', 233554.31, 0, 12000, 0, 12000, 221554.31, 600], ['3', 16200, 0, 8910, 0, 8910, 7290, 445.5], ['4', 35000, 0, 0, 0, 0, 35000, 0]])
+  assert.equal(lines.length, 11)
+  assert.deepEqual(t.rows.filter((r) => r.doubt).map((r) => [r.item, r.doubt]), [])
+  assert.ok(t.totals?.every((x) => x.agree), 'every column adds up to the printed grand total')
+  n++
+}
+
 console.log(`paytable: ${n} checks pass`)
