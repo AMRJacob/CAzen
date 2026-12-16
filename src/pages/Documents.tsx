@@ -19,7 +19,7 @@ import { FieldSync } from '../components/FieldSync'
 import { ShrinkPool } from '../lib/pdf/shrinkPool'
 import { sheetSharpness } from '../lib/pdf/sheetSharpness'
 import { applyHolds, prHolds, type Held, type Holds } from '../lib/prHold'
-import { usePref } from '../lib/prefs'
+import { PREFS, usePref } from '../lib/prefs'
 import { dpiForMaxZoom, fitPixelsHere, MAX_ZOOM, percent, sharpZoom, type Sharpness } from '../lib/pdf/sharpness'
 import {
   deleteIssuance, deleteRevision, existingSets, listAllSheetRevisions, listCurrentSheets, localCurrentSheets, listIssuances, listRevisions, listSheetsAsOf, renameIssuance, renameSheet, saveIssuance, searchSheets, setIssuanceCover, suggestSetName,
@@ -47,10 +47,10 @@ import { useColumnWidths } from '../components/ResizableColumns'
 
 /** The drawings register's columns, in order, for the widths a person can set by hand. */
 const REGISTER_COLUMNS = [
-  { key: 'sheet' }, { key: 'title' }, { key: 'rev' },
-  { key: 'from' }, { key: 'date' }, { key: 'history' }, { key: 'actions' },
+  { key: 'sheet' }, { key: 'title' }, { key: 'set' },
+  { key: 'revno' }, { key: 'date' }, { key: 'history' }, { key: 'actions' },
 ]
-const SET_COLUMNS = [{ key: 'set-date' }, { key: 'set-as' }, { key: 'set-subject' }, { key: 'set-sheets' }, { key: 'set-download' }, { key: 'set-actions' }]
+const SET_COLUMNS = [{ key: 'set-date' }, { key: 'set-name' }, { key: 'set-subject' }, { key: 'set-sheets' }, { key: 'set-download' }, { key: 'set-actions' }]
 import { SheetViewer, type ViewSheet } from '../components/SheetViewer'
 import { SheetReread } from '../components/SheetReread'
 import { TitleblockEditor } from '../components/TitleblockEditor'
@@ -240,7 +240,11 @@ export default function Documents() {
       setFiling(false)
     }
   }
-  const cols = useColumnWidths(REGISTER_COLUMNS)
+  // The revision number column is optional: right-click the headings to show or hide it.
+  const [showRevNo, setShowRevNo] = usePref(PREFS.registerRevNumbers, true)
+  const [headMenu, setHeadMenu] = useState<{ x: number; y: number } | null>(null)
+  const cols = useColumnWidths(showRevNo ? REGISTER_COLUMNS : REGISTER_COLUMNS.filter((c) => c.key !== 'revno'))
+  const span = showRevNo ? 7 : 6
 
   if (!current) {
     return (
@@ -428,11 +432,11 @@ export default function Documents() {
               <thead>
                 {/* col-* classes set which columns give way first on a small screen (index.css).
                     The grips let a width be set by hand; double-clicking one gives it back. */}
-                <tr>
+                <tr title="Right-click to choose columns" onContextMenu={(e) => { e.preventDefault(); setHeadMenu({ x: e.clientX, y: e.clientY }) }}>
                   <th>Sheet{cols.grip('sheet', 64)}</th>
                   <th className="col-title">Title{cols.grip('title', 100)}</th>
-                  <th>Rev.{cols.grip('rev', 48)}</th>
-                  <th className="col-from">From{cols.grip('from', 72)}</th>
+                  <th className="col-from">Set{cols.grip('set', 72)}</th>
+                  {showRevNo && <th className="col-revno" title="Revision number: 0 is the sheet as first issued">Rev. #{cols.grip('revno', 48)}</th>}
                   <th className="col-date">Date{cols.grip('date', 72)}</th>
                   <th className="col-history">History{cols.grip('history', 72)}</th>
                   <th />
@@ -456,12 +460,12 @@ export default function Documents() {
                         })
                         lastPick.current = ids[ids.length - 1] ?? null
                       }}>
-                      <td colSpan={7}>{g.label}{selecting && <span className="group-pick-say">{g.items.every((i) => picked.has(i.sheet_id)) ? 'all selected' : `select all ${g.items.length}`}</span>}</td>
+                      <td colSpan={span}>{g.label}{selecting && <span className="group-pick-say">{g.items.every((i) => picked.has(i.sheet_id)) ? 'all selected' : `select all ${g.items.length}`}</span>}</td>
                     </tr>
                     {g.items.map((s) => <SheetRow key={s.sheet_id} sheet={s} project={current} order={order} isAdmin={isAdmin} onChanged={load} onOpen={(v) => setViewing({ start: v })}
                       picked={picked.has(s.sheet_id)} anyPicked={picked.size > 0} selecting={selecting}
                       onPick={(range) => pick(s.sheet_id, range, groups.flatMap((x) => x.items.map((i) => i.sheet_id)))}
-                      onMenu={(x, y) => setMenu({ x, y })} />)}
+                      onMenu={(x, y) => setMenu({ x, y })} showRevNo={showRevNo} span={span} />)}
                   </Fragment>
                 ))}
               </tbody>
@@ -470,6 +474,16 @@ export default function Documents() {
             </>
           )}
         </>
+      )}
+
+      {headMenu && (
+        <div className="pick-menu-shade" onClick={() => setHeadMenu(null)} onContextMenu={(e) => { e.preventDefault(); setHeadMenu(null) }}>
+          <div className="pick-menu" role="menu" style={{ left: Math.min(headMenu.x, window.innerWidth - 240), top: headMenu.y }} onClick={(e) => e.stopPropagation()}>
+            <button role="menuitemcheckbox" aria-checked={showRevNo} onClick={() => { setShowRevNo(!showRevNo); setHeadMenu(null) }}>
+              {showRevNo ? '✓ ' : ''}Revision numbers
+            </button>
+          </div>
+        </div>
       )}
 
       {menu && (
@@ -613,7 +627,9 @@ function DownloadSet({ project, order, label, date, gather, className, choices }
   )
 }
 
-function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, anyPicked, selecting, onPick, onMenu }: {
+function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, anyPicked, selecting, onPick, onMenu, showRevNo, span }: {
+  showRevNo: boolean
+  span: number
   sheet: CurrentSheet; project: Project; order: Discipline[]; isAdmin: boolean; onChanged: () => void; onOpen: (v: ViewSheet) => void
   picked: boolean; anyPicked: boolean; selecting: boolean; onPick: (range: boolean) => void; onMenu: (x: number, y: number) => void
 }) {
@@ -698,11 +714,11 @@ function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, a
           {movedAway(sheet, order) && <span className="filed-tag" title={`Filed under ${sheet.filed_under}, not where its number puts it`}>filed {sheet.filed_under}</span>}
         </td>
         <td className="col-title">{niceTitle(sheet.title)}</td>
-        <td>{sheet.revision_label || sheet.revision_index}</td>
         <td className="col-from">
-          {issuanceText(sheet.issuance_kind, sheet.issuance_number)}
+          {setTitle(sheet.issuance_kind, sheet.issuance_number)}
           {(sheet as Held<CurrentSheet>).held && <span className="pending-tag" title="From a proposal request not yet approved">pending</span>}
         </td>
+        {showRevNo && <td className="col-revno">{sheet.revision_index}</td>}
         <td className="col-date">{usDate(sheet.issued_on)}</td>
         <td className="col-history">
           {sheet.revision_count > 1 || isAdmin
@@ -717,7 +733,7 @@ function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, a
       {/* Correcting a number or title read wrong off a titleblock. It opens under the row rather
           than inside it, so the fields have room to be typed into on a phone. */}
       {editing && (
-        <tr className="confirm-row"><td colSpan={7}>
+        <tr className="confirm-row"><td colSpan={span}>
           <div ref={editBox}>
           <div className="sheet-edit">
             <label className="f-number">Sheet
@@ -765,8 +781,8 @@ function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, a
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRevision(r) } }}>
             <td />
             <td className="col-title">{niceTitle(r.title_at_rev)}</td>
-            <td>{r.revision_label || r.revision_index}</td>
-            <td className="col-from">{r.issuances ? issuanceText(r.issuances.kind, r.issuances.number) : ''}</td>
+            <td className="col-from">{r.issuances ? setTitle(r.issuances.kind, r.issuances.number) : ''}</td>
+            {showRevNo && <td className="col-revno">{r.revision_index}</td>}
             <td className="col-date">
               {r.issuances ? usDate(r.issuances.issued_on) : ''}
               {/* The sheet's own date, where its title block carried one that isn't the set's. */}
@@ -779,7 +795,7 @@ function SheetRow({ sheet, project, order, isAdmin, onChanged, onOpen, picked, a
             </td>
           </tr>
           {deleting === r.id && (
-            <tr className="confirm-row"><td colSpan={7}>
+            <tr className="confirm-row"><td colSpan={span}>
               <ConfirmDelete
                 what={`${sheet.number} revision ${r.revision_label || r.revision_index}`}
                 detail={history.length === 1 ? 'It’s the only revision, so the sheet is removed from the project.' : r.revision_index === sheet.revision_index ? 'The sheet goes back to its previous revision.' : ''}
@@ -826,7 +842,7 @@ function SetsList({ project, order, isAdmin, onChanged, onResort, reloadKey }: {
       {note && <div className="notice">{note}</div>}
       <table className="sets sizable" data-help="sets-table" ref={cols.table}>
         {cols.cols}
-        <thead><tr><th>Date{cols.grip('set-date', 72)}</th><th>Issued as{cols.grip('set-as', 80)}</th><th>Subject{cols.grip('set-subject', 100)}</th><th>Sheets{cols.grip('set-sheets', 90)}</th><th /><th /></tr></thead>
+        <thead><tr><th>Date{cols.grip('set-date', 72)}</th><th>Set{cols.grip('set-name', 80)}</th><th>Subject{cols.grip('set-subject', 100)}</th><th>Sheets{cols.grip('set-sheets', 90)}</th><th /><th /></tr></thead>
         <tbody>
           {rows.map((r) => (
             <Fragment key={r.id}>
@@ -836,7 +852,12 @@ function SetsList({ project, order, isAdmin, onChanged, onResort, reloadKey }: {
                   setEditing({ id: r.id, kind: r.kind, number: r.number ?? '', title: r.title ?? '', issuedOn: r.issued_on.slice(0, 10) })
                 }}>
                 <td className="nowrap">{usDate(r.issued_on)}</td>
-                <td className="nowrap">{issuanceText(r.kind, r.number)}</td>
+                <td className="nowrap">
+                  {setTitle(r.kind, r.number)}
+                  {/* What it was issued as, where its name doesn't already say: "100% Drawing Set" is a conformed set. */}
+                  {r.number?.trim() && !r.number.trim().toLowerCase().startsWith(ISSUANCE_LABELS[r.kind].toLowerCase()) &&
+                    <span className="muted small"> · {ISSUANCE_LABELS[r.kind].toLowerCase()}</span>}
+                </td>
                 {/* The subject of the change document it was issued with; failing that, the set's own. */}
                 <td className="col-title">{r.subject ?? r.title ?? ''}</td>
                 <td className="small">
@@ -2241,6 +2262,14 @@ function sizeCheck(fileBytes: number, pages: SplitSheet[]): string | null {
 function usDate(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split('-')
   return y && m && d ? `${m}/${d}/${y}` : iso
+}
+
+/**
+ * The set's own name, as the Sets list and the register both show it: "100% Drawing Set", "ASI-24".
+ * Only a set with no name falls back to what it was issued as.
+ */
+function setTitle(kind: IssuanceKind, number: string | null) {
+  return number?.trim() || ISSUANCE_LABELS[kind]
 }
 
 function issuanceText(kind: IssuanceKind, number: string | null) {

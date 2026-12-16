@@ -11,6 +11,17 @@ from it.
 
 ---
 
+## 2026-12-16 — Drawings register: Set and Rev. # in place of Rev. and From
+
+Jacob: the register's categories didn't match the Sets list; wants a column for the current set's title and an optional revision number column, and no revision names. Longer term: columns toggled and moved on both pages (not built).
+- **Current sheets**: columns are now Sheet · Title · **Set** · **Rev. #** · Date · History. *Set* is the name of the set the current revision came from ("100% Drawing Set", "ASI-24"), the same name the Sets list shows; *Rev. #* is the revision number (0 = as first issued). The revision mark (label) column and the "Conformed set · 100% Drawing Set" From column are gone. A sheet's history rows follow the same columns.
+- **Rev. # is optional**: right-click the column headings → *Revision numbers* shows or hides it; remembered on the device (`PREFS.registerRevNumbers`, default on).
+- **Sets and revisions**: the *Issued as* column is now *Set*, with the same name; what it was issued as follows in small grey type only where the name doesn't already say it ("100% Drawing Set · conformed set").
+- Revision marks are still stored and still go into file names; only the column is gone.
+- Checked: type-check and build.
+
+---
+
 ## 2026-12-16 — Drawings: Download offers current sheets or every revision
 
 Jacob: when Download is clicked, offer all sheets or current sheets.

@@ -16,6 +16,8 @@ const EVENT = 'cazen:pref'
 export const PREFS = {
   /** Group the viewer's sheet list by trade, with headings that collapse. */
   groupSheetList: 'cazen.pref.groupSheetList',
+  /** Show the revision number column on the drawings register. */
+  registerRevNumbers: 'cazen.pref.registerRevNumbers',
   /** Column widths on the drawings register, keyed by column. */
   registerWidths: 'cazen.pref.registerWidths',
   /** Show what a stylus is reporting while drawing — pressure, tilt, samples a second. */
