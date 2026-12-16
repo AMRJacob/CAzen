@@ -1,42 +1,47 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { invite, listProjectPeople, PROJECT_ROLES, type ProjectPerson, type ProjectRole } from '../lib/access'
+import { invite, listFirmPeopleToPick, listProjectPeople, PROJECT_ROLES, type FirmPick, type ProjectPerson, type ProjectRole } from '../lib/access'
 import { useFirm } from '../lib/firm'
-import { InviteMail } from './InviteMail'
 
 /**
  * Who is on a project, and a way for anyone on it to add someone else.
  *
  * Jacob, 12/1: once an admin has put one person on a project, that person can bring in the rest.
  * Taking someone off stays with admins, in Settings — there is no remove here for anyone.
+ * Jacob, 12/16: adding is a drop-down of the site's existing members, for now. Bringing in
+ * someone new (an invitation link) is done in Settings → People and access.
  */
 export function ProjectPeople({ projectId, firmId }: { projectId: string; firmId: string }) {
   const { isAdmin } = useFirm()
   const [people, setPeople] = useState<ProjectPerson[] | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [email, setEmail] = useState('')
+  const [firm, setFirm] = useState<FirmPick[] | null>(null)
+  const [pick, setPick] = useState('')
   const [role, setRole] = useState<ProjectRole>('architect')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null)
 
   const load = () => listProjectPeople(projectId).then((p) => { setPeople(p); setFailed(null) })
     .catch((e) => { setPeople([]); setFailed((e as Error).message) })
-  useEffect(() => { setPeople(null); setSaid(null); setLink(null); load() }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPeople(null); setSaid(null); load() }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!adding || firm) return
+    listFirmPeopleToPick(firmId).then(setFirm).catch((e) => { setFirm([]); setFailed((e as Error).message) })
+  }, [adding, firm, firmId])
+
+  const onIt = new Set((people ?? []).map((p) => p.user_id))
+  const choices = (firm ?? []).filter((f) => !onIt.has(f.user_id))
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
-    const who = email.trim()
+    const who = choices.find((f) => f.user_id === pick)
     if (!who) return
-    setBusy(true); setFailed(null); setSaid(null); setLink(null)
+    setBusy(true); setFailed(null); setSaid(null)
     try {
-      const r = await invite(firmId, who, [projectId], role)
-      setLink(r.link ? { email: who, url: r.link } : null)
-      setSaid(r.link
-        ? `${who} is on this project. They have not signed in yet — no email was sent; this link is how they get in and choose a password:`
-        : `${who} already signs in and is on this project now.`)
-      setEmail('')
+      await invite(firmId, who.email, [projectId], role)
+      setSaid(`${who.full_name || who.email} is on this project now.`)
+      setPick('')
       await load()
     } catch (err) { setFailed((err as Error).message) } finally { setBusy(false) }
   }
@@ -65,18 +70,20 @@ export function ProjectPeople({ projectId, firmId }: { projectId: string; firmId
       ) : (
         <form className="ov-people-form" onSubmit={add}>
           <div className="inline-form">
-            <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" aria-label="Their email" />
+            <select className="ov-people-pick" autoFocus value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Who to add" disabled={!firm || !choices.length}>
+              <option value="">{!firm ? 'Looking…' : choices.length ? 'Choose someone…' : 'Everyone is already on this project'}</option>
+              {choices.map((f) => <option key={f.user_id} value={f.user_id}>{f.full_name ? `${f.full_name} — ${f.email}` : f.email}</option>)}
+            </select>
             <select value={role} onChange={(e) => setRole(e.target.value as ProjectRole)} aria-label="Their part on the project">
               {(Object.keys(PROJECT_ROLES) as ProjectRole[]).map((r) => <option key={r} value={r}>{PROJECT_ROLES[r]}</option>)}
             </select>
-            <button className="primary" disabled={busy || !email.trim()}>{busy ? 'Adding…' : 'Add to this project'}</button>
-            <button type="button" onClick={() => { setAdding(false); setSaid(null); setLink(null) }}>Done</button>
+            <button className="primary" disabled={busy || !pick}>{busy ? 'Adding…' : 'Add to this project'}</button>
+            <button type="button" onClick={() => { setAdding(false); setSaid(null); setPick('') }}>Done</button>
           </div>
-          <p className="muted small">Only an admin can take someone off a project once they are on it.</p>
+          <p className="muted small">Only an admin can take someone off a project once they are on it.{isAdmin ? <> Someone new to CAzen is invited in <Link to="/settings">Settings</Link>.</> : ''}</p>
         </form>
       )}
       {said && <p className="small ok-text">{said}</p>}
-      {link && <InviteMail key={link.url} email={link.email} url={link.url} />}
       {failed && <p className="small error-text">{failed}</p>}
     </div>
   )

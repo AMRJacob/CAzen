@@ -51,6 +51,15 @@ export async function listProjectPeople(projectId: string): Promise<ProjectPerso
   return (data ?? []) as ProjectPerson[]
 }
 
+/** Everyone in the firm, by name and email, for anyone in it to pick from (migration 0065). */
+export interface FirmPick { user_id: string; email: string; full_name: string | null }
+
+export async function listFirmPeopleToPick(firmId: string): Promise<FirmPick[]> {
+  const { data, error } = await db().rpc('firm_people_to_pick', { p_firm: firmId })
+  if (error) throw error
+  return (data ?? []) as FirmPick[]
+}
+
 export async function addToProject(projectId: string, userId: string, role: ProjectRole = 'architect'): Promise<void> {
   const { error } = await db().from('project_members').upsert({ project_id: projectId, user_id: userId, role }, { onConflict: 'project_id,user_id', ignoreDuplicates: true })
   if (error) throw error

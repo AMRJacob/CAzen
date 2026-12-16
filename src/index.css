@@ -4278,7 +4278,7 @@ input.nb-toc-group-name { border-bottom: 1px dashed #9db3a3; outline: none; }
 .ov-people-add { margin: 10px 0 0; }
 .ov-people-form { margin-top: 10px; }
 .ov-people-form .inline-form { flex-wrap: wrap; }
-.ov-people-form input[type=email] { flex: 1; min-width: 200px; }
+.ov-people-form .ov-people-pick { flex: 1; min-width: 200px; }
 
 /* An open punch list is a sheet of paper, as a field report's page is: margin rule, paper, edge (Jacob, 12/1). */
 .pb-paper { --paper: #fbf9f2; --margin-line: #ecc9c3; position: relative; padding: 22px 26px 90px 58px; margin: 4px 0 24px; border-radius: 6px; border: 1px solid #d9d6cc;

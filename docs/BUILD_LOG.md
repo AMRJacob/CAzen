@@ -11,6 +11,21 @@ from it.
 
 ---
 
+## 2026-12-16 — Overview: Add someone is a drop-down of the site's members
+
+Jacob: adding someone to a project from the Overview should just be a drop-down of existing members of the
+site, at least for now. *Add someone* now opens a list of everyone in the firm who is not already on the
+project (name — email), the part on the project, and *Add to this project*. No email box and no invitation
+link there any more; someone new to CAzen is invited by an admin in Settings → People and access (the note
+under the form says so, to admins). Adding goes through `invite-user` as before, which for someone who
+already has an account only adds the project membership.
+- `0065_firm_people_to_pick.sql`: `firm_people_to_pick(firm)`, security definer, name and email only, to
+  anyone in that firm (`firm_people` stays admin-only). Additive; applied live 12/16.
+
+Checks: `t_projpeople.py` (member and admin: choices leave out people already on it, what is sent). Test browser only.
+
+---
+
 ## 2026-12-16 — Drawings register: Set and Rev. # in place of Rev. and From
 
 Jacob: the register's categories didn't match the Sets list; wants a column for the current set's title and an optional revision number column, and no revision names. Longer term: columns toggled and moved on both pages (not built).
