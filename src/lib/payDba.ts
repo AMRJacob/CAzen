@@ -290,7 +290,7 @@ export function readDba(pages: PlacedWord[][], sizes: ({ w: number; h: number } 
     const cellsAt: TableRow['cellsAt'] = {}
     for (const k of ['C', 'D', 'E'] as const) if (c[k].at) cellsAt[k] = c[k].at
     return {
-      page: pi + 1, item, name, kind: 'line', text, y: l.y,
+      page: pi + 1, item, name, kind: 'line', text, y: l.y, numbered: true,
       read: { C, D, E, F: 0, G: missing.includes('D') || missing.includes('E') ? null : value.G, H: missing.length ? null : value.H, ...(pct != null && pct <= 100 ? { pct } : {}) },
       value, mended: [],
       ...(missing.length ? { doubt: `${missing.map((k) => ({ C: 'the total cost', D: 'the amount earned at the last estimate', E: 'the amount earned since' })[k]).join(' and ')} could not be read` } : {}),
@@ -304,7 +304,7 @@ export function readDba(pages: PlacedWord[][], sizes: ({ w: number; h: number } 
     if (C.at) cellsAt.C = C.at
     if (G.at) cellsAt.G = G.at
     return {
-      page: pi + 1, item: `CO${no}`, name, kind: 'line', text, y: l.y, toDate: true,
+      page: pi + 1, item: `CO${no}`, name, kind: 'line', text, y: l.y, toDate: true, numbered: true,
       read: { C: C.n, D: G.n, E: G.n == null ? null : 0, F: 0, G: G.n, H: missing.length ? null : value.H },
       value, mended: [], ...(missing.length ? { doubt: `${missing.join(' and ')} could not be read` } : {}),
       ...(frac(boxOf(l.words), pi) ? { at: frac(boxOf(l.words), pi) } : {}), cellsAt,
@@ -417,7 +417,7 @@ export function readDba(pages: PlacedWord[][], sizes: ({ w: number; h: number } 
     page: bt?.C.page ?? 1, item: null, name: 'TOTALS', kind: 'total', text: 'TOTALS', y: 0, mended: [],
     read: { C: grandC ?? null, D: bt?.D.n != null ? r2(bt.D.n + coG) : null, E: bt?.E.n ?? null, F: ms?.n ?? 0, G: grandG ?? null, H: grandC != null && grandG != null ? r2(grandC - grandG) : null },
     value: { C: grandC ?? 0, D: r2((bt?.D.n ?? 0) + coG), E: bt?.E.n ?? 0, F: ms?.n ?? 0, G: grandG ?? 0, H: r2((grandC ?? 0) - (grandG ?? 0)) },
-    ...(bt?.C.at ? { at: bt.C.at, cellsAt: { C: bt.C.at, ...(bt.D.at ? { D: bt.D.at } : {}), ...(bt.E.at ? { E: bt.E.at } : {}), ...(td?.at ? { G: td.at } : {}) } } : {}),
+    ...(bt?.C.at ? { at: bt.C.at, cellsAt: { C: bt.C.at, ...(bt.D.at ? { D: bt.D.at } : {}), ...(bt.E.at ? { E: bt.E.at } : {}) } } : {}),
   }
   rows.push(total)
   const lines = rows.filter((r) => r.kind === 'line')

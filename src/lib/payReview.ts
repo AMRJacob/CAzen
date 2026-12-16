@@ -36,6 +36,8 @@ export interface SheetRow {
   cellsAt?: Partial<Record<SheetCol, Box>>
   /** The reader could not make the row out for certain; why. */
   unsure?: string
+  /** The form prints no line number for this row; the one here was given by its place, and is what findings call it by. */
+  numbered?: boolean
   /** The form gives only what is complete to date on this row: "from previous" is what the application before had complete, and "this period" the rest (`splitToDate`). */
   toDate?: boolean
   /** The schedule-of-values line this row is kept against, once filed. */
@@ -87,6 +89,7 @@ export function sheetFromTable(table: TableRead): Sheet {
     ...(r.read.pct != null ? { pct: r.read.pct } : {}),
     ...(r.read.I != null ? { I: r2(r.read.I) } : {}),
     ...(r.toDate ? { toDate: true } : {}),
+    ...(r.numbered ? { numbered: true } : {}),
     ...(r.at ? { at: r.at, ...(r.cellsAt ? { cellsAt: r.cellsAt } : {}) } : {}),
     // A row whose figures were all read is left to the arithmetic to speak for; only one with a figure missing is in doubt.
     ...(r.doubt && (['C', 'D', 'E', 'F', 'G', 'H'] as const).some((c) => r.read[c] == null) ? { unsure: r.doubt } : {}),
@@ -594,7 +597,7 @@ export function storedLines(sheet: Sheet, before?: Sheet | null): Stored[] {
 export const rowKey = (r: SheetRow) => `${r.item ?? ''}|${norm(r.name)}`
 
 /** A part of the PDF the app read from: a column of the continuation sheet on one page, or a figure of the cover sheet. Fractions of the page. */
-export interface Zone { page: number; x: number; y: number; w: number; h: number; label: string; /** The label cut down to fit beside a figure: a cover line's number. */ short?: string; kind: 'col' | 'fig'; hue: number;
+export interface Zone { page: number; x: number; y: number; w: number; h: number; label: string; /** The label cut down to fit beside a figure: a cover line's number. */ short?: string; kind: 'col' | 'fig' | 'num'; hue: number;
   /** What the reading setup calls it, where it can be moved there: a column, or a line of the cover. */ tag?: { kind: 'col'; key: SheetCol } | { kind: 'cover'; key: string } }
 
 const ZONE_COL: Record<SheetCol, [string, number]> = {
@@ -623,6 +626,15 @@ export function zonesOf(sheet: Sheet): Zone[] {
     const line = /^\d/.test(ZONE_COVER[key] ?? '')
     out.push({ page: at.page, x: at.x - 0.004, y: at.y - 0.004, w: at.w + 0.008, h: at.h + 0.008, label: ZONE_COVER[key] ?? key, ...(line ? { short: ZONE_COVER[key].split(' ')[0] } : ZONE_CO[key] ? { short: ZONE_CO[key] } : {}), kind: 'fig', hue: line ? 212 : 268,
       ...(COVER_TAGS.includes(key) ? { tag: { kind: 'cover' as const, key } } : {}) })
+  }
+  // A form with no line numbers of its own: the number each row was given, beside it, so a finding's
+  // "Line 14" can be found on the page.
+  const given = sheet.rows.filter((r) => r.numbered && r.at && r.page && r.item)
+  for (const page of new Set(given.map((r) => r.page!))) {
+    // In one column down the page's left edge: where most of its rows start (a speck read at a row's left does not move its number).
+    const on = given.filter((r) => r.page === page), xs = on.map((r) => r.at!.x).sort((a, b) => a - b)
+    const x = Math.max(0, xs[Math.floor(xs.length / 2)] - 0.004)
+    for (const r of on) out.push({ page, x, y: r.at!.y, w: 0.004, h: r.at!.h, label: `Line ${r.item}`, short: r.item!, kind: 'num', hue: 28 })
   }
   const pages = new Map<number, Partial<Record<SheetCol, Box[]>>>()
   const add = (page: number | undefined, cells: Partial<Record<SheetCol, Box>> | undefined) => {

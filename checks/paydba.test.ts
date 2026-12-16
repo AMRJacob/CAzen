@@ -2,7 +2,7 @@
 // orders' "to date" amounts divided between previous and this period by the estimate before.
 import assert from 'node:assert/strict'
 import { isDba, readDba } from '../src/lib/payDba.ts'
-import { checkCarry, checkMath, sheetFromTable, splitToDate } from '../src/lib/payReview.ts'
+import { checkCarry, checkMath, sheetFromTable, splitToDate, zonesOf } from '../src/lib/payReview.ts'
 import { readTable, type PlacedWord } from '../src/lib/payTable.ts'
 
 const W = (text: string, x: number, y: number): PlacedWord => ({ text, x, y, w: text.length * 5, h: 10 })
@@ -77,6 +77,12 @@ const two: Est = { ...one, no: 7, date: 'August 1, 2025', stored: 4355.5, previo
   assert.deepEqual(first.rows.filter((x) => x.toDate).map((x) => [x.item, x.D, x.E, x.G]), [['CO1', 0, -15000, -15000], ['CO2', 0, 10000, 10000]])
   assert.deepEqual([first.total?.C, first.total?.D, first.total?.E, first.total?.G], [509280, 240000, 22500, 262500])
   assert.deepEqual(checkMath(first, { work: [5], stored: 0 }).filter((i) => i.kind !== 'note'), [])
+
+  // The form prints no line numbers: the ones given are what the overlay shows beside each row, in one column a page.
+  const nums = zonesOf(first).filter((z) => z.kind === 'num')
+  assert.deepEqual(nums.map((z) => z.short), ['1', '2', '3', '4', '5', 'CO1', 'CO2'])
+  assert.equal(new Set(nums.filter((z) => z.page === 1).map((z) => z.x)).size, 1)
+  assert.ok(nums.every((z) => z.label.startsWith('Line ')))
 
   // The estimate after: change order 2 was at $10,000 and is at $25,000 — $15,000 this period; a third is new; material is stored.
   const next = readDba(form(two), sizes)!.table

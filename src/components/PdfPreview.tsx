@@ -58,6 +58,8 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
   // Opened to point at something: close enough in to read it, not the whole page fitted.
   const [stripZoom, setStripZoom] = useState(marks?.length ? 1.7 : 1)
   const [zonesOn, setZonesOn] = useState(false)
+  // With the overlay off, a line pointed at on a form that prints no line numbers still carries its number.
+  const numbersShown = zones?.filter((z) => z.kind === 'num' && (marks ?? []).some((m) => m.page === z.page && z.y + z.h / 2 >= m.y && z.y + z.h / 2 <= m.y + m.h))
   const [zoneMenu, setZoneMenu] = useState<{ z: import('./PdfStrip').StripZone; x: number; y: number } | null>(null)
   useEffect(() => {
     if (!zoneMenu) return
@@ -249,7 +251,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
       </div>
       {extra && <div className="pv-strip">{extra}</div>}
       <div className="sv-body" ref={body}>
-        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} zones={zonesOn ? zones : undefined}
+        {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} zones={zonesOn ? zones : numbersShown}
           onZone={onZone ? (z, x, y) => setZoneMenu({ z, x, y }) : undefined} />}
         {/* In the corner of the page view: everything the figures were read from, laid over the PDF. */}
         {flow && zones && zones.length > 0 && (

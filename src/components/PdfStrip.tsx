@@ -13,7 +13,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 export interface StripMark { page: number; x: number; y: number; w: number; h: number; /** Changed to bring the box into view again. */ ask?: number }
 
 /** A labelled part of a page, as fractions of it — shown, not moved: where something was read from. */
-export interface StripZone { page: number; x: number; y: number; w: number; h: number; label: string; short?: string; kind: 'col' | 'fig'; hue: number; tag?: { kind: 'col' | 'cover'; key: string } }
+export interface StripZone { page: number; x: number; y: number; w: number; h: number; label: string; short?: string; kind: 'col' | 'fig' | 'num'; hue: number; tag?: { kind: 'col' | 'cover'; key: string } }
 
 export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks, zones, onZone }: {
   /** A zone right-clicked, or held on a touch screen: where the pointer was. */
@@ -174,6 +174,13 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks,
             {near.has(n) && <PageCanvas pdf={pdf} n={n} width={s.w} />}
             {mark && mark.page === n && <MarkBox mark={mark} onMark={onMark} />}
             {zones?.filter((z) => z.page === n).map((z, k) => (
+              z.kind === 'num' ? (
+                // A line's number, where the form prints none: a badge at the row's left, nothing to move.
+                <div key={`z${k}`} className="ps-zone num" title={`${z.label} — numbered by its place on the form`}
+                  style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%`, '--hue': z.hue } as React.CSSProperties}>
+                  <span>{z.short ?? z.label}</span>
+                </div>
+              ) :
               <div key={`z${k}`} className={`ps-zone ${z.kind}${onZone ? ' can' : ''}`} title={onZone ? `${z.label} — right-click to change where it is read from` : z.label}
                 style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%`, '--hue': z.hue } as React.CSSProperties}
                 onContextMenu={onZone ? (e) => { e.preventDefault(); e.stopPropagation(); onZone(z, e.clientX, e.clientY) } : undefined}

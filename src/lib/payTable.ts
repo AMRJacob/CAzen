@@ -47,6 +47,8 @@ export interface TableRow {
   mended: Fig[]
   /** The arithmetic could not be made to hold, or could be made to hold more than one way. */
   doubt?: string
+  /** The form prints no line number for this row: the one it has here was given by its place on the form. */
+  numbered?: boolean
   /** The form gives only what is complete to date on this row (a change order on the state's pay estimate): what of it is this period's comes from the application before. */
   toDate?: boolean
   /** The row as it appeared, for showing beside a doubtful figure. */
