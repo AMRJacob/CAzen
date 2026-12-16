@@ -11,6 +11,24 @@ from it.
 
 ---
 
+## 2026-12-16 — Hiding a project is each person's own, in CAzen and archMGMT
+
+Jacob: hiding a project in the projects view, in both CAzen and archMGMT, needs to be a setting for each
+user so they can customise that screen for themselves.
+- `0066_hidden_projects_per_person.sql` (recorded in archMGMT as `0034`): table `hidden_projects` (user, project,
+  app 'cazen' | 'archmgmt'), each person reads, adds and removes only their own rows. What was hidden under the
+  old project-wide mark (`projects.hidden_in`) was copied to a row for every person in the firm, in the app it
+  was hidden in, so no one's list changed today. `hidden_in` is left as it was and no longer read. Applied live 12/16.
+- CAzen (`src/lib/project.tsx`): the hidden set is this person's rows for 'cazen', remembered on the device;
+  hide / show writes only those rows. The Projects card's wording says it is your list only.
+- archMGMT: the same for 'archmgmt' (ProjectProvider loads the set; `isHidden` reads it, so the switcher, My To
+  Do, the Revit panel and workload follow the viewer's own hidden projects). Note under the list updated.
+
+Checks: `t_hide.py` rewritten (asks only for this person in CAzen; hide / show write hidden_projects, never
+projects; the old mark is ignored). archMGMT driven in the test browser against a stand-in. Test browser only.
+
+---
+
 ## 2026-12-16 — Overview: Add someone is a drop-down of the site's members
 
 Jacob: adding someone to a project from the Overview should just be a drop-down of existing members of the

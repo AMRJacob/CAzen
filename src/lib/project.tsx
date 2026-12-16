@@ -2,10 +2,12 @@ import { EMBED, EMBED_PROJECT } from './embed'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { db } from './supabase'
 import { useFirm } from './firm'
+import { useAuth } from './auth'
 import type { Project } from './types'
 import { remember, remembered } from './remembered'
 
 const kept = (firmId: string) => `cazen.kept.projects.${firmId}`
+const keptHidden = (userId: string) => `cazen.kept.hidden.${userId}`
 
 const KEY = 'cazen.currentProject'
 
@@ -16,15 +18,18 @@ function writeSaved(id: string | null) {
   try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY) } catch { /* private mode */ }
 }
 
-/** A project hidden here until it is needed (Jacob, 12/3): out of the lists, not out of reach. */
-export const isHidden = (p: Project) => (p.hidden_in ?? []).includes('cazen')
+/*
+ * A project hidden here until it is needed (Jacob, 12/3): out of the lists, not out of reach.
+ * Each person's own (Jacob, 12/16): rows in `hidden_projects` for this person and app 'cazen'
+ * (migration 0066). projects.hidden_in is no longer read.
+ */
 
 interface ProjectState {
   /** The projects listed: every one this person is on that has not been hidden. */
   projects: Project[]
-  /** The ones hidden in CAzen, for the list's "show hidden" and nowhere else. */
+  /** The ones this person has hidden in CAzen, for the list's "show hidden" and nowhere else. */
   hidden: Project[]
-  /** Hide a project from CAzen's lists, or bring it back. It is the same for everyone. */
+  /** Hide a project from this person's CAzen lists, or bring it back. No one else's list changes. */
   setHidden: (id: string, on: boolean) => Promise<void>
   current: Project | null
   select: (id: string | null) => void
@@ -38,6 +43,9 @@ const ProjectContext = createContext<ProjectState>({
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const { firm } = useFirm()
+  const { session } = useAuth()
+  const userId = session?.user.id ?? null
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set(userId ? remembered<string[]>(keptHidden(userId)) ?? [] : []))
   const [all, setProjects] = useState<Project[]>(() => (firm ? remembered<Project[]>(kept(firm.id)) ?? [] : []))
   // Framed in archMGMT, the project is the one the frame was opened for, and choosing it changes
   // nothing about which project this person has open in CAzen itself (src/lib/embed.ts).
@@ -58,26 +66,39 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { reload() }, [reload])
 
+  useEffect(() => {
+    if (!userId) return
+    setHiddenIds(new Set(remembered<string[]>(keptHidden(userId)) ?? []))
+    db().from('hidden_projects').select('project_id').eq('user_id', userId).eq('app', 'cazen')
+      .then(({ data, error }) => {
+        if (error || !data) return
+        const ids = (data as { project_id: string }[]).map((r) => r.project_id)
+        setHiddenIds(new Set(ids)); remember(keptHidden(userId), ids)
+      }, () => { /* no signal: the remembered set stands */ })
+  }, [userId])
+
   const select = (id: string | null) => {
     setCurrentId(id)
     if (!EMBED) writeSaved(id)
   }
 
-  // The other app's mark is kept as it is: only CAzen's is put on or taken off here.
   const setHidden = useCallback(async (id: string, on: boolean) => {
-    const was = all.find((p) => p.id === id)?.hidden_in ?? []
-    const next = on ? [...new Set([...was, 'cazen'])] : was.filter((a) => a !== 'cazen')
-    const { error } = await db().from('projects').update({ hidden_in: next }).eq('id', id)
+    if (!userId) return
+    const q = db().from('hidden_projects')
+    const { error } = on
+      ? await q.upsert({ user_id: userId, project_id: id, app: 'cazen' }, { onConflict: 'user_id,project_id,app', ignoreDuplicates: true })
+      : await q.delete().eq('user_id', userId).eq('project_id', id).eq('app', 'cazen')
     if (error) throw error
-    setProjects((ps) => {
-      const now = ps.map((p) => (p.id === id ? { ...p, hidden_in: next } : p))
-      if (firm) remember(kept(firm.id), now)
-      return now
+    setHiddenIds((was) => {
+      const next = new Set(was)
+      if (on) next.add(id); else next.delete(id)
+      remember(keptHidden(userId), [...next])
+      return next
     })
-  }, [all, firm])
+  }, [userId])
 
-  const projects = all.filter((p) => !isHidden(p))
-  const hidden = all.filter(isHidden)
+  const projects = all.filter((p) => !hiddenIds.has(p.id))
+  const hidden = all.filter((p) => hiddenIds.has(p.id))
   // A hidden project that is already open stays open; hiding is about the lists.
   const current = all.find((p) => p.id === currentId) ?? null
   return (

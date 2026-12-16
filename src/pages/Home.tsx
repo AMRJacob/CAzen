@@ -167,8 +167,8 @@ export default function Home() {
             <div className="take-choices take-hide-row">
             <button className="take-hide" onClick={() => hide(asking.project, !isHiddenHere(asking.project))}>
               {isHiddenHere(asking.project)
-                ? <><strong>Show it in the list again</strong><span>It was hidden from CAzen’s project lists</span></>
-                : <><strong>Hide this project</strong><span>Out of CAzen’s project lists for everyone until it is needed; nothing is removed</span></>}
+                ? <><strong>Show it in the list again</strong><span>You hid it from your CAzen project list</span></>
+                : <><strong>Hide this project</strong><span>Out of your CAzen project list until it is needed; no one else’s list changes</span></>}
             </button>
             </div>
             <button className="link" onClick={() => setAsking(null)}>Not now</button>
@@ -204,8 +204,8 @@ export default function Home() {
             <div className="take-choices take-hide-row">
             <button className="take-hide" onClick={() => hide(keeping, !isHiddenHere(keeping))}>
               {isHiddenHere(keeping)
-                ? <><strong>Show it in the list again</strong><span>It was hidden from CAzen’s project lists</span></>
-                : <><strong>Hide this project</strong><span>Out of CAzen’s project lists for everyone until it is needed; nothing is removed</span></>}
+                ? <><strong>Show it in the list again</strong><span>You hid it from your CAzen project list</span></>
+                : <><strong>Hide this project</strong><span>Out of your CAzen project list until it is needed; no one else’s list changes</span></>}
             </button>
             </div>
             <button className="link" onClick={() => setKeeping(null)}>Close</button>
