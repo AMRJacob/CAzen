@@ -2980,6 +2980,12 @@ textarea.nbd-edit { display: block; resize: none; overflow: hidden; white-space:
     position: sticky; top: calc(var(--docs-tools-h, 0px) + var(--docs-pick-h, 0px)); z-index: 7;
     background: var(--paper); box-shadow: 0 1px 0 var(--line);
   }
+  /* Sets and revisions the same way (Jacob, 12/16). It has no search row above it. */
+  .docs-page table.sets { overflow: clip; }
+  .docs-page table.sets thead th {
+    position: sticky; top: 0; z-index: 7;
+    background: var(--paper); box-shadow: 0 1px 0 var(--line);
+  }
 }
 .tb-word { position: absolute; pointer-events: none; outline: 1px solid rgba(31, 78, 121, 0.55); background: rgba(31, 78, 121, 0.07); }
 .tb-show { display: flex; gap: 7px; align-items: center; margin-top: 8px; color: var(--muted); }

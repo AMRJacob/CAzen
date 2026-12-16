@@ -18,6 +18,7 @@ Jacob: the register's categories didn't match the Sets list; wants a column for 
 - **Rev. # is optional**: right-click the column headings → *Revision numbers* shows or hides it; remembered on the device (`PREFS.registerRevNumbers`, default on).
 - **Sets and revisions**: the *Issued as* column is now *Set*, with the same name; what it was issued as follows in small grey type only where the name doesn't already say it ("100% Drawing Set · conformed set").
 - Revision marks are still stored and still go into file names; only the column is gone.
+- **Sets and revisions headings stay at the top** while the list scrolls, as the register's do (desk widths).
 - Checked: type-check and build.
 
 ---
