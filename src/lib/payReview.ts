@@ -36,6 +36,8 @@ export interface SheetRow {
   cellsAt?: Partial<Record<SheetCol, Box>>
   /** The reader could not make the row out for certain; why. */
   unsure?: string
+  /** The form gives only what is complete to date on this row: "from previous" is what the application before had complete, and "this period" the rest (`splitToDate`). */
+  toDate?: boolean
   /** The schedule-of-values line this row is kept against, once filed. */
   id?: string
 }
@@ -84,6 +86,7 @@ export function sheetFromTable(table: TableRead): Sheet {
     C: val(r, 'C'), D: val(r, 'D'), E: val(r, 'E'), F: val(r, 'F'), G: val(r, 'G'), H: val(r, 'H'),
     ...(r.read.pct != null ? { pct: r.read.pct } : {}),
     ...(r.read.I != null ? { I: r2(r.read.I) } : {}),
+    ...(r.toDate ? { toDate: true } : {}),
     ...(r.at ? { at: r.at, ...(r.cellsAt ? { cellsAt: r.cellsAt } : {}) } : {}),
     // A row whose figures were all read is left to the arithmetic to speak for; only one with a figure missing is in doubt.
     ...(r.doubt && (['C', 'D', 'E', 'F', 'G', 'H'] as const).some((c) => r.read[c] == null) ? { unsure: r.doubt } : {}),
@@ -97,6 +100,29 @@ export function sheetFromTable(table: TableRead): Sheet {
     ...(t?.at ? { totalAt: { page: t.page, at: t.at, ...(t.cellsAt ? { cellsAt: t.cellsAt } : {}) } } : {}),
     ...(table.g702At ? { coverAt: table.g702At } : {}),
   }
+}
+
+/**
+ * Rows a form gives only "complete to date" for (change orders on the state's periodic pay estimate),
+ * divided into from-previous and this-period by the application before: what it had complete on the
+ * row is "from previous"; the rest is this period's. With no application before, all of it is this
+ * period's. The grand total's two columns move by the same amounts, so the sheet's own sums go on
+ * holding. Doing it again changes nothing.
+ */
+export function splitToDate(sheet: Sheet, before: SheetRow[] | null | undefined): Sheet {
+  if (!sheet.rows.some((r) => r.toDate)) return sheet
+  const pair = before ? pairRows(sheet.rows, before) : []
+  let moved = 0
+  const rows = sheet.rows.map((r, i) => {
+    if (!r.toDate) return r
+    const was = before && pair[i] >= 0 ? before[pair[i]].G : 0
+    const D = r2(was), E = r2(r.G - r.F - D)
+    moved = r2(moved + (E - r.E))
+    return D === r.D && E === r.E ? r : { ...r, D, E }
+  })
+  if (!moved) return rows.every((r, i) => r === sheet.rows[i]) ? sheet : { ...sheet, rows }
+  const total = sheet.total ? { ...sheet.total, ...(sheet.total.D != null ? { D: r2(sheet.total.D - moved) } : {}), ...(sheet.total.E != null ? { E: r2(sheet.total.E + moved) } : {}) } : undefined
+  return { ...sheet, rows, ...(total ? { total } : {}) }
 }
 
 /**
@@ -211,7 +237,8 @@ export function checkMath(sheet: Sheet, rates?: Rates): Issue[] {
   const wholePct = pcts.length > 0 && pcts.every((r) => Number.isInteger(r.pct))
   const badP = pcts.filter((r) => Math.abs(r.pct! - (r.G / r.C) * 100) > (wholePct ? 1.0001 : 0.06))
   if (badP.length) out.push({ kind: 'math', text: `${list(badP)}: % complete isn’t completed ÷ scheduled${badP.length === 1 ? ` (${pc((badP[0].G / badP[0].C) * 100)}, shown as ${pc(badP[0].pct!)})` : ''}.`, ...at(badP) })
-  const over = sure.filter((r) => r.G > r.C + 1.005 && r.C >= 0)
+  // (A row with no scheduled value and no work — material stored, listed apart from the schedule — is not a line billed past its value.)
+  const over = sure.filter((r) => r.G > r.C + 1.005 && r.C >= 0 && !(r.C === 0 && r.D === 0 && r.E === 0 && r.F > 0))
   if (over.length) out.push({ kind: 'math', text: `${list(over)} ${over.length === 1 ? 'is' : 'are'} billed past ${over.length === 1 ? 'its' : 'their'} scheduled value${over.length === 1 ? ` (${usd(over[0].G)} of ${usd(over[0].C)})` : ''}.`, ...at(over) })
 
   // Each column against the total the sheet prints.

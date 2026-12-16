@@ -156,9 +156,20 @@ export default function PayApps() {
     tell({ say: 'Filing…' })
     // Where the PDF does not give its number, its file's name may.
     const table = read.application ? read : { ...read, ...(applicationFromName(f.name) ? { application: applicationFromName(f.name) } : {}) }
-    const out = await fileApplication(current, contractId, table, bytes, f.name, replace, undefined, how)
+    let out = await fileApplication(current, contractId, table, bytes, f.name, replace, undefined, how)
+    // The number printed on it is another application's, which has its own PDF, and the file is named
+    // for a different one (a form whose number was not brought up to date — "Pay Request 11" printed
+    // as No. 10): it is filed under its name's number, if that one is free.
+    let renumbered: string | null = null
+    if ('exists' in out && !replace) {
+      const named = applicationFromName(f.name)
+      if (named && named !== String(out.exists.number)) {
+        const second = await fileApplication(current, contractId, { ...table, application: named }, bytes, f.name, false, undefined, how)
+        if (!('exists' in second)) { renumbered = String(out.exists.number); out = second }
+      }
+    }
     if ('exists' in out) { tell({ exists: { file: f, number: out.exists.number }, say: `Application ${out.exists.number} already has a PDF.` }); setData(await loadContract(contractId).catch(() => null) ?? data); return null }
-    tell({ done: true, say: `Application ${out.filed.number}${out.filed.replaced ? ' — replaced' : ''}` })
+    tell({ done: true, say: `Application ${out.filed.number}${out.filed.replaced ? ' — replaced' : ''}${renumbered ? ` — the PDF says No. ${renumbered}; filed by its file’s name` : ''}` })
     setData(await loadContract(contractId).catch(() => null) ?? data)
     return out.filed.id
   }

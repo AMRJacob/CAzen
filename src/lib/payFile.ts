@@ -1,7 +1,7 @@
 import { coverBroken, type ReadLayout, type TableRead } from './payTable'
 import type { PdfRead } from './payCompare'
 import type { Application, Figures } from './payapps'
-import { carryFixes, pairRows, scheduleName, sheetFromTable, withFixes, type Sheet, type SheetRow } from './payReview'
+import { carryFixes, pairRows, scheduleName, sheetFromTable, splitToDate, withFixes, type Sheet, type SheetRow } from './payReview'
 import { addSovLines, loadContract, newApplication, setApplication, setLinesMany, setReview, setSovLine, type LoadedContract } from './payappsDb'
 import { deleteStoredFiles, putFile, safeName, SECTIONS, type ProjectStore } from './files'
 import { today } from './dates'
@@ -25,8 +25,10 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
   if (pdf?.sheet?.length) {
     // Each row kept against a schedule line is shown by the schedule's spelling where the words read
     // are plainly that line's — also on a reading filed before that was done at filing.
-    const rows = shownRows(pdf.sheet, data.lines)
-    return { source: 'pdf', sheet: withFixes({ rows, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}), ...(pdf.totalAt ? { totalAt: pdf.totalAt } : {}), ...(pdf.g702At ? { coverAt: pdf.g702At } : {}) }, fixes) }
+    // (Rows the form gives only "to date" take their from-previous from the application before, as it stands now.)
+    const split = splitToDate({ rows: shownRows(pdf.sheet, data.lines), ...(pdf.total ? { total: pdf.total } : {}) }, sheetBefore(data, app.number))
+    const rows = split.rows
+    return { source: 'pdf', sheet: withFixes({ rows, ...(split.total ? { total: split.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}), ...(pdf.totalAt ? { totalAt: pdf.totalAt } : {}), ...(pdf.g702At ? { coverAt: pdf.g702At } : {}) }, fixes) }
   }
   // A PDF read before sheets were kept whole: its lines, in the schedule's order.
   if (pdf && Object.keys(pdf.lines ?? {}).length) {
@@ -106,10 +108,10 @@ export async function fileApplication(project: ProjectStore, contractId: string,
     /** The PDF is already in the project's file storage, here: it is pointed at, not kept a second time. */
     storedPath?: string } = {}): Promise<Filed> {
   let data = await loadContract(contractId)
-  const sheet = sheetFromTable(table)
   const last = data.applications[data.applications.length - 1]?.number ?? 0
   const read = Number(table.application)
   const number = Number.isInteger(read) && read > 0 ? read : last + 1
+  const sheet = splitToDate(sheetFromTable(table), sheetBefore(data, number))
   const existing = again ? data.applications.find((a) => a.id === again.id) : data.applications.find((a) => a.number === number)
   if (again && !existing) throw new Error('That application is no longer here.')
   if (existing?.pdf_read && !replace && !again) return { exists: existing }
@@ -170,6 +172,12 @@ export async function fileApplication(project: ProjectStore, contractId: string,
     await syncLedger(data)
   } catch { /* as above */ }
   return { filed: { id, number, replaced: !!existing } }
+}
+
+/** The sheet of the nearest application before this one that has a PDF's reading, for what a "to date" row had complete then. */
+function sheetBefore(data: LoadedContract, number: number): SheetRow[] | null {
+  const before = data.applications.filter((a) => a.number < number && a.pdf_read?.sheet?.length).sort((a, b) => b.number - a.number)[0]
+  return before ? before.pdf_read!.sheet! : null
 }
 
 /** A reading's rows as they are shown: each kept against a schedule line by the schedule's spelling where the words read are plainly that line's. */

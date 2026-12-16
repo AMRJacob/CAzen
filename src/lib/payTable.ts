@@ -47,6 +47,8 @@ export interface TableRow {
   mended: Fig[]
   /** The arithmetic could not be made to hold, or could be made to hold more than one way. */
   doubt?: string
+  /** The form gives only what is complete to date on this row (a change order on the state's pay estimate): what of it is this period's comes from the application before. */
+  toDate?: boolean
   /** The row as it appeared, for showing beside a doubtful figure. */
   text: string
   y: number
@@ -572,10 +574,10 @@ let SLACK = 0.015
 const WHOLE_SLACK = 1.01
 const near = (a: number, b: number) => Math.abs(a - b) < SLACK
 
-interface Line { words: PlacedWord[]; y: number; h: number }
+export interface Line { words: PlacedWord[]; y: number; h: number }
 
 /** Words into lines, by where their middles sit. A scan's slight tilt is allowed for by chaining. */
-function linesOf(words: PlacedWord[]): Line[] {
+export function linesOf(words: PlacedWord[]): Line[] {
   const h = median(words.map((w) => w.h)) || 1
   const sorted = [...words].sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2))
   const lines: Line[] = []

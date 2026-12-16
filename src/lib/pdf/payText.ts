@@ -1,6 +1,7 @@
 import { getDocument } from './pdfjs'
 import { readPageText } from './pageText'
 import { reader, type Reader } from './scheduleText'
+import { isDba, readDba, type DbaHole } from '../payDba'
 import { coverShort, g702Places, mendCover, mergeCover, printedOver, readTable, type PlacedWord, type ReadLayout, type TableRead } from '../payTable'
 
 /**
@@ -75,6 +76,11 @@ export async function payText(
         ? words.map((w) => ({ text: w.str, x: w.x * text.width, y: w.y * text.height, w: w.w * text.width, h: w.h * text.height }))
         : null)
     }
+    // The state's periodic pay estimate, typed: read by its own form, from the file's words.
+    if (!layout && own.every(Boolean) && isDba(own.map((w) => w ?? []))) {
+      const dba = readDba(own.map((w) => w ?? []), sizes)
+      if (dba) return { table: dba.table, pages, scanned: 0, words: own.map((w) => w ?? []), sizes }
+    }
     const fromOwn = read(own.map((w) => w ?? []), sizes)
     const ownMissed = missed
     // A cover whose own sums do not hold as the file's words give them: the words may be a scanner's
@@ -91,9 +97,10 @@ export async function payText(
     const seen: (PlacedWord[] | null)[] = [...own]
     const seenSizes = [...sizes]
     let scanned = 0
+    let dbaScan = false
     const all = !passes(fromOwn)
     for (let n = 1; n <= pages; n++) {
-      if (!all && own[n - 1] && !coverPages.has(n)) continue
+      if (!all && !dbaScan && own[n - 1] && !coverPages.has(n)) continue
       onProgress({ page: n, pages, reading: true })
       const page = await pdf.getPage(n)
       const one = page.getViewport({ scale: 1 })
@@ -117,6 +124,11 @@ export async function payText(
         .map((w) => ({ text: w.text.trim(), x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0, conf: w.confidence }))
       // Where the page has words of its own, a digit the picture mistook is put right from them.
       if (own[n - 1] && sizes[n - 1]) seen[n - 1] = printedOver(seen[n - 1]!, seenSizes[n - 1]!, own[n - 1]!, sizes[n - 1]!)
+      // The state's periodic pay estimate, scanned: every page is wanted (schedule, change orders, summary).
+      if (!layout && n <= 2 && !dbaScan && isDba(seen.slice(0, n).map((w) => w ?? []))) dbaScan = true
+      // (Its summary ends it: what follows — a contractor's own form, backup — is not read.)
+      if (dbaScan && /ADJUSTEDCONTRACT|PAYABLETHISESTIMATE/.test((seen[n - 1] ?? []).map((w) => w.text).join('').toUpperCase().replace(/[^A-Z]/g, ''))) break
+      if (dbaScan) continue
       const so_far = read(seen.slice(0, n).map((w) => w ?? []), seenSizes)
       // The grand total ends the sheet. A total that is not the contract sum may be a page's, so
       // reading goes on until a page has no rows of figures on it.
@@ -126,6 +138,17 @@ export async function payText(
         const coverLeft = [...coverPages].some((c) => c > n)
         if (!coverLeft && (sum == null || Math.abs((grand.read.C ?? grand.value.C) - sum) < 1.005 || !so_far.rows.some((r) => r.page === n))) break
       }
+    }
+    if (dbaScan) {
+      const words = seen.map((w) => w ?? [])
+      let dba = readDba(words, seenSizes)
+      // Figures the page's reading missed are read again, each on its own from its place on the page.
+      let filled: Record<string, string> = {}
+      if (dba?.holes.length) { filled = await readHoles(pdf, dba.holes); dba = readDba(words, seenSizes, filled) ?? dba }
+      // A column that still misses its printed total has a misread figure: its figures are read a second time, each on its own.
+      if (dba?.recheck.length) { filled = { ...filled, ...await readHoles(pdf, dba.recheck) }; dba = readDba(words, seenSizes, filled) ?? dba }
+      ;(globalThis as { __payDba?: unknown }).__payDba = { holes: dba?.holes, filled }
+      if (dba) return { table: { ...dba.table, scan: true }, pages, scanned, words, sizes: seenSizes }
     }
     const fromPicture = read(seen.map((w) => w ?? []), seenSizes)
     const pictureMissed = missed
@@ -190,6 +213,43 @@ export async function payText(
     await ocr?.terminate().catch(() => {})
     await pdf.loadingTask.destroy()
   }
+}
+
+/** Each hole's box drawn large and read as one line of text: what stands in it, by the hole's key. */
+async function readHoles(pdf: Awaited<ReturnType<typeof getDocument>['promise']>, holes: DbaHole[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {}
+  const line = await reader('7')
+  try {
+    for (const n of [...new Set(holes.map((x) => x.page))]) {
+      const page = await pdf.getPage(n)
+      const one = page.getViewport({ scale: 1 })
+      const scale = Math.min(450 / 72, Math.sqrt(30e6 / (one.width * one.height)))
+      const vp = page.getViewport({ scale })
+      const full = document.createElement('canvas')
+      full.width = Math.floor(vp.width); full.height = Math.floor(vp.height)
+      const fctx = full.getContext('2d')!
+      fctx.fillStyle = '#fff'; fctx.fillRect(0, 0, full.width, full.height)
+      await page.render({ canvas: full, canvasContext: fctx, viewport: vp }).promise
+      removeRules(fctx, full.width, full.height, scale * 72)
+      for (const hole of holes.filter((x) => x.page === n)) {
+        const x = Math.max(0, Math.floor(hole.box.x * full.width)), y = Math.max(0, Math.floor(hole.box.y * full.height))
+        const w = Math.min(full.width - x, Math.ceil(hole.box.w * full.width)), h = Math.min(full.height - y, Math.ceil(hole.box.h * full.height))
+        if (w < 4 || h < 4) continue
+        // With white round it: the reader wants room about a line.
+        const pad = Math.round(h * 0.5)
+        const c = document.createElement('canvas')
+        c.width = w + pad * 2; c.height = h + pad * 2
+        const ctx = c.getContext('2d')!
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height)
+        ctx.drawImage(full, x, y, w, h, pad, pad, w, h)
+        const { data } = await line.recognize(c)
+        out[hole.key] = (data.text ?? '').trim()
+        c.width = c.height = 0
+      }
+      full.width = full.height = 0
+    }
+  } finally { await line.terminate().catch(() => {}) }
+  return out
 }
 
 /**
