@@ -11,6 +11,18 @@ from it.
 
 ---
 
+## 2026-12-16 — Drawings: Download offers current sheets or every revision
+
+Jacob: when Download is clicked, offer all sheets or current sheets.
+- On **Drawings → Current sheets**, Download now opens a menu: **Current sheets (n)** (as before, the "Record set"; with *Set as of* set it reads "Current sheets as of …") and **All sheets, every revision** — every stored revision of every sheet, superseded ones included, in sheet order with each sheet's revisions oldest first, saved as "… - All sheets - every revision.pdf".
+- `listAllSheetRevisions` in `sheets.ts` reads them a thousand rows at a time (the server's cap per request). Pending and rejected PR revisions are stored revisions, so they are in it.
+- Each row's Download on Sets and revisions is unchanged (that upload's sheets).
+- Checked: type-check and build. Not driven in a browser before pushing.
+
+Also today, not code: Fourteen 24 (1424 Main) was set up through Jacob's Chrome — the 100% Drawing Set (106 sheets, 08/06/2018) and 23 ASIs (22x34 sheets only) from 12/18/2018 to 01/18/2020.
+
+---
+
 ## 2026-12-15 — Notes from a scan: the sign-in sheet
 
 The request copied from **Notes from a scan** now covers the sign-in sheet (Jacob), which is usually scanned on its own:

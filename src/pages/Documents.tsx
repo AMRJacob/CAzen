@@ -22,7 +22,7 @@ import { applyHolds, prHolds, type Held, type Holds } from '../lib/prHold'
 import { usePref } from '../lib/prefs'
 import { dpiForMaxZoom, fitPixelsHere, MAX_ZOOM, percent, sharpZoom, type Sharpness } from '../lib/pdf/sharpness'
 import {
-  deleteIssuance, deleteRevision, existingSets, listCurrentSheets, localCurrentSheets, listIssuances, listRevisions, listSheetsAsOf, renameIssuance, renameSheet, saveIssuance, searchSheets, setIssuanceCover, suggestSetName,
+  deleteIssuance, deleteRevision, existingSets, listAllSheetRevisions, listCurrentSheets, localCurrentSheets, listIssuances, listRevisions, listSheetsAsOf, renameIssuance, renameSheet, saveIssuance, searchSheets, setIssuanceCover, suggestSetName,
   type IssuanceRow, type SearchHit, type SheetToSave,
 } from '../lib/sheets'
 import { anchorsFrom, COVER, listTemplates, readPage, readWith, saveTemplate, type TitleblockTemplate } from '../lib/titleblocks'
@@ -381,15 +381,27 @@ export default function Documents() {
                   ? `${asOfRows.length} sheets as of ${usDate(asOf)}`
                   : `${sheets.length} current ${sheets.length === 1 ? "sheet" : "sheets"}`}
               </span>
-              <DownloadSet
-                project={current}
-                order={order}
-                label="Record set"
-                date={asOfRows ? asOf.slice(0, 10) : today()}
-                gather={async () => (asOfRows
-                  ? asOfRows.map((r) => ({ number: r.sheet_number, title: r.sheet_title, revisionLabel: null, filePath: r.file_path }))
-                  : sheets.map((s) => ({ number: s.number, title: s.title, revisionLabel: s.revision_label, filePath: s.file_path, filedUnder: s.filed_under })))}
-              />
+              {(() => {
+                const currentPick = {
+                  text: asOfRows ? `Current sheets as of ${usDate(asOf)} (${asOfRows.length})` : `Current sheets (${sheets.length})`,
+                  label: 'Record set',
+                  date: asOfRows ? asOf.slice(0, 10) : today(),
+                  gather: async () => (asOfRows
+                    ? asOfRows.map((r) => ({ number: r.sheet_number, title: r.sheet_title, revisionLabel: null, filePath: r.file_path }))
+                    : sheets.map((s) => ({ number: s.number, title: s.title, revisionLabel: s.revision_label, filePath: s.file_path, filedUnder: s.filed_under }))),
+                }
+                return (
+                  <DownloadSet
+                    project={current}
+                    order={order}
+                    {...currentPick}
+                    choices={[
+                      currentPick,
+                      { text: 'All sheets, every revision', label: 'All sheets - every revision', date: today(), gather: () => listAllSheetRevisions(current.id) },
+                    ]}
+                  />
+                )
+              })()}
             </div>
           )}
 
@@ -544,7 +556,7 @@ function IssuanceSheets({ sheets, order }: { sheets: { number: string; revision_
  * Download a set as one PDF. Sheets live one file each, which is what makes revisions and search
  * work, but nobody sends them that way — a set goes out as a single file in sheet order.
  */
-function DownloadSet({ project, order, label, date, gather, className }: {
+function DownloadSet({ project, order, label, date, gather, className, choices }: {
   project: Project
   order: Discipline[]
   /** What this set is, for the file name: "Record set", "Addendum 2". */
@@ -552,19 +564,23 @@ function DownloadSet({ project, order, label, date, gather, className }: {
   date?: string
   gather: () => Promise<BundleSheet[]>
   className?: string
+  /** When given, Download opens a menu of these in place of downloading `gather` at once. */
+  choices?: { text: string; label: string; date?: string; gather: () => Promise<BundleSheet[]> }[]
 }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
-  async function go() {
+  async function go(pick: { label: string; date?: string; gather: () => Promise<BundleSheet[]> }) {
+    setMenu(null)
     setProblem(null)
     setBusy('gathering')
     try {
-      const sheets = await gather()
+      const sheets = await pick.gather()
       if (!sheets.length) { setProblem('No sheets in this set.'); return }
       const bundle = await bundleSheets(project, sheets, order, (done, total, number) =>
         setBusy(done >= total ? 'writing the file' : `sheet ${done + 1} of ${total} · ${number}`))
-      saveBundle(bundle.bytes, bundleName(project, label, date))
+      saveBundle(bundle.bytes, bundleName(project, pick.label, pick.date))
       if (bundle.missing.length) setProblem(`${bundle.missing.length} sheet${bundle.missing.length === 1 ? '' : 's'} could not be read and ${bundle.missing.length === 1 ? 'is' : 'are'} not in the file: ${bundle.missing.join(', ')}.`)
     } catch (e) {
       setProblem(message(e))
@@ -575,9 +591,23 @@ function DownloadSet({ project, order, label, date, gather, className }: {
 
   return (
     <>
-      <button className={className} onClick={go} disabled={!!busy}>
-        {busy ? `Building… ${busy}` : 'Download'}
+      <button className={className} disabled={!!busy} aria-haspopup={choices ? 'menu' : undefined}
+        onClick={(e) => {
+          if (!choices) { void go({ label, date, gather }); return }
+          const r = e.currentTarget.getBoundingClientRect()
+          setMenu({ x: Math.max(8, Math.min(r.right - 260, window.innerWidth - 268)), y: r.bottom + 4 })
+        }}>
+        {busy ? `Building… ${busy}` : choices ? 'Download ▾' : 'Download'}
       </button>
+      {menu && choices && (
+        <div className="pick-menu-shade" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
+          <div className="pick-menu" role="menu" style={{ left: menu.x, top: menu.y, minWidth: 260 }} onClick={(e) => e.stopPropagation()}>
+            {choices.map((c) => (
+              <button key={c.text} role="menuitem" onClick={() => void go(c)}>{c.text}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {problem && <div className="notice warn small">{problem}</div>}
     </>
   )

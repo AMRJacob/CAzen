@@ -437,6 +437,38 @@ export async function listIssuanceSheets(issuanceId: string): Promise<BundleShee
   }))
 }
 
+/**
+ * Every revision of every sheet in a project, superseded ones included, for downloading the whole
+ * history as one file. Within a sheet they come oldest first, so the bundle's order (which keeps
+ * equal sheet numbers in the order given) reads each sheet's history forward.
+ */
+export async function listAllSheetRevisions(projectId: string): Promise<BundleSheet[]> {
+  // Fetched a page at a time: the server hands back at most 1000 rows to one request.
+  const data: unknown[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error } = await db()
+      .from('sheet_revisions')
+      .select('id, revision_index, revision_label, title_at_rev, file_path, sheets!inner(project_id, number, title, filed_under)')
+      .eq('sheets.project_id', projectId)
+      .order('revision_index', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + 999)
+    if (error) throw error
+    data.push(...(page ?? []))
+    if (!page || page.length < 1000) break
+  }
+  type Raw = { revision_index: number; revision_label: string | null; title_at_rev: string | null; file_path: string; sheets: { number: string; title: string | null; filed_under: string | null } | null }
+  return (data as Raw[])
+    .filter((r) => r.file_path)
+    .map((r) => ({
+      number: r.sheets?.number ?? '',
+      title: r.title_at_rev ?? r.sheets?.title ?? null,
+      revisionLabel: r.revision_label,
+      filePath: r.file_path,
+      filedUnder: r.sheets?.filed_under ?? null,
+    }))
+}
+
 /** "FIRST FLOOR PLAN" → "First Floor Plan" for file names; mixed-case titles are left alone. */
 function titleCase(t: string) {
   if (t !== t.toUpperCase()) return t
