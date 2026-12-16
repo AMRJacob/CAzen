@@ -50,7 +50,7 @@ const REGISTER_COLUMNS = [
   { key: 'sheet' }, { key: 'title' }, { key: 'set' },
   { key: 'revno' }, { key: 'date' }, { key: 'history' }, { key: 'actions' },
 ]
-const SET_COLUMNS = [{ key: 'set-date' }, { key: 'set-name' }, { key: 'set-subject' }, { key: 'set-sheets' }, { key: 'set-download' }, { key: 'set-actions' }]
+const SET_COLUMNS = [{ key: 'set-name' }, { key: 'set-subject' }, { key: 'set-sheets' }, { key: 'set-date' }, { key: 'set-download' }, { key: 'set-actions' }]
 import { SheetViewer, type ViewSheet } from '../components/SheetViewer'
 import { SheetReread } from '../components/SheetReread'
 import { TitleblockEditor } from '../components/TitleblockEditor'
@@ -842,7 +842,7 @@ function SetsList({ project, order, isAdmin, onChanged, onResort, reloadKey }: {
       {note && <div className="notice">{note}</div>}
       <table className="sets sizable" data-help="sets-table" ref={cols.table}>
         {cols.cols}
-        <thead><tr><th>Date{cols.grip('set-date', 72)}</th><th>Set{cols.grip('set-name', 80)}</th><th>Subject{cols.grip('set-subject', 100)}</th><th>Sheets{cols.grip('set-sheets', 90)}</th><th /><th /></tr></thead>
+        <thead><tr><th>Set{cols.grip('set-name', 80)}</th><th className="col-title">Title{cols.grip('set-subject', 100)}</th><th>Sheets{cols.grip('set-sheets', 90)}</th><th className="col-date">Date{cols.grip('set-date', 72)}</th><th /><th /></tr></thead>
         <tbody>
           {rows.map((r) => (
             <Fragment key={r.id}>
@@ -851,20 +851,20 @@ function SetsList({ project, order, isAdmin, onChanged, onResort, reloadKey }: {
                   e.preventDefault(); setProblem(null)
                   setEditing({ id: r.id, kind: r.kind, number: r.number ?? '', title: r.title ?? '', issuedOn: r.issued_on.slice(0, 10) })
                 }}>
-                <td className="nowrap">{usDate(r.issued_on)}</td>
                 <td className="nowrap">
                   {setTitle(r.kind, r.number)}
                   {/* What it was issued as, where its name doesn't already say: "100% Drawing Set" is a conformed set. */}
                   {r.number?.trim() && !r.number.trim().toLowerCase().startsWith(ISSUANCE_LABELS[r.kind].toLowerCase()) &&
                     <span className="muted small"> · {ISSUANCE_LABELS[r.kind].toLowerCase()}</span>}
                 </td>
-                {/* The subject of the change document it was issued with; failing that, the set's own. */}
+                {/* Its title: the subject of the change document it was issued with; failing that, the set's own. */}
                 <td className="col-title">{r.subject ?? r.title ?? ''}</td>
                 <td className="small">
                   {/* "0 sheets" on the upload that holds the project manual read as an empty set. */}
                   {r.sheets.length > 0 || !r.sections ? <IssuanceSheets sheets={r.sheets} order={order} /> : null}
                   {r.sections > 0 && <span className="muted">{r.sheets.length ? ' · ' : ''}{r.sections} project manual {r.sections === 1 ? 'section' : 'sections'}</span>}
                 </td>
+                <td className="nowrap col-date">{usDate(r.issued_on)}</td>
                 <td className="right nowrap">
                   <DownloadSet
                     project={project}
@@ -888,24 +888,24 @@ function SetsList({ project, order, isAdmin, onChanged, onResort, reloadKey }: {
               {editing?.id === r.id && (
                 <tr className="confirm-row"><td colSpan={6}>
                   <div ref={setBox}>
-                  {/* Same order as the row it opens under: date, then what it was issued as. */}
+                  {/* Same order as the row it opens under: set name, title, then date. */}
                   <div className="sheet-edit">
-                    <label className="f-date">Date
-                      <input type="date" value={editing.issuedOn} aria-label="Issued on"
-                        onChange={(e) => setEditing({ ...editing, issuedOn: e.target.value })} />
+                    <label className="f-name">Set name
+                      <input value={editing.number} placeholder="Addendum 2" aria-label="Set name"
+                        onChange={(e) => setEditing({ ...editing, number: e.target.value })} />
                     </label>
                     <label className="f-kind">Category
                       <select value={editing.kind} onChange={(e) => setEditing({ ...editing, kind: e.target.value as IssuanceKind })}>
                         {(Object.keys(ISSUANCE_LABELS) as IssuanceKind[]).map((k) => <option key={k} value={k}>{ISSUANCE_LABELS[k]}</option>)}
                       </select>
                     </label>
-                    <label className="f-name">Set name
-                      <input value={editing.number} placeholder="Addendum 2" aria-label="Set name"
-                        onChange={(e) => setEditing({ ...editing, number: e.target.value })} />
-                    </label>
                     <label className="f-title">Note (optional)
                       <input value={editing.title} aria-label="Set note"
                         onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
+                    </label>
+                    <label className="f-date">Date
+                      <input type="date" value={editing.issuedOn} aria-label="Issued on"
+                        onChange={(e) => setEditing({ ...editing, issuedOn: e.target.value })} />
                     </label>
                     <div className="sheet-edit-go">
                       <button className="primary-lite" disabled={saving} onClick={async () => {
