@@ -1,6 +1,6 @@
 // node --experimental-strip-types paytable.test.ts — the continuation sheet read as a table.
 import assert from 'node:assert/strict'
-import { coverBroken, coverShort, figure, g702From, g702Near, mendMoney, isoOf, isoOfScan, layoutOf, mergeCover, moneyOn, printedOver, withLayout, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
+import { coverBroken, coverShort, figure, g702From, g702Near, mendCover, mendMoney, isoOf, isoOfScan, layoutOf, mergeCover, moneyOn, printedOver, withLayout, readTable, settle, type PlacedWord } from '../src/lib/payTable.ts'
 import { matchTable } from '../src/lib/payRead.ts'
 
 let n = 0
@@ -378,6 +378,34 @@ ok('cover sheet from a scan', () => {
   // A cover that holds is left alone whatever stands beside its labels.
   const sound = { contractSum: 1000, earnedLessRetainage: 400, balanceToFinish: 600 }
   assert.deepEqual(mergeCover(sound, { balanceToFinish: 650 }, [{ balanceToFinish: [650, 700] }]), sound)
+  n++
+}
+
+// A scan whose own text gives each figure in pieces that stand against each other (Westrock Pay App 9, second scan):
+// "108" then ",000.00", "100" then ".00%", "12,5" then "00.00". Two whole figures side by side stay two.
+{
+  const W = (text: string, x: number, y: number): PlacedWord => ({ text, x, y, w: text.length * 5, h: 10 })
+  const row = (y: number, item: string, name: string, cells: [string, number][]) => [W(item, 40, y), W(name, 70, y), ...cells.map(([t, right]) => W(t, right - t.length * 5, y))]
+  // Pieces as the file gives them: the second starts where the first ends.
+  const split = (a: string, b: string, right: number, y: number) => [W(a, right - (a.length + b.length) * 5, y), W(b, right - b.length * 5, y)]
+  const page: PlacedWord[] = [
+    ...row(100, '1', 'General Conditions', [['124,000.00', 300], ['12,000.00', 460], ['0.00', 540], ['4,000.00', 780]]), ...split('108', ',000.00', 380, 100), ...split('120', ',000.00', 620, 100), W('96.77%', 670, 100),
+    ...row(115, '2', 'Mobilization', [['53,000.00', 300], ['0.00', 460], ['0.00', 540], ['53,000.00', 620], ['0.00', 780]]), ...split('53', ',000.00', 380, 115), ...split('100', '.00%', 700, 115),
+    ...row(130, '3', 'Storage Building Slab', [['12,500.00', 300], ['3,690.00', 380], ['8,810.00', 460], ['0.00', 540], ['0.00', 780]]), ...split('12,5', '00.00', 620, 130), W('100.00%', 665, 130),
+    ...row(145, '4', 'Masonry', [['23,246.00', 300], ['23,246.00', 380], ['0.00', 460], ['0.00', 540], ['23,246.00', 620], ['0.00', 780]]), W('100.00%', 665, 145),
+    ...row(160, '', 'GRAND TOTALS', [['212,746.00', 300], ['187,936.00', 380], ['20,810.00', 460], ['0.00', 540], ['208,746.00', 620], ['4,000.00', 780]]), W('98.12%', 670, 160),
+  ]
+  const t = readTable([page], [{ w: 800, h: 600 }])
+  const got = t.rows.filter((r) => r.kind === 'line').map((r) => [r.item, r.value.C, r.value.D, r.value.E, r.value.G, r.value.H])
+  assert.deepEqual(got, [['1', 124000, 108000, 12000, 120000, 4000], ['2', 53000, 53000, 0, 53000, 0], ['3', 12500, 3690, 8810, 12500, 0], ['4', 23246, 23246, 0, 23246, 0]])
+  assert.deepEqual(t.rows.filter((r) => r.doubt).map((r) => [r.item, r.doubt, r.why]), [])
+  // A boxed figure with the box's stroke read at its end.
+  assert.equal(figure('$382,550.24/')?.n, 382550.24)
+  // A cover figure only the picture gave, one digit off what every sum it stands in requires.
+  const cover = { contractSum: 4538554.87, completedAndStored: 2627835.53, retainageTotal: 120039.61, earnedLessRetainage: 2507795.02, previousCertificates: 2125245.68, due: 382550.24, balanceToFinish: 2030758.95 }
+  assert.equal(mendCover(cover, (k) => k !== 'earnedLessRetainage').earnedLessRetainage, 2507795.92)
+  assert.equal(mendCover(cover, () => true).earnedLessRetainage, 2507795.02, 'a figure the file words itself is left as printed')
+  assert.equal(mendCover({ ...cover, earnedLessRetainage: 2507000 }, () => false).earnedLessRetainage, 2507000, 'more than a digit out is not a misread digit')
   n++
 }
 

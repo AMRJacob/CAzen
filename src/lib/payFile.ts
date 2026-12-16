@@ -58,8 +58,10 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
  * 3 (12/4): a printed PDF read from its picture has each figure put right from the file's own words.
  * 4 (12/11): a cover whose words are a scanner's reading — figures broken in pieces — is read from its
  *   picture as well, and each line takes the figure its own sums hold for.
+ * 5 (12/16): a figure the file's text gives in pieces ("108" ",000.00") is one figure; a boxed figure with the
+ *   box's stroke at its end is read; a cover figure only the picture gave, one digit off its sums, is put right.
  */
-export const READER = 4
+export const READER = 5
 /** Readings by this reader or later stand unless their cover sheet does not hold its own sums — what reader 4 learned to put right. */
 const READER_SOUND = 3
 
@@ -71,7 +73,10 @@ export function pdfState(app: Application, applications?: Application[]): 'read'
   if (applications && (layoutFor(applications, app.number)?.at ?? '') !== (pdf.layoutAt ?? '')) return 'stale'
   const reader = pdf.reader ?? 0
   // An earlier reader's reading stands where its cover holds together: reading it again would give the same.
-  return pdf.sheet?.length && (reader >= READER || (reader >= READER_SOUND && !coverBroken(pdf.g702))) ? 'read' : 'stale'
+  // …and its rows each add up across (completed = previous + this period + stored; balance = scheduled − completed):
+  // a row that does not is what a figure read in pieces looks like.
+  const rowsBroken = (pdf.sheet ?? []).some((r) => Math.abs(r.G - (r.D + r.E + r.F)) > 1.005 || Math.abs(r.H - (r.C - r.G)) > 1.005)
+  return pdf.sheet?.length && (reader >= READER || (reader >= READER_SOUND && !coverBroken(pdf.g702) && !rowsBroken)) ? 'read' : 'stale'
 }
 
 /** The date an application goes by: the one the reviewer set, else its application date as the PDF prints it, else as filed. */

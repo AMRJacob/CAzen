@@ -1,7 +1,7 @@
 import { getDocument } from './pdfjs'
 import { readPageText } from './pageText'
 import { reader, type Reader } from './scheduleText'
-import { coverShort, g702Places, mergeCover, printedOver, readTable, type PlacedWord, type ReadLayout, type TableRead } from '../payTable'
+import { coverShort, g702Places, mendCover, mergeCover, printedOver, readTable, type PlacedWord, type ReadLayout, type TableRead } from '../payTable'
 
 /**
  * A contractor's application for payment, read as a table — from the words the PDF carries where
@@ -141,16 +141,18 @@ export async function payText(
     // figure for a line or with another figure standing by the line's label. Each is placed where
     // it is found on the page, in the file's words before the picture's.
     const cover = (other: TableRead) => {
-      const g702 = mergeCover(fromOwn.g702!, other.g702 ?? {}, [fromOwn.g702Near, other.g702Near])
+      const merged = mergeCover(fromOwn.g702!, other.g702 ?? {}, [fromOwn.g702Near, other.g702Near])
+      // A figure only the picture gave, one digit off what the cover's sums require: the digit was misread.
+      const g702 = mendCover(merged, (k) => fromOwn.g702![k] != null && fromOwn.g702![k] === merged[k])
       const g702At = { ...other.g702At, ...fromOwn.g702At }
-      const moved = (Object.keys(g702) as (keyof typeof g702)[]).filter((k) => g702[k] !== fromOwn.g702![k])
+      const moved = (Object.keys(merged) as (keyof typeof merged)[]).filter((k) => merged[k] !== fromOwn.g702![k])
       if (moved.length) {
         // A figure taken from the other reading stands where that reading found it; one taken from
         // beside a label is looked for on the page, in the picture before the file's words.
-        const at = { ...g702Places(own.map((w) => w ?? []), sizes, g702), ...g702Places(seen.map((w) => w ?? []), seenSizes, g702) }
+        const at = { ...g702Places(own.map((w) => w ?? []), sizes, merged), ...g702Places(seen.map((w) => w ?? []), seenSizes, merged) }
         for (const k of moved) {
           const key = k as keyof typeof g702At
-          if (other.g702?.[k] === g702[k] && other.g702At?.[key]) g702At[key] = other.g702At[key]
+          if (other.g702?.[k] === merged[k] && other.g702At?.[key]) g702At[key] = other.g702At[key]
           else if (at[key]) g702At[key] = at[key]
           else delete g702At[key]
         }

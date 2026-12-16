@@ -310,6 +310,34 @@ const COVER_SUMS: [G702Key, G702Key, G702Key][] = [
 const coverSumHolds = (v: G702Read, a: G702Key, b: G702Key, c: G702Key) =>
   v[a] != null && v[b] != null && v[c] != null && Math.abs(v[a]! - (v[b]! - v[c]!)) < 1.005
 
+/**
+ * A cover figure that rests on a picture's reading alone (`firm` says which do not), put right where it
+ * is one digit away from what the cover's own sums require of it — every sum it stands in, to the cent.
+ * "$2,507,795.92" read as …795.02 from a scan: lines 4 less 5, 7 plus 8, and 3 less 9 all say .92.
+ * A figure the file's own words give is never touched: a contractor's own slip stays as printed.
+ */
+export function mendCover(v: G702Read, firm: (k: G702Key) => boolean): G702Read {
+  const cents = (n: number) => Math.round(n * 100)
+  const out: G702Read = { ...v }
+  for (const k of [...new Set(COVER_SUMS.flat())]) {
+    const had = out[k]
+    if (had == null || firm(k)) continue
+    const wants: number[] = []
+    for (const [a, b, c] of COVER_SUMS) {
+      if (![a, b, c].includes(k)) continue
+      const [x, y, z] = [out[a], out[b], out[c]]
+      if (k === a && y != null && z != null) wants.push(cents(y) - cents(z))
+      else if (k === b && x != null && z != null) wants.push(cents(x) + cents(z))
+      else if (k === c && x != null && y != null) wants.push(cents(y) - cents(x))
+    }
+    if (!wants.length || wants.some((w) => w !== wants[0]) || wants[0] === cents(had)) continue
+    const p = String(Math.abs(cents(had))), q = String(Math.abs(wants[0]))
+    if (p.length !== q.length || Math.sign(cents(had)) !== Math.sign(wants[0])) continue
+    if ([...p].filter((d, i) => d !== q[i]).length === 1) out[k] = wants[0] / 100
+  }
+  return out
+}
+
 /** How many of the cover's own sums a reading satisfies, and whether any it could be held to is not satisfied. */
 const coverSumsHeld = (v: G702Read) => COVER_SUMS.filter(([a, b, c]) => coverSumHolds(v, a, b, c)).length
 /**
@@ -480,7 +508,8 @@ const JUNK = /^[|[\]{}_~—–\-=.,:;'"`‘’“”!()]+$/
 
 /** A figure as the reader left it: grid rules stuck to its ends, O for 0, and so on. Null if not a figure. */
 export function figure(raw: string, cents = true): { n: number; pct: boolean; dotless: boolean } | null {
-  let t = raw.trim().replace(/^[[|{]+(?=[\d$OoIl!(-])/, '').replace(/[\]|}f']+$/, '')
+  // (A box drawn round a figure is read as a stroke at its end: ] | } / \\ and the like.)
+  let t = raw.trim().replace(/^[[|{]+(?=[\d$OoIl!(-])/, '').replace(/[\]|}f'/\\]+$/, '')
   const pct = /%\)?$/.test(t)
   t = t.replace(/%/g, '')
   const neg = /^\(.*\)$/.test(t) || /^-/.test(t) || /^\$-/.test(t)
@@ -556,8 +585,32 @@ function linesOf(words: PlacedWord[]): Line[] {
     if (last && Math.abs(cy - last.y) < h * 0.55) { last.words.push(w); last.y = (last.y * (last.words.length - 1) + cy) / last.words.length }
     else lines.push({ words: [w], y: cy, h })
   }
-  for (const l of lines) l.words.sort((a, b) => a.x - b.x)
+  for (const l of lines) { l.words.sort((a, b) => a.x - b.x); l.words = closedUp(l.words, h) }
   return lines
+}
+
+/**
+ * A figure a file's text gives in pieces that stand against each other — "108" then ",000.00",
+ * "100" then ".00%", "12,5" then "00.00" — made one word again. Only pieces of digits and their
+ * separators, closer than a figure's own digits are wide apart from a neighbouring column's, where
+ * the left piece is unfinished or the right one starts at a separator, and the two together are
+ * (the start of) one figure. Two whole figures side by side are never joined.
+ */
+function closedUp(words: PlacedWord[], h: number): PlacedWord[] {
+  const piece = /^[$(]?[\dOo,.]*[\dOo,.%)]$/
+  const start = /^[$(]?\d{1,3}(?:,\d{3})*(?:,\d{0,3})?(?:\.\d{0,2})?%?\)?$/
+  const whole = /^[$(]?(?:\d{1,3}(?:,\d{3})*|\d+)(?:\.\d\d)?%?\)?$/
+  const out: PlacedWord[] = []
+  for (const w of words) {
+    const last = out[out.length - 1]
+    const a = last?.text.trim() ?? '', b = w.text.trim()
+    if (last && piece.test(a) && piece.test(b) && /\d/.test(a + b) && w.x - (last.x + last.w) < h * 0.6 && w.x - (last.x + last.w) > -h * 0.3
+      && (/^[,.]/.test(b) || /[,.]$/.test(a) || !whole.test(a)) && start.test(a + b)) {
+      const y = Math.min(last.y, w.y)
+      out[out.length - 1] = { ...last, text: a + b, y, w: w.x + w.w - last.x, h: Math.max(last.y + last.h, w.y + w.h) - y, ...(last.conf != null && w.conf != null ? { conf: Math.min(last.conf, w.conf) } : {}) }
+    } else out.push(w)
+  }
+  return out
 }
 
 interface Column { r: number; maxW: number; pct: boolean; count: number;
