@@ -84,6 +84,7 @@ As of 2026-11-19. The running record of how each piece was built is `docs/BUILD_
 | Pay application PDF preview: Show overlay / Hide overlay in the corner of the page, each zone right-clicked to move where it is read from; row titles shown by the schedule's spelling where a scan's words are broken | Live (2026-12-14); test browser only |
 | Pay applications: any row of a PDF's sheet made a heading by right-click (or a line again); it keeps and counts its own figures and stays a heading on later pay apps | Live (2026-12-15); test browser only |
 | Pay applications from a scan whose own text gives each figure in pieces ("108" ",000.00"): the pieces are read as one figure; boxed cover figures read; a picture-only cover figure one digit off its sums put right | Live (2026-12-16); Westrock Pay App 9 (both scans) reads as printed, all other pay apps on hand read exactly as before |
+| Pay applications: when the reader is improved, an out-of-date reading is read again on its own from the PDF on file, only where the result is no worse; corrections, ignored findings, headings and certificates kept | Live (2026-12-16); test browser only |
 | AI access to project content | Planned |
 
 ## Decisions made

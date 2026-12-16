@@ -1,7 +1,7 @@
 import { coverBroken, type ReadLayout, type TableRead } from './payTable'
 import type { PdfRead } from './payCompare'
 import type { Application, Figures } from './payapps'
-import { pairRows, scheduleName, sheetFromTable, withFixes, type Sheet, type SheetRow } from './payReview'
+import { carryFixes, pairRows, scheduleName, sheetFromTable, withFixes, type Sheet, type SheetRow } from './payReview'
 import { addSovLines, loadContract, newApplication, setApplication, setLinesMany, setReview, setSovLine, type LoadedContract } from './payappsDb'
 import { deleteStoredFiles, putFile, safeName, SECTIONS, type ProjectStore } from './files'
 import { today } from './dates'
@@ -25,8 +25,7 @@ export function sheetOf(app: Application, data: LoadedContract, figures: Figures
   if (pdf?.sheet?.length) {
     // Each row kept against a schedule line is shown by the schedule's spelling where the words read
     // are plainly that line's — also on a reading filed before that was done at filing.
-    const byId = new Map(data.lines.map((l) => [l.id, l]))
-    const rows = pdf.sheet.map((r) => { const l = r.id ? byId.get(r.id) : undefined; const name = l ? scheduleName(r.name, r.item, l) : r.name; return name === r.name ? r : { ...r, name } })
+    const rows = shownRows(pdf.sheet, data.lines)
     return { source: 'pdf', sheet: withFixes({ rows, ...(pdf.total ? { total: pdf.total } : {}), ...(pdf.g702 ? { cover: pdf.g702 } : {}), ...(pdf.missing?.length ? { missing: pdf.missing } : {}), ...(pdf.totalAt ? { totalAt: pdf.totalAt } : {}), ...(pdf.g702At ? { coverAt: pdf.g702At } : {}) }, fixes) }
   }
   // A PDF read before sheets were kept whole: its lines, in the schedule's order.
@@ -147,6 +146,13 @@ export async function fileApplication(project: ProjectStore, contractId: string,
   // Read again: its review and certificate stand, and its dates follow the PDF where the PDF gives
   // them — an earlier reader may not have made them out (a date in words, say).
   // (A date the reviewer set stays.)
+  // …and its corrections follow their rows where this reading words a row differently.
+  const review = again ? again.review ?? again.pdf_read?.review : undefined
+  const fixes = again && review?.fixes ? carryFixes(review.fixes, shownRows(again.pdf_read?.sheet ?? [], data.lines), shownRows(rows, data.lines)) : undefined
+  if (again && review && fixes !== review.fixes) {
+    const next = { ...review, fixes }
+    if (again.review !== undefined) await setApplication(id, { review: next } as never); else pdf.review = next
+  }
   if (again) await setApplication(id, { pdf_read: pdf, ...((table.periodTo ?? table.appliedOn) && !(again.review ?? again.pdf_read?.review)?.dated ? { period_to: period, applied_on: table.appliedOn ?? period } : {}) } as never)
   else if (existing?.pdf_read?.path) await setReview(existing, {}, { ...patch, status: 'draft', certified_sum: null })
   else await setApplication(id, patch as never)
@@ -162,6 +168,27 @@ export async function fileApplication(project: ProjectStore, contractId: string,
     await syncLedger(data)
   } catch { /* as above */ }
   return { filed: { id, number, replaced: !!existing } }
+}
+
+/** A reading's rows as they are shown: each kept against a schedule line by the schedule's spelling where the words read are plainly that line's. */
+function shownRows(rows: SheetRow[], lines: LoadedContract['lines']): SheetRow[] {
+  const byId = new Map(lines.map((l) => [l.id, l]))
+  return rows.map((r) => { const l = r.id ? byId.get(r.id) : undefined; const name = l ? scheduleName(r.name, r.item, l) : r.name; return name === r.name ? r : { ...r, name } })
+}
+
+/**
+ * What is plainly wrong with a reading, counted: rows that do not add up across, a cover that fails
+ * one of its own sums, line numbers missing. For telling whether a second reading is any worse.
+ */
+export function readingFaults(read: { sheet?: SheetRow[]; g702?: PdfRead['g702']; missing?: string[] } | null | undefined): number {
+  if (!read) return 0
+  const rows = (read.sheet ?? []).filter((r) => Math.abs(r.G - (r.D + r.E + r.F)) > 1.005 || Math.abs(r.H - (r.C - r.G)) > 1.005).length
+  return rows + (coverBroken(read.g702) ? 1 : 0) + (read.missing?.length ?? 0)
+}
+
+/** A reading left as it is and marked as looked at by the current reader, which made nothing better of its PDF. */
+export async function keepReading(app: Application): Promise<void> {
+  if (app.pdf_read) await setApplication(app.id, { pdf_read: { ...app.pdf_read, reader: READER } } as never)
 }
 
 /** Each row of a sheet given the schedule-of-values line it is kept against, adding the lines the schedule lacks. */

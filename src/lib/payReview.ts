@@ -626,6 +626,31 @@ export const fixKey = {
   cell: (r: SheetRow, c: SheetCol) => `row:${rowKey(r)}:${c}`,
 }
 
+/**
+ * A review's corrections carried onto the rows of a second reading of the same PDF. A correction to
+ * a row's figure is kept by the row's number and words; where the new reading words a row
+ * differently, the correction follows the row (by its schedule line, else by `pairRows`) and is
+ * kept under its new words. Corrections to the cover and the grand total need no carrying.
+ */
+export function carryFixes(fixes: Record<string, number> | undefined, was: SheetRow[], now: SheetRow[]): Record<string, number> | undefined {
+  if (!fixes || !Object.keys(fixes).some((k) => k.startsWith('row:'))) return fixes
+  const pair = pairRows(now, was)
+  const byId = new Map(now.filter((r) => r.id).map((r) => [r.id!, r]))
+  const to = new Map<string, string>()
+  was.forEach((w, j) => {
+    const n = (w.id ? byId.get(w.id) : undefined) ?? now[pair.indexOf(j)]
+    if (n && rowKey(n) !== rowKey(w)) to.set(rowKey(w), rowKey(n))
+  })
+  if (!to.size) return fixes
+  const out: Record<string, number> = {}
+  for (const [k, v] of Object.entries(fixes)) {
+    const m = k.match(/^row:(.*):([A-Za-z]+)$/)
+    const moved = m && to.get(m[1])
+    out[moved ? `row:${moved}:${m![2]}` : k] = v
+  }
+  return out
+}
+
 /** A sheet with the reviewer's corrections in place of what was read, and a note of what each took the place of. */
 export function withFixes(sheet: Sheet, fixes?: Record<string, number>): Sheet {
   if (!fixes || !Object.keys(fixes).length) return sheet

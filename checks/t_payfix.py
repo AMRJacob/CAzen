@@ -43,7 +43,7 @@ with sync_playwright() as p:
     # read again: the corrections stand
     pg.click('button:has-text("All")'); pg.wait_for_selector('.pay-apps'); be.apps[-1]['pdf_read']['reader']=1
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400); print('list:',pg.locator('.pay-apps tbody tr').nth(0).inner_text().replace('\t',' | ').replace('\n',' '))
-    pg.click('button:has-text("Read again")'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
+    pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
     print('read again: corrections kept',len(be.apps[-1]['review'].get('fixes',{})),'|',pg.locator('.pay-apps tbody tr').nth(0).inner_text().replace('\t',' | ').replace('\n',' '))
     # put one back, then all
     pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev'); pg.click('.payrev-all'); pg.wait_for_selector('.payrev-sheet')
@@ -56,7 +56,7 @@ with sync_playwright() as p:
     pg.click('.payrev-menu button:has-text("Set the date")'); pg.fill('.payrev-fix input[type=date]','2026-12-02'); pg.click('.payrev-fix .primary-lite'); pg.wait_for_timeout(500)
     a=be.apps[-1]; print(' set:',pg.inner_text('.payrev-title [data-fig="date"]'),'|',a['review'].get('dated'),a['period_to'],a['applied_on'],'| marked:',pg.locator('.payrev-title [data-fig="date"]').get_attribute('title'))
     pg.click('button:has-text("All")'); pg.wait_for_selector('.pay-apps'); a['pdf_read']['reader']=1; pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400)
-    pg.click('button:has-text("Read again")'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
+    pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
     a=be.apps[-1]; print(' read again leaves it:',a['period_to'],'| list:',pg.locator('.pay-apps tbody tr').nth(0).inner_text().replace('\t',' | ').replace('\n',' ')[:40])
     pg.click('.pay-apps tbody tr >> nth=0'); pg.wait_for_selector('.payrev')
     pg.locator('.payrev-title [data-fig="date"]').click(button='right'); pg.click('.payrev-menu button:has-text("Put back the PDF")'); pg.wait_for_timeout(500)

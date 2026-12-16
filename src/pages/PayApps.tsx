@@ -11,7 +11,7 @@ import { message, withRetry } from '../lib/errors'
 import { money, percent, roughPercent } from '../lib/money'
 import { figure, type Application, type Billed, type Figures } from '../lib/payapps'
 import { createContract, listContracts, loadContract, newApplication, type LoadedContract } from '../lib/payappsDb'
-import { datedOf, fileApplication, layoutFor, pdfState, sheetOf } from '../lib/payFile'
+import { datedOf, fileApplication, keepReading, layoutFor, pdfState, readingFaults, sheetOf } from '../lib/payFile'
 import { applicationFromName, type ReadLayout, type TableRead } from '../lib/payTable'
 import type { PayText } from '../lib/pdf/payText'
 import { ReadSetup, type Tag } from '../components/ReadSetup'
@@ -72,14 +72,25 @@ export default function PayApps() {
   // The PDF an application already has, read again by the current reader — its review and certificate untouched.
   const [again, setAgain] = useState<string | null>(null)
   /** One application's PDF read again. Throws what went wrong. */
-  async function reread(app: Application) {
+  async function reread(app: Application, auto = false) {
     const path = app.pdf_read?.path
     if (!current || !chosen || !path) return
     const { payText } = await import('../lib/pdf/payText')
     const bytes = await readFile(current, path)
     const layout = layoutFor(data?.applications ?? [], app.number)
     const t = await payText(bytes, undefined, layout)
-    if (!t.table.pages || !t.table.rows.some((r) => r.kind === 'line')) throw new Error(`Application ${app.number}’s PDF couldn’t be read again. ${whyNoSheet(t)}`)
+    const readable = !!t.table.pages && t.table.rows.some((r) => r.kind === 'line')
+    if (auto) {
+      // Brought up to date without being asked: the new reading takes the old one's place only where
+      // it is no worse — no more rows that fail to add up, no fewer lines. Otherwise what is on record
+      // stands, marked as seen by this reader so it is not tried again.
+      const { sheetFromTable } = await import('../lib/payReview')
+      const next = readable ? sheetFromTable(t.table) : null
+      const lines = (rows: { item: string | null }[] | undefined) => (rows ?? []).filter((r) => r.item).length
+      const worse = !next || readingFaults({ sheet: next.rows, g702: t.table.g702, missing: next.missing }) > readingFaults(app.pdf_read) || lines(next.rows) < lines(app.pdf_read?.sheet)
+      if (worse) { await keepReading(app); return }
+    }
+    if (!readable) throw new Error(`Application ${app.number}’s PDF couldn’t be read again. ${whyNoSheet(t)}`)
     await fileApplication(current, chosen, { ...t.table, application: String(app.number) }, bytes, app.pdf_read?.file ?? `Application ${app.number}.pdf`, false, app, { layoutAt: layout?.at, layoutMissed: t.layoutMissed })
   }
   // Showing the app where a form keeps things: the PDF it is shown on, as it was read.
@@ -151,20 +162,24 @@ export default function PayApps() {
     try { await reread(app); setData(await loadContract(chosen)) } catch (e) { setError(message(e)) } finally { setAgain(null) }
   }
   // Every application read by an earlier reader, one after another, lowest number first.
-  const [batch, setBatch] = useState<{ done: number; of: number } | null>(null)
+  const [batch, setBatch] = useState<{ done: number; of: number; auto?: boolean } | null>(null)
+  /** Applications already brought up to date, or tried, unasked in this sitting: each is tried once. */
+  const autoTried = useRef(new Set<string>())
   /** Read again from the PDFs they already have: the applications marked for it, or every one that has a PDF. */
-  async function readAll(every = false) {
+  async function readAll(every = false, auto = false) {
     if (!chosen || again || batch || !data) return
-    const stale = data.applications.filter((a) => (every ? !!a.pdf_read?.path : pdfState(a, data.applications) === 'stale'))
+    const stale = data.applications.filter((a) => (every ? !!a.pdf_read?.path : pdfState(a, data.applications) === 'stale') && !(auto && autoTried.current.has(a.id)))
     if (!stale.length) return
-    setError(null)
+    if (!auto) setError(null)
     const failed: string[] = []
     for (let i = 0; i < stale.length; i++) {
-      setBatch({ done: i, of: stale.length }); setAgain(stale[i].id)
-      try { await reread(stale[i]); setData(await loadContract(chosen)) } catch (e) { failed.push(`Application ${stale[i].number}: ${message(e)}`) }
+      setBatch({ done: i, of: stale.length, auto }); setAgain(stale[i].id)
+      autoTried.current.add(stale[i].id)
+      try { await reread(stale[i], auto); setData(await loadContract(chosen)) } catch (e) { failed.push(`Application ${stale[i].number}: ${message(e)}`) }
     }
     setAgain(null); setBatch(null)
-    if (failed.length) setError(`${failed.length === 1 ? 'One application wasn’t' : `${failed.length} applications weren’t`} read again. ${failed.join(' ')}`)
+    // Done unasked, a PDF that could not be fetched or read leaves its application yellow, to be read again by hand.
+    if (failed.length && !auto) setError(`${failed.length === 1 ? 'One application wasn’t' : `${failed.length} applications weren’t`} read again. ${failed.join(' ')}`)
   }
   /**
    * Pay application PDFs already in the project's file storage that no application points at: each
@@ -210,6 +225,14 @@ export default function PayApps() {
     withRetry(() => loadContract(chosen)).then(setData).catch((e) => setError(message(e)))
   }, [chosen])
   useEffect(() => { load() }, [load])
+  // A reading made by an earlier reader that the current one would better is brought up to date on its
+  // own, from the PDF already on file, when the page is open on a computer (a phone does not read PDFs).
+  // Reviews, corrections, ignored findings, headings and certificates stay as they are.
+  useEffect(() => {
+    if (!data || again || batch || working || fixing || !window.matchMedia('(min-width: 900px)').matches) return
+    if (data.applications.some((a) => pdfState(a, data.applications) === 'stale' && !autoTried.current.has(a.id))) void readAll(false, true)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, again, batch])
 
   /** Every application: as CAzen's own arithmetic has it, and the sheet it is reviewed from. */
   const apps = useMemo(() => {
@@ -371,7 +394,7 @@ export default function PayApps() {
                   <th className="pay-pdf-head">PDF{(() => {
                     const n = data.applications.filter((a) => pdfState(a, data.applications) === 'stale').length
                     return n > 1 || batch ? <button className="pay-pdf-btn stale desk-only" disabled={working || !!again} onClick={() => void readAll()}
-                      title="Read every yellow application again from the PDF it already has">{batch ? `Reading ${batch.done + 1} of ${batch.of}…` : `Read all ${n} again`}</button> : null
+                      title="Read every yellow application again from the PDF it already has">{batch ? `${batch.auto ? 'Bringing up to date' : 'Reading'} ${batch.done + 1} of ${batch.of}…` : `Read all ${n} again`}</button> : null
                   })()}</th></tr></thead>
                 <tbody>
                   {[...apps].map((x, i) => ({ x, i })).reverse().map(({ x, i }) => {

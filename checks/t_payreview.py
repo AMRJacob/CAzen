@@ -33,13 +33,13 @@ with sync_playwright() as p:
     be.apps[-1]['pdf_read']['reader']=1; be.apps[-1]['review']={'observed':{'x|y':10}}; p1=be.apps[0]['pdf_read'].pop('path')
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(500); print('older read, and one with no PDF:',col(),'|',cls(0),'|',cls(1))
     be.apps[-1]['period_to']=be.apps[-1]['applied_on']='2020-01-01'; be.apps[-1]['pdf_read'].pop('appliedOn',None)
-    pg.click('button:has-text("Read again")'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
+    pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=120000); pg.wait_for_timeout(300)
     print('read again takes the dates from the PDF:',be.apps[-1]['period_to'],be.apps[-1]['applied_on'],be.apps[-1]['pdf_read'].get('appliedOn'))
     one=be.apps[-1]['pdf_read'].get('reader')
     # several out of date: one button reads them all
     for a in be.apps: a['pdf_read']['reader']=1
     be.apps[0]['pdf_read']['path']=p1
-    pg.reload(); pg.wait_for_selector('.pay-pdf-head button'); print('batch button:',pg.inner_text('.pay-pdf-head button')); pg.click('.pay-pdf-head button')
+    pg.reload(); pg.wait_for_selector('.pay-pdf-head button'); print('several out of date, brought up to date unasked:',pg.inner_text('.pay-pdf-head button'))
     pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=240000); pg.wait_for_timeout(300); print('read all:',[a['pdf_read'].get('reader') for a in be.apps],'| button gone:',pg.locator('.pay-pdf-head button').count()==0)
     be.apps[-1]['pdf_read']['reader']=one; be.apps[0]['pdf_read'].pop('path')
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(400)

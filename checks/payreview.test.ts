@@ -1,6 +1,6 @@
 // Reviewing a pay application: the math, the carry from the one before, what is billed, the amount certified.
 import assert from 'node:assert/strict'
-import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, headKey, headMarks, pairRows, rowKey, scheduleChanges, scheduleName, sectionsOf, sheetFromTable, withFixes, zonesOf, type Sheet, type SheetRow } from '../src/lib/payReview.ts'
+import { storedLines, billedLines, certifiedAmount, checkCarry, checkMath, coverOf, explanation, fixKey, headKey, headMarks, pairRows, rowKey, scheduleChanges, scheduleName, sectionsOf, sheetFromTable, withFixes, zonesOf, type Sheet, type SheetRow, carryFixes } from '../src/lib/payReview.ts'
 import type { TableRead, TableRow } from '../src/lib/payTable.ts'
 
 const row = (item: string, name: string, C: number, D: number, E: number, F = 0, extra: Partial<SheetRow> = {}): SheetRow =>
@@ -113,6 +113,14 @@ assert.deepEqual(checkMath(sheet(two.rows.map((r, i) => (i < 2 ? { ...r, I: r.I!
     assert.equal(scheduleName('Masonry - CMU Veneer', '10', { item_no: '10', description: 'Masonry - Block' }), 'Masonry - CMU Veneer')
     assert.equal(scheduleName('Electrical Trimout', '49', { item_no: '49', description: 'Electrical at Storage Building' }), 'Electrical Trimout')
     assert.equal(scheduleName('Structura l Stee l', '12', { item_no: '13', description: 'Structural Steel' }), 'Structura l Stee l')
+    // A correction follows its row onto a second reading that words the row differently; the rest stay put.
+    {
+      const was = [{ ...row('12', 'Structura l Stee l', 142600, 136100, 6500), id: 'L12' }, row('13', 'Rough Carpentry', 26784, 26784)]
+      const now = [{ ...row('12', 'Structural Steel', 142600, 136100, 6500), id: 'L12' }, row('13', 'Rough Carpentry', 26784, 26784)]
+      assert.deepEqual(carryFixes({ 'row:12|structuralsteel:G': 1, 'cover:due': 2 }, now, now), { 'row:12|structuralsteel:G': 1, 'cover:due': 2 })
+      const odd = [{ ...was[0], name: 'Structura1 5tee1' }, was[1]]
+      assert.deepEqual(carryFixes({ 'row:12|structura15tee1:G': 142000, 'row:13|roughcarpentry:D': 5, 'total:G': 9 }, odd, now), { 'row:12|structuralsteel:G': 142000, 'row:13|roughcarpentry:D': 5, 'total:G': 9 })
+    }
     // An empty line is still paired when nothing else fits it.
     assert.deepEqual(pairRows([row(null, 'Allowance', 0, 0)], [row(null, 'Allowance', 0, 0)]), [0])
   }

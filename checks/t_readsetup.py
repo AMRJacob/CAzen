@@ -76,7 +76,7 @@ with sync_playwright() as p:
     cls=lambda: [pg.locator('.pay-apps tbody tr').nth(i).locator('.pay-pdf-btn').first.get_attribute('class').replace('pay-pdf-btn','').strip() for i in range(3)]
     be.apps[0]['pdf_read']['layout']['at']='2027-01-01T00:00:00.000Z'
     pg.reload(); pg.wait_for_selector('.pay-apps'); pg.wait_for_timeout(500); print('shown anew on application 1 — PDF column (3, 2, 1):',cls())
-    pg.click('.pay-pdf-head button'); pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=240000); pg.wait_for_timeout(300)
+    pg.wait_for_function("!document.querySelector('.pay-pdf-btn.stale')",timeout=240000); pg.wait_for_timeout(300)
     print(' read again by it:',[(a['number'],a['pdf_read'].get('layoutAt','')[:4],a['pdf_read'].get('byLayout'),len(a['pdf_read']['sheet'])) for a in be.apps],'|',cls())
     print('page errors:',errs)
 
