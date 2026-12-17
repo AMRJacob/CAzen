@@ -854,7 +854,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
             }}
             onUndo={() => { undo(); setSaid(null) }} onRedo={redo} canUndo={marksHist.canUndo} canRedo={marksHist.canRedo}
             extras={[
-              { key: 'scale', label: scale ? 'Reset the scale' : 'Set the scale, so Measure can read in feet', icon: ICON.scale, on: settingScale, onClick: () => setSettingScale(true) },
+              { key: 'scale', label: scale ? 'Reset scale' : 'Set scale', icon: ICON.scale, on: settingScale, onClick: () => setSettingScale(true) },
               ...(stale > 0 ? [{ key: 'forward', label: `Bring ${stale} markup${stale === 1 ? '' : 's'} forward to this revision`, icon: ICON.forward, onClick: () => {
                 if (!sheet.sheetId) return
                 void bringForward(sheet.sheetId, sheet.revisionId).then(() => setMarkups((ms) => ms.map((m) => ({ ...m, revision_id: sheet.revisionId }))))
