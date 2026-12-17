@@ -99,7 +99,7 @@ export const TOPICS: HelpTopic[] = [
       { text: 'Open a sheet and click Mark up.', route: '/documents', setup: [OPEN_SHEET], target: '[data-help="markup"]', missing: 'This appears once a sheet has been uploaded.' },
       { text: 'Choose a tool: select, pen, highlighter, line, arrow, box, cloud, text, measure, area or eraser — then a colour and a line weight (fine, medium, broad). The tools can be dragged anywhere by their grip; on a phone they are in the circle menu at the bottom left.', setup: [{ click: '[data-help="markup"]' }], target: '.mk-palette' },
       { text: 'Before measuring, set the scale: draw a line along something of known length and type its length. Measure and Area then read in feet.', target: '.mk-palette [aria-label="Set scale"]' },
-      { text: 'With Select, click a markup to move it or drag its corners; double-click a note to change its words; pick a colour or weight to change it. Delete removes what is selected. Undo and Redo (or Ctrl+Z and Ctrl+Shift+Z) take back any change.', target: '.mk-palette .mk-grid' },
+      { text: 'With Select, click a markup to move it or drag its corners. A note is dragged by its frame, made larger or smaller — words and box together — by a corner, pointed at something with its leader button, and typed into with a click; pick a colour or weight to change it. Delete removes what is selected. Undo and Redo (or Ctrl+Z and Ctrl+Shift+Z) take back any change.', target: '.mk-palette .mk-grid' },
       { text: 'Click Done (or press Escape) when finished. Everything drawn is kept; leaving asks once whether to keep or discard what was drawn this time.', target: '.mk-palette .mk-done' },
     ],
     notes: [

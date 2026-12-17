@@ -5192,3 +5192,27 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .padmenu.two-rows.open ~ .padpop { bottom: calc(120px + env(safe-area-inset-bottom)); }
 .ps-page { container-type: inline-size; }
 .ps-page .mk-layer { z-index: 3; }
+
+/* A drawing's or the manual's note (12/17): moved by dragging it, scaled with its words by a corner,
+   pointed at something with Leader — as a sketch pad's text is. */
+.mk-note.movable { cursor: move; overflow: visible; }
+.mk-note.on { box-shadow: 0 0 0 2px var(--moss-soft), 0 2px 8px rgba(43, 45, 44, 0.14); }
+.mk-note-body { white-space: pre-wrap; width: 100%; height: 100%; overflow: hidden; font-size: 1em; line-height: 1.3; color: var(--ink); }
+.mk-note-corner { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--moss); touch-action: none; z-index: 2; }
+.mk-note-corner.nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.mk-note-corner.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.mk-note-corner.ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.mk-note-corner.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.mk-note-lead, .mk-note-unlead { position: absolute; top: -13px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 14px; line-height: 1; z-index: 2; cursor: pointer; }
+.mk-note-lead { right: 18px; }
+.mk-note-lead.on { background: var(--moss); color: #fff; border-color: var(--moss); }
+.mk-note-unlead { right: 46px; color: var(--muted); }
+.mk-note .mk-leader-grip { display: none; }
+.mk-pointing { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 5; pointer-events: none; padding: 6px 12px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 13px; }
+@media (pointer: coarse) {
+  .mk-note-corner { width: 18px; height: 18px; }
+  .mk-note-corner.nw { left: -10px; top: -10px; } .mk-note-corner.se { right: -10px; bottom: -10px; }
+  .mk-note-corner.ne { right: -10px; top: -10px; } .mk-note-corner.sw { left: -10px; bottom: -10px; }
+  .mk-note-lead, .mk-note-unlead { width: 30px; height: 30px; top: -16px; }
+  .mk-note-unlead { right: 54px; }
+}

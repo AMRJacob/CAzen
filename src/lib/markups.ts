@@ -36,7 +36,8 @@ export interface Markup {
   kind: MarkupKind
   geometry: Geometry
   /** width is in screen pixels; a highlight is see-through, laid under the ink (12/17). */
-  style: { colour?: string; width?: number; highlight?: boolean }
+  /** size: a note's type size, a multiple of the usual (12/17: scaled with its box by a corner). */
+  style: { colour?: string; width?: number; highlight?: boolean; size?: number }
   body: string | null
   created_by: string | null
   created_at: string

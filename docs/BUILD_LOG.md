@@ -11,6 +11,30 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-17, 17:15 (notes on drawings and the manual: drag, scale with their words, leader)
+
+Jacob, 17:05–17:07: the text tool makes the text too large; grab the corners to adjust it (shrinking and
+enlarging the text with the box), click and drag it around, and add a leader.
+
+- **A new note is sized for the zoom it is made at**: about 14 px of type on the screen (`style.size`, a
+  multiple of the layer's usual size, which follows the sheet). Before, the type was a fixed share of the
+  sheet's width, so a note made zoomed in was huge.
+- **With any tool in hand, one's own note** is moved by dragging it (its frame or words), and made larger or
+  smaller by any of its four corners — the box and the words together, the opposite corner holding still.
+  A click without a drag types into it. Undoable, as everything else.
+- **Leader**: a button on the note's top edge; press it, then click where the arrow points (a strip says
+  so). × beside it takes the leader off. (The small grip at the note's corner is gone.)
+- With Select, notes have no separate stand-in and corner handles: they behave the same as with any tool.
+- Drawings and the project manual alike (one layer).
+
+`checks/t_notes.py`: a note made with Text at fit (size 1.1, 14 px type); dragged by its frame exactly
+(120, 60) and saved; the SE corner dragged out — box 178×47 → 355×95, type 14 → 28 px, size saved 2.2;
+the NW corner in → 11 px; Leader → "Click where the leader points" → leader saved; × off; Undo puts it
+back; a click types into it. `t_move.py` now covers the box, ink and arrow (notes are in t_notes).
+`t_markup`, `t_marktools`, `t_manualmark` rerun clean. Test browser only.
+
+---
+
 # Checkpoint — 2026-12-17, 17:35 (the project manual marked up with the same module; heavier Broad)
 
 - **Project manual markups.** A section opened from the manual has **Mark up** in its bar: the same

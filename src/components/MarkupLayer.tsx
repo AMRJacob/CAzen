@@ -62,7 +62,7 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
   const [drawing, setDrawing] = useState<{ kind: MarkupKind; geometry: Geometry } | null>(null)
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
   /** The note whose leader is being dragged, and where its tip is right now. */
-  const [leading, setLeading] = useState<{ id: string; at: Point; moved: boolean } | null>(null)
+  const [leading] = useState<{ id: string; at: Point; moved: boolean } | null>(null)
   const start = useRef<Point | null>(null)
   /** Where a click-click line began, while it waits for its second click. */
   const waiting = useRef<Point | null>(null)
@@ -78,6 +78,20 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
   /** The corners put down so far on an area, while it is still being clicked out. */
   const poly = useRef<[number, number][] | null>(null)
   const layer = useRef<HTMLDivElement>(null)
+  /** A note whose leader is about to be placed by the next press (12/17). */
+  const [pointing, setPointing] = useState<string | null>(null)
+  /** A note being carried or scaled by its frame or a corner: where it is now, and its type size. */
+  const [noteLive, setNoteLive] = useState<{ id: string; g: NoteBox; size: number } | null>(null)
+  const noteGrab = useRef<{ id: string; how: 'move' | 'nw' | 'ne' | 'se' | 'sw'; at: Point; from: NoteBox; size: number; moved: boolean } | null>(null)
+  /**
+   * The type size a new note gets: about 14 px on the screen at the zoom it is made at, as a
+   * multiple of the layer's own size (which follows the sheet), so a note made zoomed in is not
+   * huge (12/17).
+   */
+  const typeSize = () => {
+    const w = layer.current?.getBoundingClientRect().width ?? 1200
+    return Math.round(Math.max(0.1, Math.min(1.6, 1300 / w)) * 1000) / 1000
+  }
   const setLive = (d: { kind: MarkupKind; geometry: Geometry } | null) => { live.current = d; setDrawing(d) }
   /** Which handle of the selected markup is being dragged, and where it started. */
   const grabbed = useRef<{ id: string; handle: Handle; from: Geometry; at: Point } | null>(null)
@@ -188,6 +202,18 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
 
   function down(e: React.PointerEvent) {
     if (penned(e)) return
+    // A note's Leader button was pressed: this press is where its arrow points (12/17).
+    if (pointing) {
+      const m = markups.find((x) => x.id === pointing)
+      setPointing(null)
+      if (m) {
+        const next: Geometry = { ...(m.geometry as NoteBox), leader: at(e) }
+        onChange(markups.map((x) => (x.id === m.id ? { ...x, geometry: next } : x)))
+        if (!isScratch(m.id)) store.edit(m.id, { geometry: next }).catch((err) => onTrouble?.(message(err)))
+      }
+      e.stopPropagation()
+      return
+    }
     // An area is clicked corner by corner, and closed by coming back to where it started,
     // by double-clicking, or by pressing Enter.
     if (tool === 'area') {
@@ -288,7 +314,7 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
 
     const row = buildMarkup({
       sheetId, projectId, revisionId, kind: made.kind, geometry: made.geometry,
-      style: liveStyle(made.kind),
+      style: made.kind === 'text' ? { ...liveStyle('text'), size: typeSize() } : liveStyle(made.kind),
       body: made.kind === 'text' ? '' : null,
       by: me,
     })
@@ -496,7 +522,7 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
         {markups.filter((m) => m.kind === 'text').map((m) => {
           const g = (leading?.id === m.id
             ? { ...(m.geometry as NoteBox), leader: leading.at }
-            : m.geometry) as NoteBox
+            : noteLive?.id === m.id ? noteLive.g : m.geometry) as NoteBox
           if (!g.leader) return null
           return <Leader key={`${m.id}-leader`} box={g} tip={g.leader} aspect={aspect}
             colour={m.style?.colour ?? colour} />
@@ -529,62 +555,108 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
         )
       })}
 
-      {/* Notes are HTML, so the words wrap and can be typed into. */}
+      {/* Notes are HTML, so the words wrap and can be typed into. With a tool in hand, one of
+          your own is moved by dragging it, scaled — box and words together — by a corner, and
+          pointed at something with Leader (12/17, as a sketch pad's text). A click without a
+          drag types into it. */}
       {markups.filter((m) => m.kind === 'text').map((m) => {
+        const live = noteLive?.id === m.id ? noteLive : null
         // While it is being dragged the note is drawn where it has got to, not where it was.
-        const g = (dragGeom?.id === m.id ? dragGeom.geometry : m.geometry) as { x: number; y: number; w: number; h: number }
+        const g = (live ? live.g : dragGeom?.id === m.id ? dragGeom.geometry : m.geometry) as NoteBox
+        const size = live ? live.size : m.style?.size ?? 1
         const mine = !m.created_by || m.created_by === me
+        const handles = mine && tool !== null && editing?.id !== m.id
+        const grabNote = (how: 'move' | 'nw' | 'ne' | 'se' | 'sw') => (e: React.PointerEvent) => {
+          if (!handles) return
+          e.stopPropagation(); e.preventDefault()
+          try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* not fatal */ }
+          onSelect?.(m.id)
+          noteGrab.current = { id: m.id, how, at: at(e), from: m.geometry as NoteBox, size: m.style?.size ?? 1, moved: false }
+        }
+        const dragNote = (e: React.PointerEvent) => {
+          const h = noteGrab.current
+          if (!h || h.id !== m.id) return
+          e.stopPropagation()
+          const p = at(e), f = h.from
+          if (!h.moved && Math.hypot((p.x - h.at.x) * aspect, p.y - h.at.y) < 0.004) return
+          h.moved = true
+          if (h.how === 'move') {
+            const dx = p.x - h.at.x, dy = p.y - h.at.y
+            setNoteLive({ id: m.id, size: h.size, g: { ...f, x: f.x + dx, y: f.y + dy } })
+            return
+          }
+          // A corner: the opposite corner stays put; box and type grow or shrink together.
+          const ax = h.how === 'nw' || h.how === 'sw' ? f.x + f.w : f.x
+          const ay = h.how === 'nw' || h.how === 'ne' ? f.y + f.h : f.y
+          const k = Math.max(0.15, Math.min(8, Math.max(Math.abs(p.x - ax) / f.w, Math.abs(p.y - ay) / f.h)))
+          const w = f.w * k, hh = f.h * k
+          setNoteLive({ id: m.id, size: Math.round(h.size * k * 1000) / 1000, g: { ...f, w, h: hh, x: ax === f.x ? f.x : ax - w, y: ay === f.y ? f.y : ay - hh } })
+        }
+        const dropNote = (e: React.PointerEvent) => {
+          const h = noteGrab.current
+          if (!h || h.id !== m.id) return
+          e.stopPropagation()
+          noteGrab.current = null
+          const done = noteLive?.id === m.id ? noteLive : null
+          setNoteLive(null)
+          if (!h.moved || !done) {
+            // A click: type into it.
+            if (h.how === 'move' && tool !== 'erase') setEditing({ id: m.id, body: m.body ?? '' })
+            return
+          }
+          const style = { ...(m.style ?? {}), size: done.size }
+          const sized = done.size !== (m.style?.size ?? 1)
+          onChange(markups.map((x) => (x.id === m.id ? { ...x, geometry: done.g, ...(sized ? { style } : {}) } : x)))
+          if (!isScratch(m.id)) store.edit(m.id, sized ? { geometry: done.g, style } : { geometry: done.g }).catch((err) => onTrouble?.(message(err)))
+        }
         return (
-          <div key={m.id} className={`mk-note${olderThan(m) ? ' mk-older' : ''}`}
-            style={{ ...pct(g), borderColor: stroke(m) }}
-            title={olderThan(m) ? `Drawn on ${drawnOn(m)}` : undefined}>
+          <div key={m.id} className={`mk-note${olderThan(m) ? ' mk-older' : ''}${handles ? ' movable' : ''}${selected === m.id ? ' on' : ''}`}
+            style={{ ...pct(g), borderColor: stroke(m), fontSize: `${size}em` }}
+            title={olderThan(m) ? `Drawn on ${drawnOn(m)}` : undefined}
+            onPointerDown={grabNote('move')} onPointerMove={dragNote} onPointerUp={dropNote}
+            onPointerCancel={() => { noteGrab.current = null; setNoteLive(null) }}>
             {olderThan(m) && <span className="mk-older-tag">{drawnOn(m)}</span>}
-            {mine && tool !== null && (
-              <button
-                className={`mk-leader-grip${(g as NoteBox).leader ? ' on' : ''}`}
-                title={(g as NoteBox).leader ? 'Drag to move the arrow, or click to take it off' : 'Drag to point this note at something'}
-                aria-label="Leader arrow"
-                onPointerDown={(e) => {
+            {handles && (['nw', 'ne', 'se', 'sw'] as const).map((c) => (
+              <span key={c} className={`mk-note-corner ${c}`} title="Drag to make the note and its words larger or smaller"
+                onPointerDown={grabNote(c)} onPointerMove={dragNote} onPointerUp={dropNote} />
+            ))}
+            {handles && (
+              <button className={`mk-note-lead${pointing === m.id ? ' on' : ''}`}
+                title={g.leader ? 'Point the leader somewhere else — then click where it points' : 'Add a leader — then click where it points'}
+                aria-label={g.leader ? 'Move the leader' : 'Add a leader'}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); setPointing(pointing === m.id ? null : m.id) }}>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h9" /><path d="M12 6 19 17" /><path d="M15.5 16.5 19 17l.4-3.6" /></svg>
+              </button>
+            )}
+            {handles && g.leader && (
+              <button className="mk-note-unlead" title="Take the leader off" aria-label="Take the leader off"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
                   e.stopPropagation()
-                  e.preventDefault()
-                  try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* not fatal */ }
-                  setLeading({ id: m.id, at: (g as NoteBox).leader ?? at(e.nativeEvent as PointerEvent), moved: false })
-                }}
-                onPointerMove={(e) => {
-                  if (leading?.id !== m.id) return
-                  e.stopPropagation()
-                  setLeading({ id: m.id, at: at(e.nativeEvent as PointerEvent), moved: true })
-                }}
-                onPointerUp={(e) => {
-                  if (leading?.id !== m.id) return
-                  e.stopPropagation()
-                  const box = m.geometry as NoteBox
-                  // A drag places the arrow; a click with no drag takes it off again.
-                  const next: Geometry = leading.moved
-                    ? { ...box, leader: leading.at }
-                    : { x: box.x, y: box.y, w: box.w, h: box.h }
-                  setLeading(null)
+                  const next: Geometry = { x: g.x, y: g.y, w: g.w, h: g.h }
                   onChange(markups.map((x) => (x.id === m.id ? { ...x, geometry: next } : x)))
-                  store.edit(m.id, { geometry: next }).catch((err) => onTrouble?.(message(err)))
-                }}
-              />
+                  if (!isScratch(m.id)) store.edit(m.id, { geometry: next }).catch((err) => onTrouble?.(message(err)))
+                }}>×</button>
             )}
             {editing?.id === m.id ? (
               <textarea
                 autoFocus value={editing.body}
+                onPointerDown={(e) => e.stopPropagation()}
                 onChange={(e) => setEditing({ id: m.id, body: e.target.value })}
                 onBlur={saveNote}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveNote() }}
                 placeholder="Note"
               />
             ) : (
-              <button className="mk-note-body" onClick={() => mine && setEditing({ id: m.id, body: m.body ?? '' })}>
+              <div className="mk-note-body" onClick={() => { if (mine && !handles) setEditing({ id: m.id, body: m.body ?? '' }) }}>
                 {m.body || <span className="muted">Empty note</span>}
-              </button>
+              </div>
             )}
           </div>
         )
       })}
+      {pointing && <div className="mk-pointing" role="status">Click where the leader points</div>}
 
       {/* Where a point would land, if it would land on something drawn. */}
       {mark && (
@@ -593,15 +665,15 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
       )}
 
       {/* Select: something to click on each markup, then handles on the one that's picked up. */}
-      {tool === 'select' && markups.map((m) => {
-        if (m.kind === 'text' && editing?.id === m.id) return null  // being typed into
+      {/* A note is moved, scaled and selected by itself (12/17), so it has no stand-in here. */}
+      {tool === 'select' && markups.filter((m) => m.kind !== 'text').map((m) => {
         const shown = dragGeom?.id === m.id ? dragGeom.geometry : m.geometry
         const box = pad(boundsOf(shown))
         const can = mineToEdit(m)
         return (
           <button key={`s${m.id}`} className={`mk-pickable${selected === m.id ? ' on' : ''}${can ? ' movable' : ''}`} style={pct(box)}
             aria-label={`Select this ${m.kind}`}
-            title={can ? (m.kind === 'text' ? 'Drag to move · double-click to change the words' : 'Drag to move') : undefined}
+            title={can ? 'Drag to move' : undefined}
             // Pressing picks it up; dragging from there moves it. A press that does not travel
             // is just a selection — nothing is saved unless the shape actually went somewhere.
             onPointerDown={(e) => {
@@ -617,7 +689,7 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
             onDoubleClick={() => { if (m.kind === 'text' && can) setEditing({ id: m.id, body: m.body ?? '' }) }} />
         )
       })}
-      {tool === 'select' && picked && mineToEdit(picked) && handlesOf(dragGeom?.id === picked.id ? dragGeom.geometry : picked.geometry).map((h) => (
+      {tool === 'select' && picked && picked.kind !== 'text' && mineToEdit(picked) && handlesOf(dragGeom?.id === picked.id ? dragGeom.geometry : picked.geometry).map((h) => (
         <button key={`h${h.name}`} className="mk-handle" aria-label={`Drag ${h.name}`}
           style={{ left: `${h.at.x * 100}%`, top: `${h.at.y * 100}%` }}
           onPointerDown={(e) => {
