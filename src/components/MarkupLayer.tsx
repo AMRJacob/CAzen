@@ -23,11 +23,15 @@ export interface StylusReading {
   at: number
 }
 
-export function MarkupLayer({ markups, tool, colour, projectId, sheetId, revisionId, revisionNames, scale, aspect, me, onChange, onTheirs, onPick, selected, onSelect, keep = true, onTrouble, onStylus, snapper }: {
+export function MarkupLayer({ markups, tool, colour, width = 2, highlight = '#f4e07a', highlightWidth = 14, projectId, sheetId, revisionId, revisionNames, scale, aspect, me, onChange, onTheirs, onPick, selected, onSelect, keep = true, onTrouble, onStylus, snapper }: {
   markups: Markup[]
   /** Null when the sheet is being read rather than drawn on. */
-  tool: MarkupKind | 'erase' | 'select' | null
+  tool: MarkupKind | 'highlight' | 'erase' | 'select' | null
   colour: string
+  /** The pen's weight and the highlighter's colour and weight, for what is drawn next (12/17). */
+  width?: number
+  highlight?: string
+  highlightWidth?: number
   projectId: string
   sheetId: string
   revisionId: string
@@ -222,7 +226,7 @@ export function MarkupLayer({ markups, tool, colour, projectId, sheetId, revisio
     try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* draw anyway */ }
     const p = pt(e)
     start.current = p
-    setLive(tool === 'ink'
+    setLive(tool === 'ink' || tool === 'highlight'
       ? { kind: 'ink', geometry: { points: samples(e) } }
       : twoEnded(tool)
         ? { kind: tool as MarkupKind, geometry: { from: p, to: p } }
@@ -282,7 +286,7 @@ export function MarkupLayer({ markups, tool, colour, projectId, sheetId, revisio
 
     const row = buildMarkup({
       sheetId, projectId, revisionId, kind: made.kind, geometry: made.geometry,
-      style: { colour, width: 2 },
+      style: liveStyle(made.kind),
       body: made.kind === 'text' ? '' : null,
       by: me,
     })
@@ -378,6 +382,9 @@ export function MarkupLayer({ markups, tool, colour, projectId, sheetId, revisio
   }
 
   const stroke = (m: Markup | { style: Markup['style'] }) => m.style?.colour ?? '#c0392b'
+  /** The style of what is being drawn now: the highlighter's, or the pen's colour and weight. */
+  const liveStyle = (kind: MarkupKind): Markup['style'] =>
+    tool === 'highlight' && kind === 'ink' ? { colour: highlight, width: highlightWidth, highlight: true } : { colour, width }
   const pct = (g: { x: number; y: number; w: number; h: number }) => ({
     left: `${g.x * 100}%`, top: `${g.y * 100}%`, width: `${g.w * 100}%`, height: `${g.h * 100}%`,
   })
@@ -408,6 +415,11 @@ export function MarkupLayer({ markups, tool, colour, projectId, sheetId, revisio
     switch (m.kind) {
       case 'ink': {
         const g = m.geometry as { points: InkPoint[] }
+        // A highlighter: one even, see-through stroke, flat-ended, darkening what is under it.
+        if (m.style?.highlight) {
+          return <path key={key} {...common} strokeLinecap="butt" opacity={(live ? 0.7 : older ? 0.35 : 0.85)}
+            style={{ mixBlendMode: 'multiply' }} d={g.points.map((p, i) => `${i ? 'L' : 'M'} ${p[0]} ${p[1]}`).join(' ')} />
+        }
         const runs = inkRuns(g.points, m.style?.width ?? 2)
         // One path at one width is what a finger or a mouse draws, and what everything drawn
         // before a stylus was ever held draws too.
@@ -471,7 +483,7 @@ export function MarkupLayer({ markups, tool, colour, projectId, sheetId, revisio
       onPointerDown={down} onPointerMove={move} onPointerUp={up}
       onDoubleClick={(e) => { if (tool === 'area' && poly.current) { e.preventDefault(); closeArea() } }}>
       <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="mk-svg">
-        {markups.filter((m) => m.kind !== 'text').map((m) => {
+        {[...markups.filter((m) => m.kind !== 'text')].sort((a, b) => Number(!!b.style?.highlight) - Number(!!a.style?.highlight)).map((m) => {
           const drawn = shape(dragGeom?.id === m.id ? { ...m, geometry: dragGeom.geometry } : m, m.id)
           if (!olderThan(m)) return drawn
           // Faint and dashed is the signal; this says what it means to anyone who hovers it.
@@ -487,7 +499,7 @@ export function MarkupLayer({ markups, tool, colour, projectId, sheetId, revisio
           return <Leader key={`${m.id}-leader`} box={g} tip={g.leader} aspect={aspect}
             colour={m.style?.colour ?? colour} />
         })}
-        {drawing && shape({ ...drawing, style: { colour, width: 2 } }, 'live', true)}
+        {drawing && shape({ ...drawing, style: liveStyle(drawing.kind) }, 'live', true)}
       </svg>
 
       {/* What a dimension says, while it is being drawn and after. */}

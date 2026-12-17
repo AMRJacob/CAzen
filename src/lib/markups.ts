@@ -35,13 +35,28 @@ export interface Markup {
   revision_id: string | null
   kind: MarkupKind
   geometry: Geometry
-  style: { colour?: string; width?: number }
+  /** width is in screen pixels; a highlight is see-through, laid under the ink (12/17). */
+  style: { colour?: string; width?: number; highlight?: boolean }
   body: string | null
   created_by: string | null
   created_at: string
 }
 
-export const MARKUP_COLOURS = ['#c0392b', '#1f6f3f', '#1f4e79', '#b06a00', '#5b2d8e'] as const
+/** The same six inks as the sketch pad (12/17), red first: a markup's usual colour. */
+export const MARKUP_COLOURS = ['#c0392b', '#1f4e79', '#4aa3df', '#e67e22', '#1f6f3f', '#2b2d2c'] as const
+/** The highlighter's colours: the sketch pad's (12/17), laid on so the drawing shows through. */
+export const HIGHLIGHT_COLOURS = ['#f4e07a', '#b8e4c9', '#f6c6b8', '#c9d9f2'] as const
+
+/** Line weights (12/17), in screen pixels: a pen's, and a highlighter's. */
+export type Weight = 'fine' | 'medium' | 'broad'
+export const WEIGHTS: Weight[] = ['fine', 'medium', 'broad']
+export const PEN_WIDTH: Record<Weight, number> = { fine: 1, medium: 2, broad: 4 }
+export const HIGHLIGHT_WIDTH: Record<Weight, number> = { fine: 8, medium: 14, broad: 22 }
+/** Which weight a markup is drawn at, read back from its width. */
+export function weightOf(m: Pick<Markup, 'style'>): Weight {
+  const w = m.style?.width ?? 2, table = m.style?.highlight ? HIGHLIGHT_WIDTH : PEN_WIDTH
+  return WEIGHTS.reduce((best, k) => (Math.abs(table[k] - w) < Math.abs(table[best] - w) ? k : best), 'medium' as Weight)
+}
 
 const COLUMNS = 'id, sheet_id, project_id, revision_id, kind, geometry, style, body, created_by, created_at'
 

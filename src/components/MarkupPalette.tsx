@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
-import { MARKUP_COLOURS, type MarkupKind } from '../lib/markups'
+import { HIGHLIGHT_COLOURS, HIGHLIGHT_WIDTH, MARKUP_COLOURS, PEN_WIDTH, WEIGHTS, type MarkupKind, type Weight } from '../lib/markups'
 
 /**
  * The markup tools, as a small palette floating over the drawing.
@@ -14,11 +14,12 @@ import { MARKUP_COLOURS, type MarkupKind } from '../lib/markups'
  * the palette on its way somewhere else.
  */
 
-export type Tool = MarkupKind | 'erase' | 'select' | null
+export type Tool = MarkupKind | 'highlight' | 'erase' | 'select' | null
 
 const TOOLS: { key: Exclude<Tool, null>; name: string; key_: string; icon: ReactElement }[] = [
   { key: 'select', name: 'Select', key_: 'S', icon: <path d="M5 3.5 18.5 12 12 13.2l-2.4 6.3L5 3.5Z" /> },
   { key: 'ink', name: 'Draw', key_: 'D', icon: <path d="M3 17.3V21h3.7L17.6 10.1l-3.7-3.7L3 17.3ZM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7L20.7 7Z" /> },
+  { key: 'highlight', name: 'Highlight', key_: 'H', icon: <><path d="M9 14.5 15.5 8l3 3L12 17.5Z" /><path d="M9 14.5 7.5 18l2 1.2 2.5-1.7" /><path d="M3.5 21h10" strokeWidth="3" opacity=".45" /></> },
   { key: 'line', name: 'Line', key_: 'L', icon: <path d="M4 20 20 4" /> },
   { key: 'arrow', name: 'Arrow', key_: 'A', icon: <path d="M4 20 20 4M20 4h-7M20 4v7" /> },
   { key: 'rect', name: 'Box', key_: 'B', icon: <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" /> },
@@ -47,12 +48,23 @@ const read = (): { x: number; y: number } | null => {
 const write = (p: { x: number; y: number }) => { try { localStorage.setItem(SPOT, JSON.stringify(p)) } catch { /* fine */ } }
 
 export function MarkupPalette({
-  tool, setTool, colour, setColour, scale, settingScale, setSettingScale, stale, onBringForward, onDone,
+  tool, setTool, colour, setColour, highlight, setHighlight, weight, setWeight, onUndo, onRedo, canUndo, canRedo,
+  scale, settingScale, setSettingScale, stale, onBringForward, onDone,
 }: {
   tool: Tool
   setTool: (t: Tool) => void
   colour: string
   setColour: (c: string) => void
+  /** The highlighter's colour (12/17). */
+  highlight: string
+  setHighlight: (c: string) => void
+  /** Line weight for what is drawn next, or of the markup picked up (12/17). */
+  weight: Weight
+  setWeight: (w: Weight) => void
+  onUndo: () => void
+  onRedo: () => void
+  canUndo: boolean
+  canRedo: boolean
   scale: unknown
   settingScale: boolean
   setSettingScale: (b: boolean) => void
@@ -128,13 +140,35 @@ export function MarkupPalette({
       </div>
 
       <div className="mk-swatches">
-        {MARKUP_COLOURS.map((c) => (
-          <button key={c} className={`swatch${colour === c ? ' on' : ''}`} style={{ background: c }}
-            aria-label={`Draw in ${c}`} aria-pressed={colour === c} data-tip={c} onClick={() => setColour(c)} />
+        {tool === 'highlight'
+          ? HIGHLIGHT_COLOURS.map((c) => (
+            <button key={c} className={`swatch hl${highlight === c ? ' on' : ''}`} style={{ background: c }}
+              aria-label={`Highlight in ${c}`} aria-pressed={highlight === c} data-tip="Highlighter colour" onClick={() => setHighlight(c)} />
+          ))
+          : MARKUP_COLOURS.map((c) => (
+            <button key={c} className={`swatch${colour === c ? ' on' : ''}`} style={{ background: c }}
+              aria-label={`Draw in ${c}`} aria-pressed={colour === c} data-tip={c} onClick={() => setColour(c)} />
+          ))}
+      </div>
+
+      {/* Line weight: for what is drawn next, or — with a markup picked up — that markup's (12/17). */}
+      <div className="mk-weights" role="radiogroup" aria-label="Line weight">
+        {WEIGHTS.map((w) => (
+          <button key={w} role="radio" aria-checked={weight === w} className={weight === w ? 'on' : ''}
+            aria-label={`${w[0].toUpperCase()}${w.slice(1)} line`} data-tip={`${w[0].toUpperCase()}${w.slice(1)} line`} onClick={() => setWeight(w)}>
+            <span style={{ height: tool === 'highlight' ? Math.round(HIGHLIGHT_WIDTH[w] / 2.5) : PEN_WIDTH[w] + 0.5,
+              background: tool === 'highlight' ? highlight : colour, opacity: tool === 'highlight' ? 0.55 : 1 }} />
+          </button>
         ))}
       </div>
 
       <div className="mk-foot">
+        <button onClick={onUndo} disabled={!canUndo} aria-label="Undo" data-tip="Undo (Ctrl+Z)">
+          <Icon><><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></></Icon>
+        </button>
+        <button onClick={onRedo} disabled={!canRedo} aria-label="Redo" data-tip="Redo (Ctrl+Shift+Z)">
+          <Icon><><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></></Icon>
+        </button>
         <button className={settingScale ? 'on' : ''} onClick={() => setSettingScale(true)}
           aria-label={scale ? 'Reset scale' : 'Set scale'} data-tip={scale ? 'Reset the scale' : 'Set the scale, so Measure can read in feet'}>
           <Icon><>

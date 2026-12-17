@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  addMark, isPicture, listMarks, removeMarks, setMarkBody, setMarkGeometry, setMarkStyle, setPad, watchPad,
+  addMark as addMarkRaw, isPicture, listMarks, removeMarks as removeMarksRaw, setMarkBody as setMarkBodyRaw,
+  setMarkGeometry as setMarkGeometryRaw, setMarkStyle as setMarkStyleRaw, setPad, watchPad,
   HIGHLIGHTS, PAD_COLOURS,
   type MarkKind, type NotePad as Pad, type PadMark, type PadRule,
 } from '../lib/pads'
@@ -40,6 +41,8 @@ type Tool = 'pen' | 'pencil' | 'highlight' | 'arrow' | 'text' | 'erase' | 'selec
  * an ordinary rollerball. The old set was a third of this and read as a hairline on a phone.
  */
 const WIDTHS = { fine: 0.003, medium: 0.005, broad: 0.013 } as const
+/** The highlighter's three weights (12/17: the same choice as a pen's, as in the drawing markup tool). */
+const HL_WIDTHS = { fine: 0.018, medium: 0.03, broad: 0.05 } as const
 
 /**
  * The thinnest ink may ever be drawn, in CSS pixels.
@@ -132,9 +135,77 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
   const pulling = useRef<{ id: string; i: number; pointer: number } | null>(null)
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const sizing = useRef<{ id: string; x: number; y: number; gx: number; gy: number; w: number; h: number | undefined; size: number; tall: number; grip: Grip } | null>(null)
-  const [mine, setMine] = useState<string[]>([])
+  const [, setMine] = useState<string[]>([])
   /** What undo took off the page, newest last, for redo to put back. Anything new empties it. */
-  const [undone, setUndone] = useState<PadMark[]>([])
+  const [, setUndone] = useState<PadMark[]>([])
+
+  // ---- Undo and redo of everything done on the pad (12/17) ----
+  // Every change is written through the five functions below, which note what each mark was
+  // before (as last written) and after. A gesture's notes are one step. Undo writes the befores
+  // back, redo the afters — so moving, resizing, recolouring, reweighting, retyping and removing
+  // can all be taken back, not only the last stroke.
+  const kept = useRef(new Map<string, PadMark>())
+  useEffect(() => { for (const m of marks) if (!kept.current.has(m.id)) kept.current.set(m.id, m) }, [marks])
+  const [steps, setSteps] = useState<PadStep[]>([])
+  const [again, setAgain] = useState<PadStep[]>([])
+  const batch = useRef<PadStep>([])
+  const replaying = useRef(false)
+  function note(id: string, now: PadMark | null, wasKnown?: PadMark | null) {
+    if (replaying.current) return
+    const was = wasKnown !== undefined ? wasKnown : kept.current.get(id) ?? null
+    if (now) kept.current.set(id, now); else kept.current.delete(id)
+    batch.current.push({ id, was, now })
+    if (batch.current.length === 1) queueMicrotask(() => {
+      const b = batch.current; batch.current = []
+      const byId = new Map<string, { id: string; was: PadMark | null; now: PadMark | null }>()
+      for (const e of b) { const had = byId.get(e.id); byId.set(e.id, had ? { ...had, now: e.now } : e) }
+      const step = [...byId.values()].filter((e) => e.was || e.now)
+      if (!step.length) return
+      setSteps((all) => {
+        const last = all[all.length - 1]
+        // Made and then taken away again with nothing in between (an empty text box): neither.
+        if (last && step.every((e) => !e.now && last.some((l) => l.id === e.id && !l.was)) && last.every((l) => step.some((e) => e.id === l.id))) return all.slice(0, -1)
+        // A new text box's first words are part of making it: one undo takes the box away.
+        if (last && last.length === 1 && step.length === 1 && !last[0].was && last[0].id === step[0].id && step[0].now && last[0].now
+          && JSON.stringify({ ...step[0].now, body: null }) === JSON.stringify({ ...last[0].now, body: null })) return [...all.slice(0, -1), [{ ...last[0], now: step[0].now }]]
+        return [...all.slice(-99), step]
+      })
+      setAgain([])
+    })
+  }
+  const addMark: typeof addMarkRaw = async (m) => { const saved = await addMarkRaw(m); note(saved.id, saved, null); return saved }
+  const removeMarks = async (ids: string[]) => { for (const id of ids) note(id, null); return removeMarksRaw(ids) }
+  const changed = (id: string, patch: Partial<PadMark>) => { const was = kept.current.get(id) ?? marks.find((m) => m.id === id); if (was) note(id, { ...was, ...patch }, was) }
+  const setMarkStyle = (id: string, style: PadMark['style']) => { changed(id, { style }); return setMarkStyleRaw(id, style) }
+  const setMarkGeometry = (id: string, geometry: PadMark['geometry']) => { changed(id, { geometry }); return setMarkGeometryRaw(id, geometry) }
+  const setMarkBody = (id: string, body: string) => { changed(id, { body }); return setMarkBodyRaw(id, body) }
+  async function replayPad(step: PadStep, back: boolean) {
+    replaying.current = true
+    try {
+      setMarks((all) => {
+        let out = all
+        for (const e of step) {
+          const want = back ? e.was : e.now
+          if (!want) out = out.filter((m) => m.id !== e.id)
+          else if (out.some((m) => m.id === e.id)) out = out.map((m) => (m.id === e.id ? want : m))
+          else out = [...out, want]
+        }
+        return out
+      })
+      setPicked((p) => p.filter((id) => step.every((e) => e.id !== id || (back ? e.was : e.now))))
+      for (const e of step) {
+        const want = back ? e.was : e.now, had = back ? e.now : e.was
+        if (want) kept.current.set(e.id, want); else kept.current.delete(e.id)
+        if (!want) await removeMarksRaw([e.id])
+        else if (!had) await addMarkRaw({ id: want.id, pad_id: want.pad_id, project_id: want.project_id, page: want.page, kind: want.kind, geometry: want.geometry, style: want.style, body: want.body })
+        else {
+          if (JSON.stringify(want.geometry) !== JSON.stringify(had.geometry)) await setMarkGeometryRaw(e.id, want.geometry)
+          if (JSON.stringify(want.style) !== JSON.stringify(had.style)) await setMarkStyleRaw(e.id, want.style)
+          if ((want.body ?? '') !== (had.body ?? '')) await setMarkBodyRaw(e.id, want.body ?? '')
+        }
+      }
+    } catch (err) { complain(message(err)); load() } finally { replaying.current = false }
+  }
   /** A text box being dragged by its move grip. */
   const carrying = useRef<{ id: string; x: number; y: number; gx: number; gy: number } | null>(null)
   /** The right-click menu: where it is on the glass, and where that is on the paper. */
@@ -156,7 +227,7 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
   /** What the nib would lay down at this moment. */
   const nibNow = (): InkStyle => ({
     colour: tool === 'highlight' ? highlight : colour,
-    width: (tool === 'highlight' ? 0.03 : WIDTHS[width]) * atZoom(),
+    width: (tool === 'highlight' ? HL_WIDTHS[width] : WIDTHS[width]) * atZoom(),
     nib: tool === 'highlight' ? 'highlight' : tool === 'pencil' ? 'pencil' : 'pen',
     ...(tool === 'arrow' ? { arrow: true } : {}),
   })
@@ -231,12 +302,15 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
         else if (k === 'x' && picked.length) { e.preventDefault(); copyPicked(); void removePicked() }
         else if (k === 'v' && clipboard.length) { e.preventDefault(); void paste() }
         else if (k === 'd' && picked.length) { e.preventDefault(); void duplicatePicked() }
+        // Undo and redo (12/17).
+        else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); void redo() }
+        else if (k === 'z') { e.preventDefault(); void undo() }
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, editing, typingId, picked, marks, page, tool])
+  }, [onClose, editing, typingId, picked, marks, page, tool, steps, again])
 
   const here = marks.filter((m) => m.page === page)
 
@@ -685,7 +759,7 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
     const kind: MarkKind = tool === 'highlight' ? 'highlight' : 'ink'
     const style = {
       colour: kind === 'highlight' ? highlight : colour,
-      width: (kind === 'highlight' ? 0.03 : WIDTHS[width]) * atZoom(),
+      width: (kind === 'highlight' ? HL_WIDTHS[width] : WIDTHS[width]) * atZoom(),
       ...(tool === 'pencil' ? { nib: 'pencil' as const } : {}),
       ...(tool === 'arrow' ? { arrow: true } : {}),
     }
@@ -746,13 +820,14 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
   }
 
   /** Another colour or width for everything picked. */
-  function restyle(change: { colour?: string; width?: number }) {
+  function restyle(change: { colour?: string; weight?: Width }) {
     const next = new Map<string, PadMark['style']>()
     for (const m of marks) {
       if (!picked.includes(m.id)) continue
-      // A highlighter stays a highlighter: it takes a colour but not a pen's width.
-      if (change.width != null && m.kind !== 'ink') continue
-      next.set(m.id, { ...m.style, ...change })
+      // A weight goes to strokes and highlights, each by its own measure (12/17); text has none.
+      if (change.weight && m.kind !== 'ink' && m.kind !== 'highlight') continue
+      const { weight, ...rest } = change
+      next.set(m.id, { ...m.style, ...rest, ...(weight ? { width: (m.kind === 'highlight' ? HL_WIDTHS[weight] : WIDTHS[weight]) * atZoom() } : {}) })
     }
     setMarks((all) => all.map((m) => (next.has(m.id) ? { ...m, style: next.get(m.id)! } : m)))
     for (const [id, style] of next) setMarkStyle(id, style).catch((err) => { complain(message(err)); load() })
@@ -959,29 +1034,20 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
   }
 
   async function undo() {
-    const id = mine[mine.length - 1]
-    if (!id) return
-    const gone = marks.find((m) => m.id === id)
-    setMine((m) => m.slice(0, -1))
-    setMarks((all) => all.filter((m) => m.id !== id))
-    if (gone) setUndone((u) => [...u, gone])
-    try { await removeMarks([id]) } catch (e) { complain(message(e)); load() }
+    const step = steps[steps.length - 1]
+    if (!step) return
+    setSteps((all) => all.slice(0, -1)); setAgain((r) => [...r, step])
+    await replayPad(step, true)
   }
 
-  /** The last thing undone, back where it was — the same mark, under the same name. */
+  /** What undo took back, done again. */
   async function redo() {
-    const back = undone[undone.length - 1]
-    if (!back) return
-    setUndone((u) => u.slice(0, -1))
-    setMarks((all) => [...all, back])
-    setMine((m) => [...m, back.id])
-    try {
-      await addMark({
-        id: back.id, pad_id: back.pad_id, project_id: back.project_id, page: back.page, kind: back.kind,
-        geometry: back.geometry, style: back.style, body: back.body,
-      })
-    } catch (e) { complain(message(e)); load() }
+    const step = again[again.length - 1]
+    if (!step) return
+    setAgain((r) => r.slice(0, -1)); setSteps((all) => [...all, step])
+    await replayPad(step, false)
   }
+
 
   async function addPage() {
     const pages = pad.pages + 1
@@ -1092,7 +1158,7 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y)
     return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
   }) : null
-  const inky = tool === 'pen' || tool === 'pencil' || tool === 'arrow'
+  const inky = tool === 'pen' || tool === 'pencil' || tool === 'arrow' || tool === 'highlight'
   // Nothing on the pad is selectable but the text box being typed in. A pencil held still asks
   // the phone to select whatever words are nearest, and the phone then raises its own Copy /
   // Look Up menu over the page; any selection that starts anywhere else is refused, and one
@@ -1340,11 +1406,11 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
           {(pickedKinds.onlyHighlight ? HIGHLIGHTS : PAD_COLOURS).map((c) => (
             <button key={c} className="pad-swatch" style={{ background: c }} aria-label={`Colour ${c}`} onClick={() => restyle({ colour: c })} />
           ))}
-          {pickedKinds.ink && (
+          {(pickedKinds.ink || pickedKinds.onlyHighlight) && (
             <>
               <span className="padbar-split" />
               {(['fine', 'medium', 'broad'] as Width[]).map((w) => (
-                <button key={w} className="pad-nib" aria-label={`${w} line`} onClick={() => restyle({ width: WIDTHS[w] * atZoom() })}>
+                <button key={w} className="pad-nib" aria-label={`${w} line`} onClick={() => restyle({ weight: w })}>
                   <span style={{ height: `${WIDTHS[w] * 1100}px`, background: 'var(--ink)' }} />
                 </button>
               ))}
@@ -1433,9 +1499,9 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
             <span style={{ background: nib }} />
           </button>
           <span className="padbar-split" />
-          <button className="padbar-key" onClick={() => { void undo(); goingAway() }} disabled={!mine.length}
+          <button className="padbar-key" onClick={() => { void undo(); goingAway() }} disabled={!steps.length}
             aria-label="Undo" title="Undo">{icon.undo}</button>
-          <button className="padbar-key" onClick={() => { void redo(); goingAway() }} disabled={!undone.length}
+          <button className="padbar-key" onClick={() => { void redo(); goingAway() }} disabled={!again.length}
             aria-label="Redo" title="Redo">{icon.redo}</button>
           <button className={`padbar-key${menu === 'more' ? ' on' : ''}`}
             onClick={() => { setMenu(menu === 'more' ? null : 'more'); stay() }}
@@ -1843,3 +1909,6 @@ export function PadPages({ pad, onTrouble }: { pad: Pad; onTrouble: (m: string) 
     </div>
   )
 }
+
+/** One undoable change on the pad: each mark touched, before and after (null = not there). */
+type PadStep = { id: string; was: PadMark | null; now: PadMark | null }[]

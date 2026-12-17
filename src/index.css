@@ -1104,7 +1104,13 @@ body.immersive .content { padding-top: 10px; padding-bottom: 96px; }
 .mk-palette .swatch.on { border-color: var(--ink); }
 .mk-palette .swatch:hover { background-clip: padding-box; }
 
-.mk-foot { display: flex; gap: 4px; justify-content: center; border-top: 1px solid var(--line); padding-top: 6px; width: 100%; }
+.mk-foot { display: grid; grid-template-columns: repeat(2, 32px); gap: 4px; justify-content: center; border-top: 1px solid var(--line); padding-top: 6px; width: 100%; }
+/* Line weights (12/17): three short strokes, the chosen one outlined. */
+.mk-weights { display: grid; grid-template-columns: repeat(3, 20px); gap: 5px; justify-content: center; }
+.mk-palette .mk-weights button { width: 20px; height: 22px; border-radius: 6px; }
+.mk-weights button span { display: block; width: 14px; border-radius: 2px; }
+.mk-palette .swatch.hl { border-color: rgba(0,0,0,.12); }
+.mk-palette .swatch.hl.on { border-color: var(--ink); }
 .mk-palette .mk-done { color: var(--moss); }
 
 /* Each control says what it is after a second — long enough that crossing the palette on the way
@@ -1129,6 +1135,9 @@ body.immersive .content { padding-top: 10px; padding-bottom: 96px; }
   .mk-palette button { width: 40px; height: 40px; }
   .mk-swatches { grid-template-columns: repeat(3, 26px); gap: 7px; }
   .mk-palette .swatch { width: 26px; height: 26px; }
+  .mk-weights { grid-template-columns: repeat(3, 26px); gap: 7px; }
+  .mk-palette .mk-weights button { width: 26px; height: 30px; }
+  .mk-foot { grid-template-columns: repeat(2, 40px); gap: 6px; }
 }
 
 .mk-scale-ask { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

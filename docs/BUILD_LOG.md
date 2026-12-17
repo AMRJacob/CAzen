@@ -11,6 +11,48 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-17, 16:45 (markup and sketch: undo, line weight, highlighter — the same in both)
+
+Jacob, 16:22–16:26: an undo tool and a line weight setting in the markup and sketch tools; the weight of
+something changeable after it is drawn; a highlighter; the two tools to have consistent features, each
+keeping its look.
+
+**Drawing markup** (`MarkupPalette`, `MarkupLayer`, `SheetViewer`):
+- **Undo / Redo** buttons at the foot of the palette, and Ctrl/⌘+Z, Ctrl/⌘+Shift+Z (or Ctrl+Y). They cover
+  every change made there — drawn, moved, reshaped, a note's words, colour, weight, removed (one at a time
+  or by Delete / the eraser / Discard). Each step keeps what each markup was before and after; undo writes
+  the before back through the same offline path (`saveMarkup` / `editMarkup` / `removeMarkup`), redo the
+  after. Changes from other people are not steps. Up to 100 steps; anything new empties redo. The old
+  "Undo" on the removed / discarded bar now runs the same undo.
+- **Line weight**: Fine · Medium · Broad under the colours (1, 2, 4 px — the old fixed width was 2). With a
+  markup picked up (Select) the row shows its weight and changes it; a colour does the same, as before.
+- **Highlighter** (H): an even, flat-ended stroke laid under the other marks and blended so the drawing shows
+  through; its own four colours and three weights (8, 14, 22 px). Kept as an ink markup with
+  `style.highlight` — no database change.
+- **Colours** are now the sketch pad's six (red first), and the highlighter's four are the pad's; marks
+  already drawn in purple or amber keep their colour.
+
+**Sketch pad and photo sketches** (one component, `NotePad`):
+- **Undo / Redo** now cover everything, not only the last stroke: moving, resizing, recolouring,
+  reweighting, a text box's words, deleting, pasting. Every write goes through five recording functions
+  (add, remove, style, geometry, body); a gesture's writes are one step. A new text box and its first words
+  are one step. Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y) added.
+- **The highlighter takes the three weights** too (it had one), in the colour pop-up and when picked up;
+  a highlight picked up can be re-weighted.
+
+**Not done — asked at 16:27**: one module for all four places (drawing and project manual markups, sketching,
+photo markups). Sketching and photo markups already are one component. Drawing markup is separate code, and
+the project manual has no markup at all yet. Decision on the shared look pending with Jacob.
+
+`checks/t_marktools.py` (a Broad stroke saved at 4 px; highlight saved with its colour, 22 px and
+`highlight`; the picked stroke shows Broad and is made Fine; Undo → weight back; Undo → highlight deleted;
+Ctrl+Z → stroke deleted; Ctrl+Shift+Z → posted back). `checks/t_padundo.py` (pen; broad highlight 0.052;
+re-weighted after drawing; Undo → weight back; Ctrl+Z → highlight deleted; redo → back). `t_move`,
+`t_text` (its undo now takes back the widening, 455 → 260 px, rather than the box), `t_drawon`, `t_markup`
+rerun clean. Test browser only.
+
+---
+
 ## 2026-12-17 — iPhone Duo outer screen; Close in the photo window
 
 - **iPhone Duo, folded (cover) display:** under iOS 27.2, CAzen added to the Home Screen was laid out about 382 pt wide on the 466 pt screen, leaving the right strip empty, and iOS reports no safe-area inset for that status column. Others building web apps for the Duo found that a viewport exactly the screen's width gets the whole width back (coder/xum #7976, #8042; Apple hasn't documented it). `src/lib/duoCover.ts` does that only for a home-screen app on an iPhone whose screen is the cover's 466×678 and whose window is short by about the column; Safari, other iPhones and the inner display are untouched. It puts the ordinary viewport back and looks again whenever the size really changes (unfold, zoom, another screen), but not for the resize its own viewport fires. A tap or drag that iOS leaves on the page itself in the column, below the clock band, is handed to what is under the finger (tap) or scrolls it (drag); a sideways nudge there can't leave the page off to one side. A right-floated spacer at the top of `.content` keeps the clock corner clear where a page has one. Check: `checks/t_duocover.py` (a 466×678 screen with a 382 window takes 466; Safari and another iPhone stay as they were). Not tried on a Duo.

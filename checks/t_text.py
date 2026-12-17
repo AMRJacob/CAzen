@@ -24,7 +24,8 @@ with sync_playwright() as p:
     pg.screenshot(path='text_wide.png')
     fs=pg.evaluate("(()=>{const e=document.querySelector('.pad-text');return [parseFloat(getComputedStyle(e).fontSize), +(e.getBoundingClientRect().height).toFixed(0)]})()"); print('type is laid out at %s px (was 0.03)'%fs[0])
     pg.click('.padmenu-mark') if pg.locator('.padmenu.open').count()==0 else None
-    n0=pg.locator('.pad-textbox').count(); pg.click('button[aria-label="Undo"]'); pg.wait_for_timeout(300); n1=pg.locator('.pad-textbox').count()
+    # 12/17: undo takes back the last change — here the widening — not the whole box.
+    w0=round(pg.locator('.pad-textbox >> nth=0').bounding_box()['width']); n0=pg.locator('.pad-textbox').count(); pg.click('button[aria-label="Undo"]'); pg.wait_for_timeout(300); n1=pg.locator('.pad-textbox').count(); print('undo the widening: %d → %d px wide'%(w0, round(pg.locator('.pad-textbox >> nth=0').bounding_box()['width'])))
     pg.click('.padmenu-mark') if pg.locator('.padmenu.open').count()==0 else None
     pg.click('button[aria-label="Redo"]'); pg.wait_for_timeout(300); n2=pg.locator('.pad-textbox').count(); print('text boxes: %d → undo %d → redo %d | redo posted with the same id: %s'%(n0,n1,n2,len(made)>=2 and made[-1]['id']==made[-2]['id']))
     print('errors:',errs[:3]); b.close()
