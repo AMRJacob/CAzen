@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-17 — Photos dragged in from the computer
+
+Photographs dragged from Windows Explorer (or any file window) onto a page's **Documentation photos** are added to the page (Jacob), through the same path as Library and Take a photo, so they're named, recorded and saved the same way. While files are over the section it is outlined and says "Drop photos to add them". Only images are taken (by type, or by a .jpg/.png/.heic/.webp/.gif name when the type is missing); a drop with none says "Only photographs can be dropped here." A file let go anywhere else on the notebook is no longer opened by the browser in the app's place. The empty section says "None yet — take one, or drag photos here from your computer." Check: `checks/t_dropfiles.py`.
+
+---
+
 ## 2026-12-16 — Hiding a project is each person's own, in CAzen and archMGMT
 
 Jacob: hiding a project in the projects view, in both CAzen and archMGMT, needs to be a setting for each

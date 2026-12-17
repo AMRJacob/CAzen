@@ -1011,6 +1011,30 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
     } catch (e) { onTrouble(message(e)) }
   }
 
+  // Photographs dragged in from the computer's files (Jacob, 12/17: "drag a photo from Windows
+  // Explorer"). Only images are taken; the zone lights while files are over it.
+  const [dropping, setDropping] = useState(0)
+  const hasFiles = (e: React.DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files')
+  const dropIn = {
+    onDragEnter: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); setDropping((n) => n + 1) } },
+    onDragOver: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } },
+    onDragLeave: (e: React.DragEvent) => { if (hasFiles(e)) setDropping((n) => Math.max(0, n - 1)) },
+    onDrop: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault(); setDropping(0)
+      const dt = new DataTransfer()
+      for (const f of Array.from(e.dataTransfer.files)) if (f.type.startsWith('image/') || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(f.name)) dt.items.add(f)
+      if (dt.files.length) void taken(dt.files)
+      else onTrouble('Only photographs can be dropped here.')
+    },
+  }
+  // A file let go anywhere else on the page isn't opened by the browser in the app's place.
+  useEffect(() => {
+    const stop = (e: DragEvent) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault() }
+    window.addEventListener('dragover', stop); window.addEventListener('drop', stop)
+    return () => { window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop) }
+  }, [])
+
   async function taken(files: FileList | null) {
     const redo = retaking.current; retaking.current = null
     const list = Array.from(files ?? [])
@@ -1206,7 +1230,8 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
         </section>
       )
       case 'photos': return !visit ? null : (
-        <section className="nb-z nb-z-photos">
+        <section className={`nb-z nb-z-photos${dropping ? ' nb-dropping' : ''}`} {...dropIn}>
+          {dropping > 0 && <div className="nb-drop-say" aria-hidden="true">Drop photos to add them</div>}
           <div className="nb-z-top">
             <h2>Documentation photos{page.photos.length ? ` · ${page.photos.length}` : ''}</h2>
             <span className="nb-z-do">
@@ -1219,7 +1244,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             <RecoverPhotos project={project} onClose={() => setRecovering(false)}
               onAdd={(paths) => { setRecovering(false); change({ photos: [...page.photos, ...paths.filter((x) => !page.photos.includes(x))] }) }} />
           )}
-          {!page.photos.length ? <p className="nb-none">None yet.</p> : (
+          {!page.photos.length ? <p className="nb-none">None yet — take one, or drag photos here from your computer.</p> : (
             <div className={`nb-gallery${shots.drag ? ' dragging' : ''}`} ref={shots.host}>
               {page.photos.map((p) => (
                 <button key={p} data-order={p} className={`nb-shot${cover === p ? ' cover' : ''}${shots.drag?.id === p ? ' lifted' : ''}`}
