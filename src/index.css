@@ -5143,3 +5143,17 @@ td.payrev-fixed { background: rgba(47, 111, 176, 0.07); }
 .pn-spot.pn-book { background: color-mix(in srgb, var(--tome) 8%, transparent); color: color-mix(in srgb, var(--tome) 70%, var(--muted)); }
 .pn-spot.pn-book svg { color: color-mix(in srgb, var(--tome) 80%, transparent); }
 .pn-spot.pn-book.active { background: color-mix(in srgb, var(--tome) 16%, transparent); color: var(--tome); }
+
+/* iPhone Duo cover display (src/lib/duoCover.ts, 12/17): the page runs the full width; only the band at
+   the top of the status column, where the clock and icons are, is kept clear. A float at the top of
+   the page holds that corner; rows and cards beside it (flex, grid, overflow) make room for it. */
+html.duo-cover .content::before { content: ''; float: right; width: var(--duo-column); height: calc(var(--duo-band) - env(safe-area-inset-top)); margin-right: -16px; }
+
+/* Photo window: Close at the top, the red × away from Done (12/17). */
+.photo-viewer .nb-light-in { position: relative; }
+.photo-close { position: absolute; z-index: 5; top: 8px; right: 8px; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid rgba(255,255,255,.35); background: rgba(20,22,21,.72); color: #fff; font-weight: 600; font-size: 14px; }
+.photo-close:hover { background: rgba(20,22,21,.9); }
+.photo-icons > button.photo-x { margin-right: 18px; }
+.photo-icons > span { margin-right: auto; }
+.photo-icons { justify-content: flex-start; }
+.photo-icons > button.photo-ok { margin-left: auto; }

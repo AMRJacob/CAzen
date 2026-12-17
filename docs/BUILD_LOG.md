@@ -11,6 +11,13 @@ from it.
 
 ---
 
+## 2026-12-17 — iPhone Duo outer screen; Close in the photo window
+
+- **iPhone Duo, folded (cover) display:** under iOS 27.2, CAzen added to the Home Screen was laid out about 382 pt wide on the 466 pt screen, leaving the right strip empty, and iOS reports no safe-area inset for that status column. Others building web apps for the Duo found that a viewport exactly the screen's width gets the whole width back (coder/xum #7976, #8042; Apple hasn't documented it). `src/lib/duoCover.ts` does that only for a home-screen app on an iPhone whose screen is the cover's 466×678 and whose window is short by about the column; Safari, other iPhones and the inner display are untouched. It puts the ordinary viewport back and looks again whenever the size really changes (unfold, zoom, another screen), but not for the resize its own viewport fires. A tap or drag that iOS leaves on the page itself in the column, below the clock band, is handed to what is under the finger (tap) or scrolls it (drag); a sideways nudge there can't leave the page off to one side. A right-floated spacer at the top of `.content` keeps the clock corner clear where a page has one. Check: `checks/t_duocover.py` (a 466×678 screen with a 382 window takes 466; Safari and another iPhone stay as they were). Not tried on a Duo.
+- **Photo window (Jacob: people reached for the red × to close it):** a labelled **Close** button at the top right, which keeps the caption like Done. The red × (Remove, which still asks) is at the far left of the row, set apart, with Done at the far right.
+
+---
+
 ## 2026-12-17 — Phone menu: the notebooks in their colours
 
 In the phone's circle menu, the three notebooks carry their desktop shelf colours, faded right back (Jacob): Field Notes green (#3f5a48), Punch List rust (#8a3b2c), and Meeting Notes navy (#2f3a52, on the More page). Each has an 8% wash behind it and its icon and label tinted. The one you're in gets a 16% wash and the full colour.

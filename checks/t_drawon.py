@@ -45,4 +45,7 @@ with sync_playwright() as p:
     print('copied:',pg.locator('.photo-said').inner_text(),'| clipboard holds:',pg.evaluate("navigator.clipboard.read().then(i=>i[0].types)"))
     pg.wait_for_timeout(800); pg.locator('.nb-light-img').click(button='right'); print('the page\'s only photo is its cover already: first item',pg.locator('.photo-menu button').first.inner_text(),'| disabled:',pg.locator('.photo-menu button').first.is_disabled())
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200); print('Escape closes the menu, window stays:',pg.locator('.photo-menu').count()==0,pg.locator('.nb-light').count()==1)
+    pg.locator('.photo-viewer input').fill('North wall'); pg.locator('.photo-close').click(); pg.wait_for_timeout(500)
+    print('Close: window shut', pg.locator('.photo-viewer').count()==0, '| caption kept:', 'North wall' in json.dumps(posts))
+    pg.locator('.nb-shot').first.click(); pg.wait_for_selector('.photo-viewer')
     print('back in the viewer: ink over the photo',r,'| circle now:',pg.locator('.nb-light-foot button').evaluate_all("bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText)")[0]); pg.screenshot(path='drawon.png'); print('errors:',errs); b.close()

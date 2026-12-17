@@ -106,3 +106,4 @@ Needs Python Playwright and Chrome. Screenshots are written beside the scripts a
 - `t_scansignin.py` — notes from a scan with a sign-in sheet: asked for, written as Name | Company | Email, added to the attendees (12/15)
 - `t_dropfiles.py` — documentation photos dropped in from the computer's files (12/17)
 - `t_newerbuild.py` — the newer-version bar comes up for each new release, even after Not now (12/17)
+- `t_duocover.py` — iPhone Duo cover display: the full width for a home-screen app; nothing else changes (12/17)

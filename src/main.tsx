@@ -6,6 +6,10 @@ import { drainWhenOnline } from './lib/offline/outbox'
 import { keepCurrentWhenOnline } from './lib/offline/keepCurrent'
 import App from './App'
 import { watchForNewerBuild } from './lib/version'
+import { fitIphoneDuoCover } from './lib/duoCover'
+
+// On the iPhone Duo's folded display, the whole width (iOS 27.2 leaves out the status column).
+try { fitIphoneDuoCover() } catch { /* the ordinary layout stands */ }
 
 // HashRouter so the app also works from GitHub Pages without server rewrites.
 createRoot(document.getElementById('root')!).render(

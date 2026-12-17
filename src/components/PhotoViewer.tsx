@@ -202,6 +202,8 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
   return createPortal(
     <div className={`nb-light photo-viewer${phone ? ' on-phone' : ''}`} role="dialog" aria-label="Photograph" onClick={onClose}>
       <div className="nb-light-in" onClick={(e) => e.stopPropagation()}>
+        {/* A plain way out, apart from the buttons below (Jacob, 12/17: people reached for the red ×). */}
+        <button className="photo-close" onClick={() => { keepCaption(); onClose() }} aria-label="Close">Close</button>
         <div className="nb-light-img"
           onContextMenu={(e) => { e.preventDefault(); pressEnd(); setMenu({ x: e.clientX, y: e.clientY, at: Date.now() }) }}
           onPointerDown={pressDown} onPointerMove={pressMove} onPointerUp={pressEnd} onPointerCancel={pressEnd}>
@@ -243,6 +245,8 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
         )}
         {/* Draw on it, Retake, Remove, Done — plain buttons on every screen (Jacob, 12/3), not the circle menu. */}
         <div className="nb-light-row nb-light-foot photo-icons">
+          {/* Remove at the far end from Done, set apart, so a thumb going for Done can't catch it (12/17). */}
+          {onRemove && <button className="photo-x" onClick={() => setAsking(true)} aria-label="Remove" title="Remove"><Cross /></button>}
           {!phone && <span>{at + 1} of {paths.length}</span>}
           <button onClick={() => void draw()} aria-label={pads[path] ? 'Draw again' : 'Draw on it'} title={pads[path] ? 'Draw again' : 'Draw on it'}
             className={pads[path] ? 'drawn' : undefined}><Pencil /></button>
@@ -254,7 +258,6 @@ export function PhotoViewer({ project, paths, path, fresh, label, onLabel, onGo,
               title={pads[path] ? 'A photograph with a drawing on it keeps its way up' : 'Turn a quarter clockwise'}
               className={turning ? 'turning' : undefined}><TurnRight /></button>
           )}
-          {onRemove && <button className="photo-x" onClick={() => setAsking(true)} aria-label="Remove" title="Remove"><Cross /></button>}
           <button className="nb-light-done photo-ok" onClick={() => { keepCaption(); onClose() }} aria-label="Done" title="Done"><CheckBox /></button>
         </div>
       </div>
