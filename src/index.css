@@ -5166,3 +5166,27 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .photo-icons > span { margin-right: auto; }
 .photo-icons { justify-content: flex-start; }
 .photo-icons > button.photo-ok { margin-left: auto; }
+
+/* The shared markup tools (12/17, src/components/MarkTools.tsx) — the palette in a sketch pad. */
+.padview .mk-palette { z-index: 72; }
+.mk-palette .mk-more, .mk-more { position: absolute; z-index: 73; }
+.mk-override { display: grid; grid-template-columns: repeat(2, 32px); gap: 4px; }
+.mk-palette .mk-override button { width: 32px; height: 32px; }
+.mk-palette .mt-swatch { width: 20px; height: 20px; }
+.mk-palette .pad-nib { width: 20px; height: 22px; border-radius: 6px; }
+.mk-palette .pad-nib span { width: 14px; }
+.pad-swatch.hl { border-color: rgba(0,0,0,.12); }
+@media (pointer: coarse) {
+  .mk-override { grid-template-columns: repeat(2, 40px); gap: 6px; }
+  .mk-palette .mk-override button { width: 40px; height: 40px; }
+  .mk-palette .mt-swatch { width: 26px; height: 26px; }
+  .mk-palette .pad-nib { width: 26px; height: 30px; }
+}
+/* A phone's circle menu with more tools than one row holds (a drawing's): two rows, held by the
+   bottom edge so the second row grows upward. */
+.padmenu.two-rows.open { height: auto; border-radius: 26px; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); }
+.padmenu.two-rows.open .padbar { flex-wrap: wrap; justify-content: flex-start; row-gap: 2px; padding: 4px; }
+.padmenu.two-rows .padbar-break { flex-basis: 100%; height: 0; }
+.padmenu.two-rows .padbar-key, .padmenu.two-rows .padbar-ink { width: 30px; }
+.padmenu.two-rows.open .padbar { gap: 0; padding: 4px 2px; }
+.padmenu.two-rows.open ~ .padpop { bottom: calc(120px + env(safe-area-inset-bottom)); }

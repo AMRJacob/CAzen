@@ -11,6 +11,35 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-17, 17:10 (one markup tools module: circle menu on phones, palette on computers)
+
+Jacob, 16:27: the markup tools as one module, updated in all locations — drawing and project manual markups,
+sketching, photo markups; his choice (asked): **the circle menu on phones, the palette on computers**.
+
+- **`src/components/MarkTools.tsx`** is now the only markup menu. It holds the tools (Select, Pen, Pencil,
+  Highlighter, Line, Arrow, Box, Cloud, Text, Measure, Area, Erase — names, keys, icons), the colours, the
+  three weights, the highlighter's colours, Undo / Redo, Done, a place's own buttons (a drawing's Set the
+  scale and Bring forward) and its More (a pad's paper, pages, photo to draw over…). Below 760 px it is the
+  circle menu (the CA mark opening into a bar, colour and weight behind the ink dot); on a tablet or
+  computer the floating palette (grip, tools in two columns, colours and weights in view). Each place says
+  which tools it has and does the drawing itself.
+- **Drawings** (`SheetViewer`) use it: the old `MarkupPalette` is deleted. On a phone a drawing now has the
+  circle menu, in two rows (its eleven tools on top; Done, colour, undo, redo, scale below), where it had
+  the floating palette.
+- **Sketch pads and photo sketches** (`NotePad`) use it: on a computer they now have the palette where they
+  had the circle menu; on a phone the same circle menu as before. A text box being typed in puts the type
+  keys in place of the tools in either. With marks picked up, a colour or weight chosen in the menu changes
+  them (as on drawings); the selection bar is unchanged.
+- **Names made the same**: "Draw" is now **Pen**, a drawing's "Note" and a pad's "Type" are both **Text**;
+  keys P (pen) and T (text) where they were D and N.
+- **Project manual**: not yet — the next step (no markup there today).
+
+Checks: `t_marktools.py` (drawing, palette), `t_padundo.py` at desk (palette) and `PHONE=1` (circle bar),
+`t_text.py` (now drives the palette), `t_drawon`, `t_markup`, `t_move`, `t_padtools PHONE=1` rerun clean;
+screenshots of the drawing palette at 1440 px and the two-row circle menu at 402 px. Test browser only.
+
+---
+
 # Checkpoint — 2026-12-17, 16:45 (markup and sketch: undo, line weight, highlighter — the same in both)
 
 Jacob, 16:22–16:26: an undo tool and a line weight setting in the markup and sketch tools; the weight of

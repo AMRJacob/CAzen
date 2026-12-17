@@ -11,7 +11,8 @@ with sync_playwright() as p:
     b=p.chromium.launch(channel='chrome'); ctx=b.new_context(viewport={'width':1300,'height':900}); install(ctx,extra); signed_in(ctx)
     pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto(BASE); pg.wait_for_selector('text=Stand-in Office'); pg.click('td.p-name'); pg.wait_for_timeout(300); pg.goto(BASE+'#/documents'); pg.goto(BASE+'#/field-notes/reports'); pg.click('.nb-toc button'); pg.wait_for_selector('.nb-pad'); pg.click('.nb-pad'); pg.wait_for_selector('.padview-frame'); pg.wait_for_timeout(500)
-    pg.click('.padmenu-mark'); pg.click('button[aria-label="Type"]'); pg.wait_for_timeout(200)
+    # 12/17: a computer has the palette (the shared markup tools), not the circle menu.
+    pg.click('.mk-grid button[aria-label="Text"]'); pg.wait_for_timeout(200)
     pg.mouse.move(300,250); pg.mouse.down(); pg.mouse.move(420,300,steps=4); pg.screenshot(path='text_drag.png'); pg.mouse.move(560,330,steps=4); pg.mouse.up(); pg.wait_for_selector('.pad-textbox')
     print('focused for typing straight away:',pg.evaluate("document.activeElement?.classList.contains('pad-text')"))
     pg.keyboard.type('Hay bale at the north swale has been bypassed by runoff; contractor to reset and add a second row.')
@@ -23,9 +24,7 @@ with sync_playwright() as p:
     print('saved: geometry on create',{k:round(v,3) for k,v in made[0]['geometry'].items()},'| body saved:',any('body' in x and 'Hay bale' in x['body'] for x in patched),'| width saved:',[round(x['geometry']['w'],3) for x in patched if 'geometry' in x])
     pg.screenshot(path='text_wide.png')
     fs=pg.evaluate("(()=>{const e=document.querySelector('.pad-text');return [parseFloat(getComputedStyle(e).fontSize), +(e.getBoundingClientRect().height).toFixed(0)]})()"); print('type is laid out at %s px (was 0.03)'%fs[0])
-    pg.click('.padmenu-mark') if pg.locator('.padmenu.open').count()==0 else None
     # 12/17: undo takes back the last change — here the widening — not the whole box.
-    w0=round(pg.locator('.pad-textbox >> nth=0').bounding_box()['width']); n0=pg.locator('.pad-textbox').count(); pg.click('button[aria-label="Undo"]'); pg.wait_for_timeout(300); n1=pg.locator('.pad-textbox').count(); print('undo the widening: %d → %d px wide'%(w0, round(pg.locator('.pad-textbox >> nth=0').bounding_box()['width'])))
-    pg.click('.padmenu-mark') if pg.locator('.padmenu.open').count()==0 else None
-    pg.click('button[aria-label="Redo"]'); pg.wait_for_timeout(300); n2=pg.locator('.pad-textbox').count(); print('text boxes: %d → undo %d → redo %d | redo posted with the same id: %s'%(n0,n1,n2,len(made)>=2 and made[-1]['id']==made[-2]['id']))
+    w0=round(pg.locator('.pad-textbox >> nth=0').bounding_box()['width']); n0=pg.locator('.pad-textbox').count(); pg.click('.mk-foot button[aria-label="Undo"]'); pg.wait_for_timeout(300); n1=pg.locator('.pad-textbox').count(); print('undo the widening: %d → %d px wide'%(w0, round(pg.locator('.pad-textbox >> nth=0').bounding_box()['width'])))
+    pg.click('.mk-foot button[aria-label="Redo"]'); pg.wait_for_timeout(300); n2=pg.locator('.pad-textbox').count(); print('text boxes: %d → undo %d → redo %d | redo posted with the same id: %s'%(n0,n1,n2,len(made)>=2 and made[-1]['id']==made[-2]['id']))
     print('errors:',errs[:3]); b.close()

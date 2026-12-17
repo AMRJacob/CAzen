@@ -15,9 +15,14 @@ import { isMissingTable, message } from '../lib/errors'
 import { byNumberLabel, effectiveOrder, groupByDiscipline, type Discipline } from '../lib/disciplines'
 import { PREFS, usePref } from '../lib/prefs'
 import { useFirm } from '../lib/firm'
-import { MarkupPalette, TOOL_KEYS, type Tool } from './MarkupPalette'
+import { ICON, MarkTools, toolForKey, type ToolId } from './MarkTools'
+type Tool = MarkupKind | 'highlight' | 'erase' | 'select' | null
+/** A drawing's tools, in the shared module's names (src/components/MarkTools.tsx). */
+const SHEET_TOOLS: ToolId[] = ['select', 'pen', 'highlight', 'line', 'arrow', 'rect', 'cloud', 'text', 'dimension', 'area', 'erase']
+const toId = (t: Tool): ToolId | null => (t === 'ink' ? 'pen' : t)
+const fromId = (t: ToolId): Tool => (t === 'pen' ? 'ink' : t === 'pencil' ? 'ink' : t)
 import { remember, remembered } from '../lib/remembered'
-import { bringForward, editMarkup, HIGHLIGHT_COLOURS, HIGHLIGHT_WIDTH, listMarkups, MARKUP_COLOURS, PEN_WIDTH, removeMarkup, saveMarkup, watchSheet, weightOf, type Markup, type Point, type Weight } from '../lib/markups'
+import { bringForward, editMarkup, HIGHLIGHT_COLOURS, HIGHLIGHT_WIDTH, listMarkups, MARKUP_COLOURS, PEN_WIDTH, removeMarkup, saveMarkup, watchSheet, weightOf, type Markup, type MarkupKind, type Point, type Weight } from '../lib/markups'
 import { listRevisions, renameSheet } from '../lib/sheets'
 import type { SheetRevision } from '../lib/types'
 
@@ -523,7 +528,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
       }
       // Single letters pick a tool while marking up, as the palette's own labels say.
       if (tool !== null && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const pick = TOOL_KEYS[e.key.toLowerCase()]
+        const id = toolForKey(e.key, SHEET_TOOLS); const pick = id ? fromId(id) : null
         if (pick && !((pick === 'dimension' || pick === 'area') && !scale && !settingScale)) { e.preventDefault(); setTool(pick); if (pick !== 'select') setSelected(null) }
         // Delete takes away what is selected, as it does everywhere else.
         if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
@@ -860,8 +865,11 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
           </div>
         )}
         {tool !== null && (
-          <MarkupPalette
-            tool={tool} setTool={(t) => { setTool(t); if (t !== 'select') setSelected(null) }}
+          <MarkTools
+            tools={SHEET_TOOLS} spotKey="cazen.markupPalette"
+            tool={toId(tool)} setTool={(id) => { const t = fromId(id); setTool(t); if (t !== 'select') setSelected(null) }}
+            off={!scale && !settingScale ? { dimension: 'set the scale first', area: 'set the scale first' } : undefined}
+            colours={MARKUP_COLOURS} highlights={HIGHLIGHT_COLOURS}
             colour={colour}
             setColour={(c) => {
               setColour(c)
@@ -884,13 +892,13 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
               if (m) restyle({ width: m.style?.highlight ? HIGHLIGHT_WIDTH[w] : PEN_WIDTH[w] })
             }}
             onUndo={undo} onRedo={redo} canUndo={undos.length > 0} canRedo={redos.length > 0}
-            scale={scale} settingScale={settingScale} setSettingScale={setSettingScale}
-            stale={stale}
-            onBringForward={async () => {
-              if (!sheet.sheetId) return
-              await bringForward(sheet.sheetId, sheet.revisionId)
-              setMarkups((ms) => ms.map((m) => ({ ...m, revision_id: sheet.revisionId })))
-            }}
+            extras={[
+              { key: 'scale', label: scale ? 'Reset the scale' : 'Set the scale, so Measure can read in feet', icon: ICON.scale, on: settingScale, onClick: () => setSettingScale(true) },
+              ...(stale > 0 ? [{ key: 'forward', label: `Bring ${stale} markup${stale === 1 ? '' : 's'} forward to this revision`, icon: ICON.forward, onClick: () => {
+                if (!sheet.sheetId) return
+                void bringForward(sheet.sheetId, sheet.revisionId).then(() => setMarkups((ms) => ms.map((m) => ({ ...m, revision_id: sheet.revisionId }))))
+              } }] : []),
+            ]}
             onDone={() => { setTool(null); setSettingScale(false); setSelected(null) }}
           />
         )}

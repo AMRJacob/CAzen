@@ -15,7 +15,7 @@ import type { ProjectStore } from '../lib/files'
 import { SheetClip } from './SheetClip'
 import { handOf, outlineOf, pathOf, seedOf, type Nib } from '../lib/nib'
 import { headOf, leaderFrom, leaderWidth, shaftOf, type Pt } from '../lib/arrows'
-import { Mark } from './Logo'
+import { MarkTools } from './MarkTools'
 import { useVisibleLift } from '../lib/phoneActions'
 
 /**
@@ -1150,7 +1150,6 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
   const leadered = texts.filter((m) => m.style.leaders?.length)
   const onlyText = picked.length === 1 ? texts.find((m) => m.id === picked[0]) ?? null : null
 
-  const nib = tool === 'highlight' ? highlight : colour
   const chosen = here.filter((m) => picked.includes(m.id))
   const pickedKinds = { ink: chosen.some((m) => m.kind === 'ink'), onlyHighlight: chosen.length > 0 && chosen.every((m) => m.kind === 'highlight') }
   /** One box round everything picked, a little clear of it. */
@@ -1158,7 +1157,6 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y)
     return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
   }) : null
-  const inky = tool === 'pen' || tool === 'pencil' || tool === 'arrow' || tool === 'highlight'
   // Nothing on the pad is selectable but the text box being typed in. A pencil held still asks
   // the phone to select whatever words are nearest, and the phone then raises its own Copy /
   // Look Up menu over the page; any selection that starts anywhere else is refused, and one
@@ -1444,22 +1442,19 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
         </div>
       )}
 
-      {/* Everything lives in the mark, as it does everywhere else in the app: closed it is
-          the ensō, open it is the border around the tools. */}
-      <div className={`padmenu${open || typingId !== null ? ' open' : ''}${typingId !== null ? ' typing' : ''}`} onPointerDown={(e) => { e.stopPropagation(); stay() }}
-        style={lift ? { transform: `translateY(${-lift}px)` } : undefined}>
-        <button className="padmenu-mark" aria-expanded={open}
-          aria-label={open ? 'Hide the tools' : 'Show the tools'}
-          onClick={() => { if (open) { setOpen(false); setMenu(null) } else { setOpen(true); stay() } }}>
-          <Mark size={30} />
-        </button>
-
-        <div className="padbar" {...(open || typingId !== null ? {} : { inert: '' as unknown as boolean })}>
-          <button className="padbar-out" onClick={onClose} aria-label="Done" title="Done — back to where you were">
-            {icon.done}<span>Done</span>
-          </button>
-          <span className="padbar-split" />
-          {typingId !== null && (() => {
+      {/* The tools: the shared module (12/17) — the circle menu on a phone, the palette on a
+          computer — the same as on drawings and photographs. */}
+      <MarkTools
+        tools={PAD_TOOLS} spotKey="cazen.padPalette"
+        tool={tool} setTool={(t) => { setTool(t as Tool) }}
+        colours={PAD_COLOURS} colour={colour}
+        setColour={(c) => { setColour(c); if (picked.length) restyle({ colour: c }) }}
+        highlights={HIGHLIGHTS} highlight={highlight}
+        setHighlight={(c) => { setHighlight(c); if (picked.length) restyle({ colour: c }) }}
+        weight={width} setWeight={(w) => { setWidth(w); if (picked.length) restyle({ weight: w }) }}
+        onUndo={() => void undo()} onRedo={() => void redo()} canUndo={steps.length > 0} canRedo={again.length > 0}
+        onDone={onClose}
+        override={typingId !== null ? (() => {
             // While words are being typed the bar is theirs: the box's weight and slant, which
             // edge its lines start from, and bullets with their levels. A key acts as it is
             // pressed and never takes the cursor out of the box.
@@ -1484,56 +1479,11 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
               <span className="padbar-split" />
               {key('Leader', false, () => { const id = typingId; (document.activeElement as HTMLElement | null)?.blur(); if (id) { setLeading(id); setPicked([id]) } }, icon.leader)}
             </>
-          })()}
-          {typingId === null && (['pen', 'pencil', 'highlight', 'arrow', 'text', 'erase', 'select'] as Tool[]).map((t) => (
-            <button key={t} className={`padbar-key${tool === t ? ' on' : ''}`}
-              aria-pressed={tool === t} aria-label={LABEL[t]} title={LABEL[t]}
-              onClick={() => { setTool(t); setMenu(null); goingAway() }}>
-              {icon[t]}
-            </button>
-          ))}
-          {typingId === null && <>
-          <button className={`padbar-ink${menu === 'tools' ? ' on' : ''}`}
-            aria-label="Colour and width" title="Colour and width"
-            onClick={() => { setMenu(menu === 'tools' ? null : 'tools'); stay() }}>
-            <span style={{ background: nib }} />
-          </button>
-          <span className="padbar-split" />
-          <button className="padbar-key" onClick={() => { void undo(); goingAway() }} disabled={!steps.length}
-            aria-label="Undo" title="Undo">{icon.undo}</button>
-          <button className="padbar-key" onClick={() => { void redo(); goingAway() }} disabled={!again.length}
-            aria-label="Redo" title="Redo">{icon.redo}</button>
-          <button className={`padbar-key${menu === 'more' ? ' on' : ''}`}
-            onClick={() => { setMenu(menu === 'more' ? null : 'more'); stay() }}
-            aria-label="More" title="More">{icon.more}</button>
-          </>}
-        </div>
-      </div>
-
-      {open && menu === 'tools' && (
-        <div className="padpop" onPointerDown={(e) => { e.stopPropagation(); stay() }}>
-          <div className="padpop-row">
-            {(tool === 'highlight' ? HIGHLIGHTS : PAD_COLOURS).map((c) => (
-              <button key={c} className={`pad-swatch${nib === c ? ' on' : ''}`} style={{ background: c }}
-                onClick={() => { if (tool === 'highlight') setHighlight(c); else setColour(c); goingAway() }}
-                aria-label={c} />
-            ))}
-          </div>
-          {inky && (
-            <div className="padpop-row">
-              {(['fine', 'medium', 'broad'] as Width[]).map((w) => (
-                <button key={w} className={`pad-nib${width === w ? ' on' : ''}`}
-                  onClick={() => { setWidth(w); goingAway() }} aria-label={w}>
-                  <span style={{ height: `${WIDTHS[w] * 1100}px`, background: colour }} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {open && menu === 'more' && (
-        <div className="padpop padpop-wide" onPointerDown={(e) => { e.stopPropagation(); stay() }}>
+          })() : undefined}
+        open={open} setOpen={(o) => { setOpen(o); if (!o) setMenu(null) }}
+        popup={menu === 'tools' ? 'ink' : menu} setPopup={(q) => setMenu(q === 'ink' ? 'tools' : q)}
+        onChose={goingAway} onTouched={stay} lift={lift}
+        more={<>
           <div className="padpop-row">
             {RULES.map((r) => (
               <button key={r.rule} className={`padpop-word${pad.rule === r.rule ? ' on' : ''}`}
@@ -1583,8 +1533,7 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
               : 'The pen draws. One finger moves the canvas, two pinch to zoom, and a palm is ignored.'}
             {touch && <> Last touch: <strong>{touch.read}</strong>{touch.across > 0 ? `, ${touch.across}px across` : ''}.</>}
           </p>
-        </div>
-      )}
+                </>} />
       {clipping && project && (
         <div className="pad-over" onPointerDown={(e) => e.stopPropagation()}>
           <SheetClip project={project as ProjectStore} onClose={() => setClipping(false)}
@@ -1607,9 +1556,9 @@ function PadPicture({ project, path, style }: { project: ProjectStore | null; pa
   return <div className={`pad-pic${url ? '' : ' waiting'}`} style={style}>{url && <img src={url} alt="" data-photo={path} draggable={false} />}</div>
 }
 
-const LABEL: Record<Tool, string> = {
-  pen: 'Pen', pencil: 'Pencil', highlight: 'Highlighter', arrow: 'Arrow', text: 'Type', erase: 'Erase', select: 'Select',
-}
+/** The pad's tools, in the shared module's order. */
+const PAD_TOOLS: Tool[] = ['select', 'pen', 'pencil', 'highlight', 'arrow', 'text', 'erase']
+
 
 
 const RULES: { rule: PadRule; label: string }[] = [
