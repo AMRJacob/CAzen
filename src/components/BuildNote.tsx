@@ -25,7 +25,8 @@ export function NewerBuildBar() {
   const [live, setLive] = useState<{ sha: string; at: string } | null>(null)
   const [gone, setGone] = useState(false)
   useEffect(() => {
-    const on = (e: Event) => setLive((e as CustomEvent<{ sha: string; at: string }>).detail)
+    // A later release brings the bar back, even after "Not now" for an earlier one.
+    const on = (e: Event) => { setLive((e as CustomEvent<{ sha: string; at: string }>).detail); setGone(false) }
     window.addEventListener(NEWER_EVENT, on)
     return () => window.removeEventListener(NEWER_EVENT, on)
   }, [])

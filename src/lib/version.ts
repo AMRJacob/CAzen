@@ -23,15 +23,19 @@ export function buildLabel(b = BUILD): string {
 
 export const NEWER_EVENT = 'cazen:newer-build'
 
-let told = false
+/**
+ * The live build last announced. Each newer one is announced in its turn (12/17: once one had
+ * been, none after it was, so a copy left open for days never heard of the later releases).
+ */
+let told: string | null = null
 async function look(): Promise<void> {
-  if (told || !navigator.onLine || !import.meta.env.PROD) return
+  if (!navigator.onLine || !import.meta.env.PROD) return
   try {
     const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
     if (!res.ok) return
     const live = (await res.json()) as { sha?: string; at?: string }
-    if (live.at && live.at !== BUILD.at) {
-      told = true
+    if (live.at && live.at !== BUILD.at && live.at !== told) {
+      told = live.at
       // Have the service worker take the new files in now, so the reload is quick and works offline after.
       navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {})
       window.dispatchEvent(new CustomEvent(NEWER_EVENT, { detail: live }))

@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-17 — The "newer version" bar, every release
+
+Jacob stopped seeing the bar that says a newer version is live. The live `version.json` was right; the app only ever announced one newer build per session. Once it had (whether reloaded later or passed over with "Not now"), it never looked again until the page was fully reloaded, so a copy left open for days heard nothing of later releases. It now remembers which live build it last announced and announces each newer one, bringing the bar back even after "Not now" for an earlier one. Check: `checks/t_newerbuild.py`.
+
+---
+
 ## 2026-12-17 — Photos dragged in from the computer
 
 Photographs dragged from Windows Explorer (or any file window) onto a page's **Documentation photos** are added to the page (Jacob), through the same path as Library and Take a photo, so they're named, recorded and saved the same way. While files are over the section it is outlined and says "Drop photos to add them". Only images are taken (by type, or by a .jpg/.png/.heic/.webp/.gif name when the type is missing); a drop with none says "Only photographs can be dropped here." A file let go anywhere else on the notebook is no longer opened by the browser in the app's place. The empty section says "None yet — take one, or drag photos here from your computer." Check: `checks/t_dropfiles.py`.
