@@ -54,7 +54,7 @@ export default function Manual() {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SpecHit[] | null>(null)
   const [allRevs, setAllRevs] = useState(false)
-  const [open, setOpen] = useState<{ title: string; bytes: Uint8Array } | null>(null)
+  const [open, setOpen] = useState<{ title: string; bytes: Uint8Array; markup?: { projectId: string; sectionId: string; revisionId: string } } | null>(null)
   const [shut, setShut] = useState<Record<string, boolean>>({})
 
   const load = useCallback(() => {
@@ -93,11 +93,12 @@ export default function Manual() {
 
   const groups = useMemo(() => byDivision(sections), [sections])
 
-  async function show(path: string, title: string) {
+  /** A section's PDF, opened to read — and to mark up, when the section is known (12/17). */
+  async function show(path: string, title: string, at?: { section_id: string; revision_id: string }) {
     if (!current) return
     try {
       const bytes = await readFile(current, path)
-      setOpen({ title, bytes: new Uint8Array(bytes) })
+      setOpen({ title, bytes: new Uint8Array(bytes), markup: at ? { projectId: current.id, sectionId: at.section_id, revisionId: at.revision_id } : undefined })
     } catch (e) { setError(message(e)) }
   }
 
@@ -158,7 +159,7 @@ export default function Manual() {
         <div className="card manual-hits">
           <p className="muted small">{hits.length === 0 ? `Nothing in the manual matches “${query.trim()}”.` : `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}`}</p>
           {hits.map((h) => (
-            <button key={h.revision_id} className="manual-hit" onClick={() => show(h.file_path, `${h.number} ${niceTitle(h.title)}`)}>
+            <button key={h.revision_id} className="manual-hit" onClick={() => show(h.file_path, `${h.number} ${niceTitle(h.title)}`, h)}>
               <span className="manual-hit-head">
                 <span className="mono">{h.number}</span>
                 <span>{niceTitle(h.title)}</span>
@@ -190,7 +191,7 @@ export default function Manual() {
                     <tbody>
                       {g.items.map((s) => (
                         <SectionRow key={s.section_id} section={s} project={current}
-                          onOpen={() => show(s.file_path, `${s.number} ${niceTitle(s.title)}`)}
+                          onOpen={() => show(s.file_path, `${s.number} ${niceTitle(s.title)}`, s)}
                           onOpenPath={show} onChanged={load} />
                       ))}
                     </tbody>
@@ -203,7 +204,7 @@ export default function Manual() {
         )
       )}
 
-      {open && <PdfPreview flow bytes={open.bytes} title={open.title} onClose={() => setOpen(null)} />}
+      {open && <PdfPreview flow bytes={open.bytes} title={open.title} markup={open.markup} onClose={() => setOpen(null)} />}
     </section>
   )
 }

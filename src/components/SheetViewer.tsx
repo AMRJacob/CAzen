@@ -15,6 +15,7 @@ import { isMissingTable, message } from '../lib/errors'
 import { byNumberLabel, effectiveOrder, groupByDiscipline, type Discipline } from '../lib/disciplines'
 import { PREFS, usePref } from '../lib/prefs'
 import { useFirm } from '../lib/firm'
+import { useMarkupHistory } from '../lib/markupHistory'
 import { ICON, MarkTools, toolForKey, type ToolId } from './MarkTools'
 type Tool = MarkupKind | 'highlight' | 'erase' | 'select' | null
 /** A drawing's tools, in the shared module's names (src/components/MarkTools.tsx). */
@@ -22,7 +23,7 @@ const SHEET_TOOLS: ToolId[] = ['select', 'pen', 'highlight', 'line', 'arrow', 'r
 const toId = (t: Tool): ToolId | null => (t === 'ink' ? 'pen' : t)
 const fromId = (t: ToolId): Tool => (t === 'pen' ? 'ink' : t === 'pencil' ? 'ink' : t)
 import { remember, remembered } from '../lib/remembered'
-import { bringForward, editMarkup, HIGHLIGHT_COLOURS, HIGHLIGHT_WIDTH, listMarkups, MARKUP_COLOURS, PEN_WIDTH, removeMarkup, saveMarkup, watchSheet, weightOf, type Markup, type MarkupKind, type Point, type Weight } from '../lib/markups'
+import { bringForward, editMarkup, HIGHLIGHT_COLOURS, HIGHLIGHT_WIDTH, listMarkups, MARKUP_COLOURS, PEN_WIDTH, removeMarkup, watchSheet, weightOf, type Markup, type MarkupKind, type Point, type Weight } from '../lib/markups'
 import { listRevisions, renameSheet } from '../lib/sheets'
 import type { SheetRevision } from '../lib/types'
 
@@ -122,8 +123,11 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
    * and after; undoing writes the before back (and redo the after), the same way the change itself
    * was written. Changes arriving from other people are not steps.
    */
-  const [undos, setUndos] = useState<MarkStep[]>([])
-  const [redos, setRedos] = useState<MarkStep[]>([])
+  const marksHist = useMarkupHistory({
+    markups, setMarkups: (f) => setMarkups(f), onError: setError,
+    onGone: (ids) => setSelected((sel) => (sel && ids.includes(sel) ? null : sel)),
+  })
+  const { commit, record, undo, redo } = marksHist
   const [settingScale, setSettingScale] = useState(false)
   const [pendingScale, setPendingScale] = useState<{ from: Point; to: Point } | null>(null)
   const [scaleLength, setScaleLength] = useState('')
@@ -452,49 +456,6 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
     return () => clearTimeout(t)
   }, [said])
 
-  function record(step: MarkStep) {
-    if (!step.length) return
-    setUndos((u) => [...u.slice(-99), step])
-    setRedos([])
-  }
-  /** A change made here, to be kept and able to be undone. */
-  function commit(next: Markup[]) {
-    record(stepBetween(markups, next))
-    setMarkups(next)
-  }
-  function replay(step: MarkStep, back: boolean) {
-    setMarkups((all) => {
-      let out = all
-      for (const s of step) {
-        const want = back ? s.was : s.now
-        if (!want) out = out.filter((m) => m.id !== s.id)
-        else if (out.some((m) => m.id === s.id)) out = out.map((m) => (m.id === s.id ? want : m))
-        else out = [...out, want]
-      }
-      return out
-    })
-    for (const s of step) {
-      if (s.id.startsWith('scratch:')) continue
-      const want = back ? s.was : s.now, had = back ? s.now : s.was
-      const done = !want ? removeMarkup(s.id)
-        : !had ? saveMarkup(want)
-        : editMarkup(s.id, { geometry: want.geometry, style: want.style, body: want.body })
-      done.catch((e) => setError(message(e)))
-    }
-    if (selected && step.some((s) => s.id === selected && !(back ? s.was : s.now))) setSelected(null)
-  }
-  function undo() {
-    const step = undos[undos.length - 1]
-    if (!step) return
-    setUndos((u) => u.slice(0, -1)); setRedos((r) => [...r, step])
-    replay(step, true); setSaid(null)
-  }
-  function redo() {
-    const step = redos[redos.length - 1]
-    if (!step) return
-    setRedos((r) => r.slice(0, -1)); setUndos((u) => [...u, step])
-    replay(step, false)
-  }
   /** A new style for the markup picked up, kept and undoable. */
   function restyle(change: Partial<Markup['style']>) {
     const m = selected ? markups.find((x) => x.id === selected) : null
@@ -542,7 +503,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
       // Undo and redo (12/17): Ctrl/⌘+Z, and Ctrl/⌘+Shift+Z or Ctrl+Y.
       if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
         const again = e.key.toLowerCase() === 'y' || e.shiftKey
-        if (again ? redos.length : undos.length) { e.preventDefault(); if (again) redo(); else undo() }
+        if (again ? marksHist.canRedo : marksHist.canUndo) { e.preventDefault(); if (again) redo(); else { undo(); setSaid(null) } }
         return
       }
       if (e.key === 'ArrowRight' && index >= 0 && index < sheets.length - 1) go(sheets[index + 1])
@@ -859,7 +820,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
             ) : (
               <>
                 <span>{said.text}</span>
-                {said.rows.length > 0 && undos.length > 0 && <button className="primary-lite" onClick={undo}>Undo</button>}
+                {said.rows.length > 0 && marksHist.canUndo && <button className="primary-lite" onClick={() => { undo(); setSaid(null) }}>Undo</button>}
               </>
             )}
           </div>
@@ -891,7 +852,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
               const m = selected ? markups.find((x) => x.id === selected) : null
               if (m) restyle({ width: m.style?.highlight ? HIGHLIGHT_WIDTH[w] : PEN_WIDTH[w] })
             }}
-            onUndo={undo} onRedo={redo} canUndo={undos.length > 0} canRedo={redos.length > 0}
+            onUndo={() => { undo(); setSaid(null) }} onRedo={redo} canUndo={marksHist.canUndo} canRedo={marksHist.canRedo}
             extras={[
               { key: 'scale', label: scale ? 'Reset the scale' : 'Set the scale, so Measure can read in feet', icon: ICON.scale, on: settingScale, onClick: () => setSettingScale(true) },
               ...(stale > 0 ? [{ key: 'forward', label: `Bring ${stale} markup${stale === 1 ? '' : 's'} forward to this revision`, icon: ICON.forward, onClick: () => {
@@ -1061,18 +1022,3 @@ function subBox(w: PageWord, start: number, len: number): Box {
   return { x: w.x + w.w * a, y: w.y, w: w.w * b, h: w.h }
 }
 
-/** One undoable change to the markups: each markup touched, before and after (null = not there). */
-type MarkStep = { id: string; was: Markup | null; now: Markup | null }[]
-const sameMark = (a: Markup, b: Markup) =>
-  JSON.stringify([a.geometry, a.style, a.body]) === JSON.stringify([b.geometry, b.style, b.body])
-function stepBetween(before: Markup[], after: Markup[]): MarkStep {
-  const was = new Map(before.map((m) => [m.id, m])), now = new Map(after.map((m) => [m.id, m]))
-  const out: MarkStep = []
-  for (const [id, m] of was) {
-    const n = now.get(id)
-    if (!n) out.push({ id, was: m, now: null })
-    else if (n !== m && !sameMark(m, n)) out.push({ id, was: m, now: n })
-  }
-  for (const [id, n] of now) if (!was.has(id)) out.push({ id, was: null, now: n })
-  return out
-}

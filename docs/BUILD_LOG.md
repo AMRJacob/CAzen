@@ -11,6 +11,32 @@ from it.
 
 ---
 
+# Checkpoint — 2026-12-17, 17:35 (the project manual marked up with the same module; heavier Broad)
+
+- **Project manual markups.** A section opened from the manual has **Mark up** in its bar: the same
+  tools (`MarkTools` — palette on a computer, circle menu on a phone), the same drawing layer
+  (`MarkupLayer`, now given a store to save through) and the same undo (`useMarkupHistory`,
+  `src/lib/markupHistory.ts`, which the drawing viewer now uses too). Laid over each page as the section
+  scrolls (`PdfStrip` `overlay`). Tools: Select, Pen, Highlighter, Line, Arrow, Box, Cloud, Text, Erase —
+  no Measure or Area (a manual page has no scale). Marks stay shown after Done; the button counts them.
+  Kept in a new table **`spec_markups`** (section, revision drawn on, page, and the columns sheet markups
+  have), sent through the same outbox (`markup.*` jobs now carry a table). While drawing, one finger draws
+  on a phone; Done (or Select) to scroll. Not kept on the device for reading with no signal (drawings are).
+- **Migration `0067_spec_markups.sql` is written and NOT applied** — auto mode refused applying it to
+  production. Until it is, the manual shows no Mark up button (`canMarkUpManual` probes for the table).
+- **Broad is twice as heavy** (Jacob, 16:53): drawings 4 → 8 px, sketches 0.013 → 0.026 of the page's
+  width; the weight buttons show the wider range.
+- **Highlights on drawings and the manual** are laid on at about half strength so the words under them
+  read (a blend with the page underneath isn't possible from the markup layer).
+
+`checks/t_manualmark.py`: without the table, no Mark up; with it (stand-in), palette tools; a Broad pen
+stroke (8 px) and a highlight saved with section, page 1 and no sheet_id; Undo → deleted; redo → posted;
+Done keeps them shown; phone: the circle bar with the nine tools, Done, colour, undo, redo.
+`t_marktools`, `t_markup`, `t_move`, `t_padundo`, `t_text`, `t_drawon` rerun clean. `t_flow.py` stops at
+its Next-page arrow, which the scrolling manual view stopped showing before today (not this change).
+
+---
+
 # Checkpoint — 2026-12-17, 17:10 (one markup tools module: circle menu on phones, palette on computers)
 
 Jacob, 16:27: the markup tools as one module, updated in all locations — drawing and project manual markups,

@@ -20,10 +20,14 @@ import { sendFile, type StorageMode } from '../files'
 /** Sent on the window when the server would not carry out something this device had already shown as done. */
 export const REFUSED_EVENT = 'cazen:refused'
 
+/** Where a markup is kept: on a drawing, or on the project manual (12/17). */
+export type MarkupTable = 'sheet_markups' | 'spec_markups'
+
 export type Job =
-  | { kind: 'markup.add'; row: Record<string, unknown> }
-  | { kind: 'markup.edit'; id: string; patch: Record<string, unknown> }
-  | { kind: 'markup.remove'; id: string }
+  // A markup on a drawing (sheet_markups) or, since 12/17, on the project manual (spec_markups).
+  | { kind: 'markup.add'; row: Record<string, unknown>; table?: MarkupTable }
+  | { kind: 'markup.edit'; id: string; patch: Record<string, unknown>; table?: MarkupTable }
+  | { kind: 'markup.remove'; id: string; table?: MarkupTable }
   | { kind: 'observation.add'; row: Record<string, unknown> }
   | { kind: 'observation.edit'; id: string; patch: Record<string, unknown> }
   | { kind: 'sheet.scale'; id: string; scale: unknown }
@@ -139,24 +143,25 @@ async function send(raw: AnyJob, projectId = ''): Promise<void> {
   const job = current(raw)
   if (job.kind === 'markup.add') {
     // The row carries the id this device made, so a second attempt lands on the same row.
-    const { error } = await sb().from('sheet_markups').upsert(job.row, { onConflict: 'id' })
+    const { error } = await sb().from(job.table ?? 'sheet_markups').upsert(job.row, { onConflict: 'id' })
     if (error) throw error
     return
   }
   if (job.kind === 'markup.edit') {
-    const { error } = await sb().from('sheet_markups').update(job.patch).eq('id', job.id)
+    const { error } = await sb().from(job.table ?? 'sheet_markups').update(job.patch).eq('id', job.id)
     if (error) throw error
     return
   }
   if (job.kind === 'markup.remove') {
-    const { data, error } = await sb().from('sheet_markups').delete().eq('id', job.id).select('id')
+    const table = job.table ?? 'sheet_markups'
+    const { data, error } = await sb().from(table).delete().eq('id', job.id).select('id')
     if (error) throw error
     // The database refuses a removal by saying nothing and removing nothing. If the markup is
     // still there afterwards it was refused, and the device that thinks it is gone is told —
     // otherwise it is gone here and present for everybody else, with nothing to say so.
     if (!data?.length) {
-      const { data: still } = await sb().from('sheet_markups').select('id').eq('id', job.id).maybeSingle()
-      if (still) window.dispatchEvent(new CustomEvent(REFUSED_EVENT, { detail: { table: 'sheet_markups', id: job.id } }))
+      const { data: still } = await sb().from(table).select('id').eq('id', job.id).maybeSingle()
+      if (still) window.dispatchEvent(new CustomEvent(REFUSED_EVENT, { detail: { table, id: job.id } }))
     }
     return
   }

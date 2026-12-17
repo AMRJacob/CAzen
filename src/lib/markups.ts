@@ -50,7 +50,7 @@ export const HIGHLIGHT_COLOURS = ['#f4e07a', '#b8e4c9', '#f6c6b8', '#c9d9f2'] as
 /** Line weights (12/17), in screen pixels: a pen's, and a highlighter's. */
 export type Weight = 'fine' | 'medium' | 'broad'
 export const WEIGHTS: Weight[] = ['fine', 'medium', 'broad']
-export const PEN_WIDTH: Record<Weight, number> = { fine: 1, medium: 2, broad: 4 }
+export const PEN_WIDTH: Record<Weight, number> = { fine: 1, medium: 2, broad: 8 }
 export const HIGHLIGHT_WIDTH: Record<Weight, number> = { fine: 8, medium: 14, broad: 22 }
 /** Which weight a markup is drawn at, read back from its width. */
 export function weightOf(m: Pick<Markup, 'style'>): Weight {
@@ -283,4 +283,48 @@ export function watchSheet(sheetId: string, on: {
       (p) => { const id = (p.old as { id?: string })?.id; if (id) on.removed(id) })
     .subscribe()
   return () => { void db().removeChannel(channel) }
+}
+
+/**
+ * Where a place keeps its markups (12/17): one drawing layer and one set of tools
+ * (MarkupLayer, MarkTools) draw on drawings and on the project manual, each saving its own way.
+ */
+export interface MarkupStore {
+  save: (row: Markup) => Promise<void>
+  edit: (id: string, patch: { body?: string | null; geometry?: Geometry; style?: Markup['style'] }) => Promise<void>
+  remove: (id: string) => Promise<void>
+}
+export const SHEET_STORE: MarkupStore = { save: saveMarkup, edit: editMarkup, remove: removeMarkup }
+
+/**
+ * A markup on the project manual: a page of a section. In the layer it is a Markup whose sheet_id is
+ * the section's id; `page` says which page of the section it is on.
+ */
+export type SpecMarkup = Markup & { page: number }
+const SPEC_COLUMNS = 'id, section_id, project_id, revision_id, page, kind, geometry, style, body, created_by, created_at'
+
+export async function listSpecMarkups(sectionId: string): Promise<SpecMarkup[]> {
+  const { data, error } = await db().from('spec_markups').select(SPEC_COLUMNS).eq('section_id', sectionId).order('created_at')
+  if (error) throw error
+  return ((data ?? []) as (Omit<SpecMarkup, 'sheet_id'> & { section_id: string })[])
+    .map(({ section_id, ...m }) => ({ ...m, sheet_id: section_id }) as SpecMarkup)
+}
+
+/** Whether this database has the project manual's markups yet (migration 0067). */
+export async function canMarkUpManual(): Promise<boolean> {
+  const { error } = await db().from('spec_markups').select('id').limit(1)
+  return !error || !/spec_markups|does not exist|schema cache/i.test(error.message ?? '')
+}
+
+/** The store for one page of a project manual section. Sent through the same outbox as a drawing's. */
+export function specStore(projectId: string, page: number): MarkupStore {
+  return {
+    save: async (row) => {
+      const { sheet_id, ...rest } = row as SpecMarkup
+      const by = rest.created_by ?? await whoAmI()
+      await queue(projectId, { kind: 'markup.add', table: 'spec_markups', row: { ...rest, section_id: sheet_id, page: (row as SpecMarkup).page ?? page, created_by: by } as Record<string, unknown> })
+    },
+    edit: (id, patch) => queue(projectId, { kind: 'markup.edit', table: 'spec_markups', id, patch: { ...patch, updated_at: new Date().toISOString() } }),
+    remove: (id) => queue(projectId, { kind: 'markup.remove', table: 'spec_markups', id }),
+  }
 }

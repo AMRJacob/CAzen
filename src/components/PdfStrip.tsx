@@ -15,7 +15,9 @@ export interface StripMark { page: number; x: number; y: number; w: number; h: n
 /** A labelled part of a page, as fractions of it — shown, not moved: where something was read from. */
 export interface StripZone { page: number; x: number; y: number; w: number; h: number; label: string; short?: string; kind: 'col' | 'fig' | 'num'; hue: number; tag?: { kind: 'col' | 'cover'; key: string } }
 
-export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks, zones, onZone }: {
+export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks, zones, onZone, overlay }: {
+  /** Laid over each page: the project manual's markups (12/17). Given the page and its width ÷ height. */
+  overlay?: (n: number, aspect: number) => React.ReactNode
   /** A zone right-clicked, or held on a touch screen: where the pointer was. */
   onZone?: (z: StripZone, x: number, y: number) => void
   /** Parts of the pages to show labelled, over them. */
@@ -172,6 +174,7 @@ export function PdfStrip({ pdf, zoom, onZoom, onPage, goTo, mark, onMark, marks,
         return (
           <div key={n} className="ps-page" data-n={n} style={{ width: s.w, height: s.h }}>
             {near.has(n) && <PageCanvas pdf={pdf} n={n} width={s.w} />}
+            {overlay?.(n, s.w / s.h)}
             {mark && mark.page === n && <MarkBox mark={mark} onMark={onMark} />}
             {zones?.filter((z) => z.page === n).map((z, k) => (
               z.kind === 'num' ? (

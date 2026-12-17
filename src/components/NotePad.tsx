@@ -40,7 +40,7 @@ type Tool = 'pen' | 'pencil' | 'highlight' | 'arrow' | 'text' | 'erase' | 'selec
  * Pen weights, as fractions of a page's width — so 0.005 is about a millimetre, the weight of
  * an ordinary rollerball. The old set was a third of this and read as a hairline on a phone.
  */
-const WIDTHS = { fine: 0.003, medium: 0.005, broad: 0.013 } as const
+const WIDTHS = { fine: 0.003, medium: 0.005, broad: 0.026 } as const
 /** The highlighter's three weights (12/17: the same choice as a pen's, as in the drawing markup tool). */
 const HL_WIDTHS = { fine: 0.018, medium: 0.03, broad: 0.05 } as const
 

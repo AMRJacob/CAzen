@@ -5190,3 +5190,5 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .padmenu.two-rows .padbar-key, .padmenu.two-rows .padbar-ink { width: 30px; }
 .padmenu.two-rows.open .padbar { gap: 0; padding: 4px 2px; }
 .padmenu.two-rows.open ~ .padpop { bottom: calc(120px + env(safe-area-inset-bottom)); }
+.ps-page { container-type: inline-size; }
+.ps-page .mk-layer { z-index: 3; }

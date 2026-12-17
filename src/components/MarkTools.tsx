@@ -25,7 +25,7 @@ export type Weight = 'fine' | 'medium' | 'broad'
 export const WEIGHTS: Weight[] = ['fine', 'medium', 'broad']
 const WEIGHT_NAME: Record<Weight, string> = { fine: 'Fine line', medium: 'Medium line', broad: 'Broad line' }
 /** How thick each weight looks on its button — the same picture everywhere, whatever it draws at. */
-const PREVIEW: Record<Weight, number> = { fine: 1.5, medium: 3, broad: 6 }
+const PREVIEW: Record<Weight, number> = { fine: 1.5, medium: 3, broad: 9 }
 const PREVIEW_HL: Record<Weight, number> = { fine: 5, medium: 8, broad: 12 }
 
 const svg = (d: ReactNode) => (

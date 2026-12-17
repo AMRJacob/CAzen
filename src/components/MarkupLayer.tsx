@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  areaOf, buildMarkup, cloudPath, editMarkup, measure, removeMarkup, saveMarkup, squareFeet,
+  areaOf, buildMarkup, cloudPath, measure, SHEET_STORE, squareFeet, type MarkupStore,
   type Geometry, type Markup, type MarkupKind, type Point,
 } from '../lib/markups'
 import { inkRuns, samplesFrom, type InkPoint } from '../lib/ink'
@@ -23,7 +23,9 @@ export interface StylusReading {
   at: number
 }
 
-export function MarkupLayer({ markups, tool, colour, width = 2, highlight = '#f4e07a', highlightWidth = 14, projectId, sheetId, revisionId, revisionNames, scale, aspect, me, onChange, onTheirs, onPick, selected, onSelect, keep = true, onTrouble, onStylus, snapper }: {
+export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width = 2, highlight = '#f4e07a', highlightWidth = 14, projectId, sheetId, revisionId, revisionNames, scale, aspect, me, onChange, onTheirs, onPick, selected, onSelect, keep = true, onTrouble, onStylus, snapper }: {
+  /** Where the markups are kept: a drawing's (the default) or a project manual page's (12/17). */
+  store?: MarkupStore
   markups: Markup[]
   /** Null when the sheet is being read rather than drawn on. */
   tool: MarkupKind | 'highlight' | 'erase' | 'select' | null
@@ -294,7 +296,7 @@ export function MarkupLayer({ markups, tool, colour, width = 2, highlight = '#f4
     const saved = keep ? row : { ...row, id: `scratch:${row.id}` }
     onChange([...markups, saved])
     if (saved.kind === 'text') setEditing({ id: saved.id, body: '' })
-    if (keep) void saveMarkup(row).catch((e: unknown) => onTrouble?.(message(e)))
+    if (keep) void store.save(row).catch((e: unknown) => onTrouble?.(message(e)))
   }
 
   async function up(e: React.PointerEvent) {
@@ -306,7 +308,7 @@ export function MarkupLayer({ markups, tool, colour, width = 2, highlight = '#f4
       setDragGeom(null)
       if (moved && JSON.stringify(moved.geometry) !== JSON.stringify(g.from)) {
         onChange(markups.map((m) => (m.id === g.id ? { ...m, geometry: moved.geometry } : m)))
-        if (!isScratch(g.id)) await editMarkup(g.id, { geometry: moved.geometry })
+        if (!isScratch(g.id)) await store.edit(g.id, { geometry: moved.geometry })
       }
       return
     }
@@ -371,14 +373,14 @@ export function MarkupLayer({ markups, tool, colour, width = 2, highlight = '#f4
     // to be asked about first.
     if (m.created_by && me && m.created_by !== me) { onTheirs?.(m); return }
     onChange(markups.filter((x) => x.id !== m.id))
-    if (!isScratch(m.id)) await removeMarkup(m.id)
+    if (!isScratch(m.id)) await store.remove(m.id)
   }
 
   async function saveNote() {
     if (!editing) return
     onChange(markups.map((m) => (m.id === editing.id ? { ...m, body: editing.body } : m)))
     setEditing(null)
-    if (!isScratch(editing.id)) await editMarkup(editing.id, { body: editing.body })
+    if (!isScratch(editing.id)) await store.edit(editing.id, { body: editing.body })
   }
 
   const stroke = (m: Markup | { style: Markup['style'] }) => m.style?.colour ?? '#c0392b'
@@ -417,7 +419,7 @@ export function MarkupLayer({ markups, tool, colour, width = 2, highlight = '#f4
         const g = m.geometry as { points: InkPoint[] }
         // A highlighter: one even, see-through stroke, flat-ended, darkening what is under it.
         if (m.style?.highlight) {
-          return <path key={key} {...common} strokeLinecap="butt" opacity={(live ? 0.7 : older ? 0.35 : 0.85)}
+          return <path key={key} {...common} strokeLinecap="butt" opacity={(live ? 0.45 : older ? 0.25 : 0.55)}
             style={{ mixBlendMode: 'multiply' }} d={g.points.map((p, i) => `${i ? 'L' : 'M'} ${p[0]} ${p[1]}`).join(' ')} />
         }
         const runs = inkRuns(g.points, m.style?.width ?? 2)
@@ -563,7 +565,7 @@ export function MarkupLayer({ markups, tool, colour, width = 2, highlight = '#f4
                     : { x: box.x, y: box.y, w: box.w, h: box.h }
                   setLeading(null)
                   onChange(markups.map((x) => (x.id === m.id ? { ...x, geometry: next } : x)))
-                  editMarkup(m.id, { geometry: next }).catch((err) => onTrouble?.(message(err)))
+                  store.edit(m.id, { geometry: next }).catch((err) => onTrouble?.(message(err)))
                 }}
               />
             )}

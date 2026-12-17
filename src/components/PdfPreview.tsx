@@ -3,6 +3,7 @@ import { PdfStrip } from './PdfStrip'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { getDocument } from '../lib/pdf/pdfjs'
 import { useDetailRender, usePageRender, usePageZoom } from '../lib/pdf/zoomPan'
+import { useManualMarkup, type ManualTarget } from './ManualMarkup'
 
 /**
  * Look at a document before issuing it, in the app.
@@ -16,7 +17,9 @@ import { useDetailRender, usePageRender, usePageZoom } from '../lib/pdf/zoomPan'
 /** The gap kept between a page's edge and the window's when reading through. */
 const EDGE = 10
 
-export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks, zones, onZone }: {
+export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, extra, flow, docked, startPage, onPageSeen, mark, onMark, marks, zones, onZone, markup }: {
+  /** With flow: a project manual section that can be marked up (12/17), with the shared tools. */
+  markup?: ManualTarget
   /** Change where a zone is read from (its tag), or open the whole reading setup (none). Without it the overlay is only shown. */
   onZone?: (tag?: { kind: 'col' | 'cover'; key: string }) => void
   /** Where things were read from on the document: offered as a switch in the bar, off to begin with. (Scrolling view only.) */
@@ -46,6 +49,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
   /** A strip under the bar: fields that belong with the document being looked at. */
   extra?: React.ReactNode
 }) {
+  const mk = useManualMarkup(flow ? markup : undefined)
   const canvas = useRef<HTMLCanvasElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const pageEl = useRef<HTMLDivElement>(null)
@@ -244,6 +248,7 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
           <button className="icon" onClick={() => (flow ? setStripZoom((z) => Math.min(6, z * 1.5)) : zoomAbout(1.5))} aria-label="Zoom in">+</button>
         </div>
         <div className="sv-bar-group">
+          {flow && mk.can && <button className={mk.on ? 'on' : ''} onClick={mk.start} disabled={mk.on}>Mark up{mk.count ? ` (${mk.count})` : ''}</button>}
           {actions?.map((a) => <button key={a.label} title={a.title} disabled={a.disabled} onClick={a.onClick}>{a.label}</button>)}
           {onDownload && <button onClick={onDownload}>Download</button>}
           <button onClick={onClose} aria-label="Close the preview">Close</button>
@@ -252,7 +257,9 @@ export function PdfPreview({ bytes, title, onClose, onDownload, actions, step, e
       {extra && <div className="pv-strip">{extra}</div>}
       <div className="sv-body" ref={body}>
         {flow && pdf && <PdfStrip pdf={pdf} zoom={stripZoom} onZoom={setStripZoom} onPage={seen} goTo={goTo} mark={mark} onMark={onMark} marks={marks} zones={zonesOn ? zones : numbersShown}
-          onZone={onZone ? (z, x, y) => setZoneMenu({ z, x, y }) : undefined} />}
+          onZone={onZone ? (z, x, y) => setZoneMenu({ z, x, y }) : undefined} overlay={mk.can ? mk.overlay : undefined} />}
+        {mk.tools}
+        {mk.trouble && <div className="sv-said" role="alert"><span>{mk.trouble}</span><button onClick={mk.clearTrouble}>OK</button></div>}
         {/* In the corner of the page view: everything the figures were read from, laid over the PDF. */}
         {flow && zones && zones.length > 0 && (
           <div className="sv-overlay">
