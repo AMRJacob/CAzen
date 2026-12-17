@@ -5216,3 +5216,21 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
   .mk-note-lead, .mk-note-unlead { width: 30px; height: 30px; top: -16px; }
   .mk-note-unlead { right: 54px; }
 }
+/* Several markups picked up (12/17): one frame round them, moved by dragging, scaled by a corner. */
+.mk-group { position: absolute; pointer-events: auto; border: 1.5px dashed var(--moss); background: rgba(95, 125, 98, 0.06); cursor: move; touch-action: none; z-index: 4; }
+.mk-group-count { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--moss); color: #fff; font-size: 12px; line-height: 20px; text-align: center; font-family: var(--sans); }
+.mk-marquee { position: absolute; pointer-events: none; border: 1px dashed var(--moss); background: rgba(95, 125, 98, 0.08); z-index: 4; }
+/* Several picked up on a pad (12/17): a corner of their frame scales them together. */
+/* Sized in screen pixels (--u is one on the glass), as the pad's other grips are. */
+.pad-picked-corner { --c: calc(var(--u, 1px) * 14); position: absolute; width: var(--c); height: var(--c); border-radius: 50%; background: #fff; border: calc(var(--u, 1px) * 2) solid #1f6fa8; pointer-events: auto; touch-action: none; }
+.pad-picked-corner.nw { left: calc(var(--c) / -2); top: calc(var(--c) / -2); cursor: nwse-resize; } .pad-picked-corner.se { right: calc(var(--c) / -2); bottom: calc(var(--c) / -2); cursor: nwse-resize; }
+.pad-picked-corner.ne { right: calc(var(--c) / -2); top: calc(var(--c) / -2); cursor: nesw-resize; } .pad-picked-corner.sw { left: calc(var(--c) / -2); bottom: calc(var(--c) / -2); cursor: nesw-resize; }
+@media (pointer: coarse) { .pad-picked-corner { --c: calc(var(--u, 1px) * 22); } }
+/* Notes (12/17, second pass): words in the box's colour; + and − while typing; a dot at each leader's tip. */
+.mk-note { overflow: visible; }
+.mk-note-body, .mk-note textarea { color: inherit; }
+.mk-note textarea { font-size: 1em; }
+.mk-note-size { position: absolute; right: -2px; bottom: calc(100% + 6px); display: flex; gap: 4px; z-index: 3; font-size: 13px; }
+.mk-note-size button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 17px; line-height: 1; font-weight: 600; cursor: pointer; }
+.mk-leader-tip { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--paper); border: 2px solid; z-index: 3; cursor: move; touch-action: none; }
+@media (pointer: coarse) { .mk-leader-tip { width: 20px; height: 20px; margin: -10px 0 0 -10px; } .mk-note-size button { width: 36px; height: 36px; } }

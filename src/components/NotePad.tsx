@@ -136,6 +136,8 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const sizing = useRef<{ id: string; x: number; y: number; gx: number; gy: number; w: number; h: number | undefined; size: number; tall: number; grip: Grip } | null>(null)
   const [, setMine] = useState<string[]>([])
+  /** Several picked up and scaled together by a corner of their frame (12/17): where it began. */
+  const scalingGroup = useRef<{ id: number; ax: number; ay: number; box: { x: number; y: number; w: number; h: number }; from: Map<string, PadMark> } | null>(null)
   /** What undo took off the page, newest last, for redo to put back. Anything new empties it. */
   const [, setUndone] = useState<PadMark[]>([])
 
@@ -535,6 +537,11 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
       const p = at(e)
       const hit = markAt(p)
       capture(e)
+      // Shift-, Ctrl- or ⌘-click adds a mark to what is picked up, or takes it out (12/17).
+      if (hit && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+        setPicked((p) => (p.includes(hit.id) ? p.filter((x) => x !== hit.id) : [...p, hit.id]))
+        return
+      }
       if (hit && !picked.includes(hit.id)) setPicked([hit.id])
       if (!hit) setPicked([])
       grab.current = { id: e.pointerId, x: p.x, y: p.y, moved: false, moving: !!hit }
@@ -1373,7 +1380,42 @@ export function NotePad({ pad, onChanged, onClose, onTrouble, drawOver, backdrop
               onDoubleClick={(e) => { e.stopPropagation(); setLeaders(onlyText.id, leadersOf(onlyText.id).filter((_, k) => k !== i)) }} />
           ))}
           {pickedBox && (
-            <div className="pad-picked" style={{ left: pickedBox.x * TEXT_UNIT, top: pickedBox.y * TEXT_UNIT, width: pickedBox.w * TEXT_UNIT, height: pickedBox.h * TEXT_UNIT }} />
+            <div className="pad-picked" style={{ left: pickedBox.x * TEXT_UNIT, top: pickedBox.y * TEXT_UNIT, width: pickedBox.w * TEXT_UNIT, height: pickedBox.h * TEXT_UNIT }}>
+              {/* Several picked up: a corner makes them all larger or smaller together (12/17). */}
+              {chosen.length > 1 && (['nw', 'ne', 'se', 'sw'] as const).map((c) => (
+                <span key={c} className={`pad-picked-corner ${c}`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation(); e.preventDefault(); capture(e)
+                    const b = pickedBox
+                    scalingGroup.current = {
+                      id: e.pointerId, box: b,
+                      ax: c === 'nw' || c === 'sw' ? b.x + b.w : b.x, ay: c === 'nw' || c === 'ne' ? b.y + b.h : b.y,
+                      from: new Map(chosen.map((m) => [m.id, m])),
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    const g = scalingGroup.current
+                    if (!g || g.id !== e.pointerId) return
+                    e.stopPropagation()
+                    const p = at(e)
+                    const k = clamp(Math.max(Math.abs(p.x - g.ax) / g.box.w, Math.abs(p.y - g.ay) / g.box.h), 0.1, 10)
+                    setMarks((all) => all.map((m) => (g.from.has(m.id) ? scaledMark(g.from.get(m.id)!, k, g.ax, g.ay) : m)))
+                  }}
+                  onPointerUp={(e) => {
+                    const g = scalingGroup.current
+                    if (!g || g.id !== e.pointerId) return
+                    e.stopPropagation()
+                    scalingGroup.current = null
+                    const p = at(e)
+                    const k = clamp(Math.max(Math.abs(p.x - g.ax) / g.box.w, Math.abs(p.y - g.ay) / g.box.h), 0.1, 10)
+                    for (const m0 of g.from.values()) {
+                      const m = scaledMark(m0, k, g.ax, g.ay)
+                      setMarkGeometry(m.id, m.geometry).catch((err) => complain(message(err)))
+                      if (m.kind === 'text') setMarkStyle(m.id, m.style).catch((err) => complain(message(err)))
+                    }
+                  }} />
+              ))}
+            </div>
           )}
           {marquee && (
             <div className="pad-textdraft" style={{ left: marquee.x * TEXT_UNIT, top: marquee.y * TEXT_UNIT, width: marquee.w * TEXT_UNIT, height: marquee.h * TEXT_UNIT }} />
@@ -1861,3 +1903,14 @@ export function PadPages({ pad, onTrouble }: { pad: Pad; onTrouble: (m: string) 
 
 /** One undoable change on the pad: each mark touched, before and after (null = not there). */
 type PadStep = { id: string; was: PadMark | null; now: PadMark | null }[]
+
+/** A mark made k times larger about (ax, ay): its points, or its box, type size and leaders (12/17). */
+function scaledMark(m: PadMark, k: number, ax: number, ay: number): PadMark {
+  const X = (x: number) => ax + (x - ax) * k, Y = (y: number) => ay + (y - ay) * k
+  const g = m.geometry as { points?: number[][]; x?: number; y?: number; w?: number; h?: number }
+  if (g.points) return { ...m, geometry: { ...g, points: g.points.map((p) => [X(p[0]), Y(p[1]), ...p.slice(2)]) } as PadMark['geometry'] }
+  const style = m.kind === 'text'
+    ? { ...m.style, size: (m.style.size ?? TEXT_SIZE) * k, ...(m.style.leaders ? { leaders: m.style.leaders.map(([x, y]) => [X(x), Y(y)] as [number, number]) } : {}) }
+    : m.style
+  return { ...m, style, geometry: { ...g, x: X(g.x ?? 0), y: Y(g.y ?? 0), ...(g.w != null ? { w: g.w * k } : {}), ...(g.h != null ? { h: g.h * k } : {}) } as PadMark['geometry'] }
+}

@@ -30,7 +30,7 @@ export function useManualMarkup(target: ManualTarget | undefined) {
   const [colour, setColour] = useState<string>(MARKUP_COLOURS[0])
   const [hl, setHl] = useState<string>(HIGHLIGHT_COLOURS[0])
   const [weight, setWeight] = useState<Weight>('medium')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
   const [trouble, setTrouble] = useState<string | null>(null)
   const me = storedSession()?.user.id ?? null
 
@@ -48,7 +48,7 @@ export function useManualMarkup(target: ManualTarget | undefined) {
   const storeFor = (m: Markup) => specStore(target?.projectId ?? '', (m as SpecMarkup).page ?? 1)
   const hist = useMarkupHistory({
     markups: marks, setMarkups: (f) => setMarks((all) => f(all) as SpecMarkup[]), storeFor, onError: setTrouble,
-    onGone: (ids) => setSelected((s) => (s && ids.includes(s) ? null : s)),
+    onGone: (ids) => setSelected((sel) => sel.filter((id) => !ids.includes(id))),
   })
 
   useEffect(() => {
@@ -61,22 +61,26 @@ export function useManualMarkup(target: ManualTarget | undefined) {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const id = toolForKey(e.key, MANUAL_TOOLS)
       if (id) { e.preventDefault(); setTool(fromId(id)) }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
         e.preventDefault()
-        const m = marks.find((x) => x.id === selected)
-        if (m) { hist.commit(marks.filter((x) => x.id !== m.id)); void storeFor(m).remove(m.id); setSelected(null) }
+        const gone = marks.filter((x) => selected.includes(x.id))
+        hist.commit(marks.filter((x) => !selected.includes(x.id)))
+        for (const m of gone) void storeFor(m).remove(m.id)
+        setSelected([])
       }
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   })
 
-  const picked = selected ? marks.find((m) => m.id === selected) ?? null : null
-  function restyle(change: Partial<Markup['style']>) {
-    if (!picked) return
-    const style = { ...(picked.style ?? {}), ...change }
-    hist.commit(marks.map((x) => (x.id === picked.id ? { ...x, style } : x)))
-    void storeFor(picked).edit(picked.id, { style }).catch((e) => setTrouble(message(e)))
+  const pickedUp = marks.filter((m) => selected.includes(m.id))
+  /** Each picked-up markup's own new style, from `change`; one undoable step (12/17). */
+  function restyle(change: (m: Markup) => Partial<Markup['style']> | null) {
+    const edits = new Map<string, Markup['style']>()
+    for (const m of pickedUp) { const c = change(m); if (c) edits.set(m.id, { ...(m.style ?? {}), ...c }) }
+    if (!edits.size) return
+    hist.commit(marks.map((x) => (edits.has(x.id) ? { ...x, style: edits.get(x.id)! } : x)))
+    for (const m of pickedUp) if (edits.has(m.id)) void storeFor(m).edit(m.id, { style: edits.get(m.id)! }).catch((e) => setTrouble(message(e)))
   }
 
   /** What goes over page n of the section. */
@@ -98,15 +102,15 @@ export function useManualMarkup(target: ManualTarget | undefined) {
   const tools = target && tool !== null ? (
     <MarkTools
       tools={MANUAL_TOOLS} spotKey="cazen.manualPalette"
-      tool={toId(tool)} setTool={(id) => { const t = fromId(id); setTool(t); if (t !== 'select') setSelected(null) }}
+      tool={toId(tool)} setTool={(id) => { const t = fromId(id); setTool(t); if (t !== 'select') setSelected([]) }}
       colours={MARKUP_COLOURS} colour={colour}
-      setColour={(c) => { setColour(c); if (picked && !picked.style?.highlight) restyle({ colour: c }) }}
+      setColour={(c) => { setColour(c); restyle((m) => (m.style?.highlight ? null : { colour: c })) }}
       highlights={HIGHLIGHT_COLOURS} highlight={hl}
-      setHighlight={(c) => { setHl(c); if (picked?.style?.highlight) restyle({ colour: c }) }}
-      weight={picked ? weightOf(picked) : weight}
-      setWeight={(w) => { setWeight(w); if (picked) restyle({ width: picked.style?.highlight ? HIGHLIGHT_WIDTH[w] : PEN_WIDTH[w] }) }}
+      setHighlight={(c) => { setHl(c); restyle((m) => (m.style?.highlight ? { colour: c } : null)) }}
+      weight={pickedUp.length && pickedUp.every((m) => weightOf(m) === weightOf(pickedUp[0])) ? weightOf(pickedUp[0]) : weight}
+      setWeight={(w) => { setWeight(w); restyle((m) => (m.kind === 'text' ? null : { width: m.style?.highlight ? HIGHLIGHT_WIDTH[w] : PEN_WIDTH[w] })) }}
       onUndo={hist.undo} onRedo={hist.redo} canUndo={hist.canUndo} canRedo={hist.canRedo}
-      onDone={() => { setTool(null); setSelected(null) }}
+      onDone={() => { setTool(null); setSelected([]) }}
     />
   ) : null
 

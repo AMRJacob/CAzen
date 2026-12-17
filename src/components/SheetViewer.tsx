@@ -98,7 +98,9 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
   const [filter, setFilter] = useState('')
   const [markups, setMarkups] = useState<Markup[]>([])
   const [tool, setTool] = useState<Tool>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  /** What is picked up with Select — several, with Shift-click or a swept box (12/17). */
+  const [selected, setSelected] = useState<string[]>([])
+  const pickedUp = markups.filter((m) => selected.includes(m.id))
   /**
    * What the bar at the foot of the sheet is saying. Everything drawn is kept as it is drawn;
    * the question of whether it was wanted is asked once, on the way out of marking up, and
@@ -125,7 +127,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
    */
   const marksHist = useMarkupHistory({
     markups, setMarkups: (f) => setMarkups(f), onError: setError,
-    onGone: (ids) => setSelected((sel) => (sel && ids.includes(sel) ? null : sel)),
+    onGone: (ids) => setSelected((sel) => sel.filter((id) => !ids.includes(id))),
   })
   const { commit, record, undo, redo } = marksHist
   const [settingScale, setSettingScale] = useState(false)
@@ -456,20 +458,24 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
     return () => clearTimeout(t)
   }, [said])
 
-  /** A new style for the markup picked up, kept and undoable. */
-  function restyle(change: Partial<Markup['style']>) {
-    const m = selected ? markups.find((x) => x.id === selected) : null
-    if (!m || (m.created_by && me && m.created_by !== me)) return
-    const style = { ...(m.style ?? {}), ...change }
-    commit(markups.map((x) => (x.id === m.id ? { ...x, style } : x)))
-    if (!m.id.startsWith('scratch:')) void editMarkup(m.id, { style }).catch((e) => setError(message(e)))
+  /** A new style for the markups picked up — each one's own, from `change` — kept and undoable as one step. */
+  function restyle(change: (m: Markup) => Partial<Markup['style']> | null) {
+    const edits = new Map<string, Markup['style']>()
+    for (const m of pickedUp) {
+      if (m.created_by && me && m.created_by !== me) continue
+      const c = change(m)
+      if (c) edits.set(m.id, { ...(m.style ?? {}), ...c })
+    }
+    if (!edits.size) return
+    commit(markups.map((x) => (edits.has(x.id) ? { ...x, style: edits.get(x.id)! } : x)))
+    for (const [id, style] of edits) if (!id.startsWith('scratch:')) void editMarkup(id, { style }).catch((e) => setError(message(e)))
   }
 
   function takeAway(rows: Markup[], text: string) {
     const ids = new Set(rows.map((m) => m.id))
     record(rows.map((m) => ({ id: m.id, was: m, now: null })))
     setMarkups((all) => all.filter((m) => !ids.has(m.id)))
-    setSelected((id) => (id && ids.has(id) ? null : id))
+    setSelected((sel) => sel.filter((id) => !ids.has(id)))
     for (const m of rows) removeMarkup(m.id).catch((e) => setError(message(e)))
     setSaid({ kind: 'gone', rows, text })
   }
@@ -490,13 +496,13 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
       // Single letters pick a tool while marking up, as the palette's own labels say.
       if (tool !== null && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const id = toolForKey(e.key, SHEET_TOOLS); const pick = id ? fromId(id) : null
-        if (pick && !((pick === 'dimension' || pick === 'area') && !scale && !settingScale)) { e.preventDefault(); setTool(pick); if (pick !== 'select') setSelected(null) }
+        if (pick && !((pick === 'dimension' || pick === 'area') && !scale && !settingScale)) { e.preventDefault(); setTool(pick); if (pick !== 'select') setSelected([]) }
         // Delete takes away what is selected, as it does everywhere else.
-        if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
-          const m = markups.find((x) => x.id === selected)
+        if ((e.key === 'Delete' || e.key === 'Backspace') && pickedUp.length) {
           e.preventDefault()
-          if (m && mine(m)) takeAway([m], 'Removed.')
-          else if (m) setSaid({ kind: 'theirs', rows: [m] })
+          const own = pickedUp.filter(mine), theirs = pickedUp.filter((m) => !mine(m))
+          if (own.length) takeAway(own, own.length === 1 ? 'Removed.' : `Removed ${own.length}.`)
+          if (theirs.length) setSaid({ kind: 'theirs', rows: theirs })
           return
         }
       }
@@ -828,7 +834,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
         {tool !== null && (
           <MarkTools
             tools={SHEET_TOOLS} spotKey="cazen.markupPalette"
-            tool={toId(tool)} setTool={(id) => { const t = fromId(id); setTool(t); if (t !== 'select') setSelected(null) }}
+            tool={toId(tool)} setTool={(id) => { const t = fromId(id); setTool(t); if (t !== 'select') setSelected([]) }}
             off={!scale && !settingScale ? { dimension: 'set the scale first', area: 'set the scale first' } : undefined}
             colours={MARKUP_COLOURS} highlights={HIGHLIGHT_COLOURS}
             colour={colour}
@@ -836,21 +842,18 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
               setColour(c)
               // With a markup in hand, the swatch is a change to that markup, not just the
               // colour of the next thing drawn. A highlight keeps its own colours.
-              const m = selected ? markups.find((x) => x.id === selected) : null
-              if (m && !m.style?.highlight) restyle({ colour: c })
+              restyle((m) => (m.style?.highlight ? null : { colour: c }))
             }}
             highlight={hlColour}
             setHighlight={(c) => {
               setHlColour(c)
-              const m = selected ? markups.find((x) => x.id === selected) : null
-              if (m?.style?.highlight) restyle({ colour: c })
+              restyle((m) => (m.style?.highlight ? { colour: c } : null))
             }}
-            weight={(() => { const m = selected ? markups.find((x) => x.id === selected) : null; return m ? weightOf(m) : weight })()}
+            weight={pickedUp.length && pickedUp.every((m) => weightOf(m) === weightOf(pickedUp[0])) ? weightOf(pickedUp[0]) : weight}
             setWeight={(w) => {
               setWeight(w)
               // With a markup picked up, its weight changes — after it was drawn (12/17).
-              const m = selected ? markups.find((x) => x.id === selected) : null
-              if (m) restyle({ width: m.style?.highlight ? HIGHLIGHT_WIDTH[w] : PEN_WIDTH[w] })
+              restyle((m) => (m.kind === 'text' ? null : { width: m.style?.highlight ? HIGHLIGHT_WIDTH[w] : PEN_WIDTH[w] }))
             }}
             onUndo={() => { undo(); setSaid(null) }} onRedo={redo} canUndo={marksHist.canUndo} canRedo={marksHist.canRedo}
             extras={[
@@ -860,7 +863,7 @@ export function SheetViewer({ project, sheets, start, highlight, onClose, onShee
                 void bringForward(sheet.sheetId, sheet.revisionId).then(() => setMarkups((ms) => ms.map((m) => ({ ...m, revision_id: sheet.revisionId }))))
               } }] : []),
             ]}
-            onDone={() => { setTool(null); setSettingScale(false); setSelected(null) }}
+            onDone={() => { setTool(null); setSettingScale(false); setSelected([]) }}
           />
         )}
         <aside className={`sv-index${indexOpen ? ' open' : ''}`} aria-label="Sheets in this set">

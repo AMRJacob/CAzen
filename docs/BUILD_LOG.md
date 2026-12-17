@@ -11,6 +11,30 @@ from it.
 
 ---
 
+## 2026-12-17 (later) — Shift-select, and notes reworked
+
+Asked for: Shift-select several items to move, change settings or scale together; then on
+notes, + and − for text size while editing, corner drag resizing the box with the words
+wrapping, text in the box colour, and several leaders from different sides in the box colour.
+
+- **Several at once** (`MarkupLayer`, `SheetViewer`, `ManualMarkup`): selection is now a list.
+  Shift-click adds or drops a markup; Shift-drag sweeps a box (`.mk-marquee`); on touch,
+  tapping another markup adds it. A frame round the set (`.mk-group`) moves them and scales
+  them by its corners. Colour and weight apply to all of them; Delete removes all; one undo
+  takes the whole change back.
+- **Sketch pad** (`NotePad`): Shift/Ctrl/⌘-click picks up several; corners on their frame
+  scale them together (`scaledMark`, text boxes keep their type in proportion).
+- **Notes**: + and − (`.mk-note-size`) step the text size while typing. A corner now changes
+  only the box, and the words wrap. The words take the box colour. Leaders are a list
+  (`geometry.leaders`); the Leader button adds one per click, from whichever side is nearest,
+  in the box colour and weight. Each end has a dot to drag; double-click removes it. The old
+  leader was there but drawn at a fraction of a pixel wide — fixed.
+- Checks: `t_notes.py` rewritten for the new behaviour; `t_multisel.py`, `t_padgroup.py` new.
+- Still waiting: migration `0067_spec_markups` (project manual markups) is written but not
+  applied to production.
+
+---
+
 # Checkpoint — 2026-12-17, 17:15 (notes on drawings and the manual: drag, scale with their words, leader)
 
 Jacob, 17:05–17:07: the text tool makes the text too large; grab the corners to adjust it (shrinking and

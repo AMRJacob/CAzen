@@ -246,7 +246,7 @@ export function usePageZoom(
      */
     const drawingHere = (target: EventTarget | null) =>
       (target as HTMLElement | null)?.closest(
-        '.mk-layer.on:not(.picking), .mk-pickable, .mk-handle, .sv-page.linking, .sv-link, .sv-pop, .mk-note, .mk-palette')
+        '.mk-layer.on:not(.picking), .mk-pickable, .mk-handle, .mk-group, .sv-page.linking, .sv-link, .sv-pop, .mk-note, .mk-palette')
 
     // Holding space turns any tool into a hand for as long as it's held, as drawing apps do.
     let spaceHeld = false
@@ -265,6 +265,8 @@ export function usePageZoom(
       if (e.button !== 0 && e.button !== 1) return
       // The middle button is never drawing, and space says to move the sheet whatever is in hand.
       if (e.button !== 1 && !spaceHeld && drawingHere(e.target)) return
+      // Shift-dragging over the sheet with Select sweeps a box round markups to pick them up (12/17).
+      if (e.button === 0 && e.shiftKey && (e.target as HTMLElement | null)?.closest('.mk-layer.picking')) return
       dragging = { x: e.clientX, y: e.clientY, id: e.pointerId }
       el.classList.add('dragging')
     }

@@ -23,7 +23,7 @@ export interface StylusReading {
   at: number
 }
 
-export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width = 2, highlight = '#f4e07a', highlightWidth = 14, projectId, sheetId, revisionId, revisionNames, scale, aspect, me, onChange, onTheirs, onPick, selected, onSelect, keep = true, onTrouble, onStylus, snapper }: {
+export function MarkupLayer({ store = SHEET_STORE, selected: sel = [], markups, tool, colour, width = 2, highlight = '#f4e07a', highlightWidth = 14, projectId, sheetId, revisionId, revisionNames, scale, aspect, me, onChange, onTheirs, onPick, onSelect, keep = true, onTrouble, onStylus, snapper }: {
   /** Where the markups are kept: a drawing's (the default) or a project manual page's (12/17). */
   store?: MarkupStore
   markups: Markup[]
@@ -51,9 +51,9 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
   keep?: boolean
   /** Something went wrong keeping a mark — worth saying, never worth losing the mark over. */
   onTrouble?: (m: string) => void
-  /** Which markup is picked up, with Select. The viewer holds it so the palette can recolour it. */
-  selected?: string | null
-  onSelect?: (id: string | null) => void
+  /** Which markups are picked up — Shift-click adds (12/17). The viewer holds them so the palette can restyle them. */
+  selected?: string[]
+  onSelect?: (ids: string[]) => void
   /** What a stylus is reporting, for the readout that says whether this device reports anything. */
   onStylus?: (r: StylusReading) => void
   /** The lines on the sheet, for snapping to what is actually drawn. Null on a scan. */
@@ -61,8 +61,6 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
 }) {
   const [drawing, setDrawing] = useState<{ kind: MarkupKind; geometry: Geometry } | null>(null)
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
-  /** The note whose leader is being dragged, and where its tip is right now. */
-  const [leading] = useState<{ id: string; at: Point; moved: boolean } | null>(null)
   const start = useRef<Point | null>(null)
   /** Where a click-click line began, while it waits for its second click. */
   const waiting = useRef<Point | null>(null)
@@ -82,6 +80,18 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
   const [pointing, setPointing] = useState<string | null>(null)
   /** A note being carried or scaled by its frame or a corner: where it is now, and its type size. */
   const [noteLive, setNoteLive] = useState<{ id: string; g: NoteBox; size: number } | null>(null)
+  const tipGrab = useRef<{ id: string; i: number; moved: boolean } | null>(null)
+  /** A note's box (and leaders) changed by hand: on screen and kept. */
+  function keepGeometry(m: Markup, geometry: Geometry) {
+    onChange(markups.map((x) => (x.id === m.id ? { ...x, geometry } : x)))
+    if (!isScratch(m.id)) store.edit(m.id, { geometry }).catch((err) => onTrouble?.(message(err)))
+  }
+  /** A note's words made larger or smaller, from + or − while it is typed in. */
+  function resize(m: Markup, by: number) {
+    const style = { ...(m.style ?? {}), size: Math.round(Math.max(0.1, Math.min(8, (m.style?.size ?? 1) * by)) * 1000) / 1000 }
+    onChange(markups.map((x) => (x.id === m.id ? { ...x, style } : x)))
+    if (!isScratch(m.id)) store.edit(m.id, { style }).catch((err) => onTrouble?.(message(err)))
+  }
   const noteGrab = useRef<{ id: string; how: 'move' | 'nw' | 'ne' | 'se' | 'sw'; at: Point; from: NoteBox; size: number; moved: boolean } | null>(null)
   /**
    * The type size a new note gets: about 14 px on the screen at the zoom it is made at, as a
@@ -105,8 +115,66 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool])
 
-  const picked = selected ? markups.find((m) => m.id === selected) ?? null : null
   const mineToEdit = (m: Markup) => !m.created_by || !me || m.created_by === me
+  const picked = sel.length === 1 ? markups.find((m) => m.id === sel[0]) ?? null : null
+  const isOn = (id: string) => sel.includes(id)
+  /** Shift-, Ctrl- or ⌘-click: add to the selection or take out of it (12/17). */
+  const toggle = (id: string) => onSelect?.(isOn(id) ? sel.filter((x) => x !== id) : [...sel, id])
+  const several = (e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => e.shiftKey || e.metaKey || e.ctrlKey
+
+  // ---- Several picked up at once (12/17): moved or scaled together, from a frame round them all.
+  /** The group as it is being dragged: moved by (dx, dy), scaled by k about (ax, ay). */
+  const [group, setGroup] = useState<{ ids: Set<string>; dx: number; dy: number; k: number; ax: number; ay: number } | null>(null)
+  const groupGrab = useRef<{ how: 'move' | 'nw' | 'ne' | 'se' | 'sw'; at: Point; box: { x: number; y: number; w: number; h: number }; ids: string[]; moved: boolean } | null>(null)
+  /** Swept out on bare paper with Select: everything it touches is picked up. */
+  const [marquee, setMarquee] = useState<{ a: Point; b: Point; add: boolean } | null>(null)
+  const geomOf = (m: Markup): Geometry =>
+    group?.ids.has(m.id) ? transform(m.geometry, group) : dragGeom?.id === m.id ? dragGeom.geometry : m.geometry
+  const groupIds = sel.filter((id) => { const m = markups.find((x) => x.id === id); return !!m && mineToEdit(m) })
+  const groupBox = sel.length > 1 && groupIds.length
+    ? groupIds.map((id) => pad(boundsOf(geomOf(markups.find((x) => x.id === id)!)))).reduce((a, b) => {
+      const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y)
+      return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
+    }) : null
+  function startGroup(e: React.PointerEvent, how: 'move' | 'nw' | 'ne' | 'se' | 'sw') {
+    if (!groupBox) return
+    e.stopPropagation(); e.preventDefault()
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* move anyway */ }
+    groupGrab.current = { how, at: at(e), box: groupBox, ids: groupIds, moved: false }
+  }
+  function moveGroup(e: React.PointerEvent): boolean {
+    const h = groupGrab.current
+    if (!h) return false
+    const p = at(e), b = h.box
+    if (!h.moved && Math.hypot((p.x - h.at.x) * aspect, p.y - h.at.y) < 0.004) return true
+    h.moved = true
+    if (h.how === 'move') { setGroup({ ids: new Set(h.ids), dx: p.x - h.at.x, dy: p.y - h.at.y, k: 1, ax: 0, ay: 0 }); return true }
+    const ax = h.how === 'nw' || h.how === 'sw' ? b.x + b.w : b.x
+    const ay = h.how === 'nw' || h.how === 'ne' ? b.y + b.h : b.y
+    const k = Math.max(0.1, Math.min(10, Math.max(Math.abs(p.x - ax) / b.w, Math.abs(p.y - ay) / b.h)))
+    setGroup({ ids: new Set(h.ids), dx: 0, dy: 0, k, ax, ay })
+    return true
+  }
+  function dropGroup(): boolean {
+    const h = groupGrab.current
+    if (!h) return false
+    groupGrab.current = null
+    const g = group
+    setGroup(null)
+    if (!h.moved || !g) return true
+    const next = markups.map((m) => {
+      if (!g.ids.has(m.id)) return m
+      const geometry = transform(m.geometry, g)
+      const style = m.kind === 'text' && g.k !== 1 ? { ...(m.style ?? {}), size: Math.round((m.style?.size ?? 1) * g.k * 1000) / 1000 } : m.style
+      return { ...m, geometry, style }
+    })
+    onChange(next)
+    for (const m of next) {
+      if (!g.ids.has(m.id) || isScratch(m.id)) continue
+      store.edit(m.id, m.kind === 'text' && g.k !== 1 ? { geometry: m.geometry, style: m.style } : { geometry: m.geometry }).catch((err) => onTrouble?.(message(err)))
+    }
+    return true
+  }
 
   /** Kinds drawn from one point to another, which are the ones shift and click-click apply to. */
   const twoEnded = (k: string) => k === 'line' || k === 'arrow' || k === 'dimension'
@@ -207,7 +275,8 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
       const m = markups.find((x) => x.id === pointing)
       setPointing(null)
       if (m) {
-        const next: Geometry = { ...(m.geometry as NoteBox), leader: at(e) }
+        const box = m.geometry as NoteBox
+        const next: Geometry = withLeaders(box, [...leadersOf(box), at(e)])
         onChange(markups.map((x) => (x.id === m.id ? { ...x, geometry: next } : x)))
         if (!isScratch(m.id)) store.edit(m.id, { geometry: next }).catch((err) => onTrouble?.(message(err)))
       }
@@ -243,8 +312,16 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
       return
     }
     if (tool === 'select') {
-      // Pressing anywhere that isn't a markup lets go of the one in hand.
-      if (!(e.target as HTMLElement).closest('.mk-pickable, .mk-handle, .mk-note')) onSelect?.(null)
+      // Pressing bare paper lets go of what is in hand and sweeps a box: what it touches is
+      // picked up (Shift adds to what was already) — the way to pick several on a phone (12/17).
+      if (!(e.target as HTMLElement).closest('.mk-pickable, .mk-handle, .mk-note, .mk-group')) {
+        // A plain press on bare paper moves the sheet (the viewer does that) and lets go of what
+        // is in hand; Shift-drag sweeps a box instead.
+        if (!e.shiftKey) { onSelect?.([]); return }
+        try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* sweep anyway */ }
+        const p = at(e)
+        setMarquee({ a: p, b: p, add: true })
+      }
       return
     }
     if (!tool || tool === 'erase') return
@@ -263,6 +340,8 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
 
   function move(e: React.PointerEvent) {
     if (penned(e)) return
+    if (moveGroup(e)) return
+    if (marquee) { setMarquee({ ...marquee, b: at(e) }); return }
     // Hovering shows where a point would land, before anything is committed to.
     if (!live.current && !grabbed.current) { pt(e); return }
     if (tool === 'area' && poly.current) {
@@ -326,6 +405,16 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
   }
 
   async function up(e: React.PointerEvent) {
+    if (dropGroup()) return
+    if (marquee) {
+      const x = Math.min(marquee.a.x, marquee.b.x), y = Math.min(marquee.a.y, marquee.b.y)
+      const w = Math.abs(marquee.b.x - marquee.a.x), h = Math.abs(marquee.b.y - marquee.a.y)
+      setMarquee(null)
+      if (w < 0.003 && h < 0.003) return
+      const hit = markups.filter((m) => { const b = boundsOf(m.geometry); return b.x <= x + w && b.x + b.w >= x && b.y <= y + h && b.y + b.h >= y }).map((m) => m.id)
+      onSelect?.(marquee.add ? [...new Set([...sel, ...hit])] : hit)
+      return
+    }
     // Finishing a handle drag, not a new shape.
     const g = grabbed.current
     if (g) {
@@ -512,7 +601,7 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
       onDoubleClick={(e) => { if (tool === 'area' && poly.current) { e.preventDefault(); closeArea() } }}>
       <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="mk-svg">
         {[...markups.filter((m) => m.kind !== 'text')].sort((a, b) => Number(!!b.style?.highlight) - Number(!!a.style?.highlight)).map((m) => {
-          const drawn = shape(dragGeom?.id === m.id ? { ...m, geometry: dragGeom.geometry } : m, m.id)
+          const drawn = shape({ ...m, geometry: geomOf(m) }, m.id)
           if (!olderThan(m)) return drawn
           // Faint and dashed is the signal; this says what it means to anyone who hovers it.
           return <g key={`older-${m.id}`}><title>{`Drawn on ${drawnOn(m)}`}</title>{drawn}</g>
@@ -520,12 +609,11 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
         {/* A note's leader: drawn under the note itself, so the line runs to the box's edge
             and stops there rather than crossing the words. */}
         {markups.filter((m) => m.kind === 'text').map((m) => {
-          const g = (leading?.id === m.id
-            ? { ...(m.geometry as NoteBox), leader: leading.at }
-            : noteLive?.id === m.id ? noteLive.g : m.geometry) as NoteBox
-          if (!g.leader) return null
-          return <Leader key={`${m.id}-leader`} box={g} tip={g.leader} aspect={aspect}
-            colour={m.style?.colour ?? colour} />
+          const g = (noteLive?.id === m.id ? noteLive.g : geomOf(m)) as NoteBox
+          const tips = leadersOf(g)
+          if (!tips.length) return null
+          return tips.map((tip, i) => <Leader key={`${m.id}-leader-${i}`} box={g} tip={tip} aspect={aspect} width={m.style?.width ?? 2}
+            colour={m.style?.colour ?? colour} />)
         })}
         {drawing && shape({ ...drawing, style: liveStyle(drawing.kind) }, 'live', true)}
       </svg>
@@ -562,18 +650,22 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
       {markups.filter((m) => m.kind === 'text').map((m) => {
         const live = noteLive?.id === m.id ? noteLive : null
         // While it is being dragged the note is drawn where it has got to, not where it was.
-        const g = (live ? live.g : dragGeom?.id === m.id ? dragGeom.geometry : m.geometry) as NoteBox
-        const size = live ? live.size : m.style?.size ?? 1
+        const g = (live ? live.g : geomOf(m)) as NoteBox
+        const size = live ? live.size : (m.style?.size ?? 1) * (group?.ids.has(m.id) ? group.k : 1)
         const mine = !m.created_by || m.created_by === me
         const handles = mine && tool !== null && editing?.id !== m.id
         const grabNote = (how: 'move' | 'nw' | 'ne' | 'se' | 'sw') => (e: React.PointerEvent) => {
           if (!handles) return
+          // Shift-click adds it to (or takes it from) what is picked up; one of several moves them all.
+          if (how === 'move' && (several(e) || (tool === 'select' && e.pointerType === 'touch' && sel.length > 0 && !isOn(m.id)))) { e.stopPropagation(); e.preventDefault(); toggle(m.id); return }
+          if (how === 'move' && sel.length > 1 && isOn(m.id)) { startGroup(e, 'move'); return }
           e.stopPropagation(); e.preventDefault()
           try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* not fatal */ }
-          onSelect?.(m.id)
+          onSelect?.([m.id])
           noteGrab.current = { id: m.id, how, at: at(e), from: m.geometry as NoteBox, size: m.style?.size ?? 1, moved: false }
         }
         const dragNote = (e: React.PointerEvent) => {
+          if (moveGroup(e)) { e.stopPropagation(); return }
           const h = noteGrab.current
           if (!h || h.id !== m.id) return
           e.stopPropagation()
@@ -585,14 +677,15 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
             setNoteLive({ id: m.id, size: h.size, g: { ...f, x: f.x + dx, y: f.y + dy } })
             return
           }
-          // A corner: the opposite corner stays put; box and type grow or shrink together.
+          // A corner: the opposite corner stays put and the box follows the pointer; the words
+          // keep their size and wrap to the new width (12/17 — + and − change their size).
           const ax = h.how === 'nw' || h.how === 'sw' ? f.x + f.w : f.x
           const ay = h.how === 'nw' || h.how === 'ne' ? f.y + f.h : f.y
-          const k = Math.max(0.15, Math.min(8, Math.max(Math.abs(p.x - ax) / f.w, Math.abs(p.y - ay) / f.h)))
-          const w = f.w * k, hh = f.h * k
-          setNoteLive({ id: m.id, size: Math.round(h.size * k * 1000) / 1000, g: { ...f, w, h: hh, x: ax === f.x ? f.x : ax - w, y: ay === f.y ? f.y : ay - hh } })
+          const w = Math.max(0.02, Math.abs(p.x - ax)), hh = Math.max(0.012, Math.abs(p.y - ay))
+          setNoteLive({ id: m.id, size: h.size, g: { ...f, w, h: hh, x: p.x < ax ? ax - w : ax, y: p.y < ay ? ay - hh : ay } })
         }
         const dropNote = (e: React.PointerEvent) => {
+          if (dropGroup()) { e.stopPropagation(); return }
           const h = noteGrab.current
           if (!h || h.id !== m.id) return
           e.stopPropagation()
@@ -610,34 +703,60 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
           if (!isScratch(m.id)) store.edit(m.id, sized ? { geometry: done.g, style } : { geometry: done.g }).catch((err) => onTrouble?.(message(err)))
         }
         return (
-          <div key={m.id} className={`mk-note${olderThan(m) ? ' mk-older' : ''}${handles ? ' movable' : ''}${selected === m.id ? ' on' : ''}`}
-            style={{ ...pct(g), borderColor: stroke(m), fontSize: `${size}em` }}
+          <div key={m.id} className={`mk-note${olderThan(m) ? ' mk-older' : ''}${handles ? ' movable' : ''}${isOn(m.id) ? ' on' : ''}`}
+            style={{ ...pct(g), borderColor: stroke(m), color: stroke(m), fontSize: `${size}em` }}
             title={olderThan(m) ? `Drawn on ${drawnOn(m)}` : undefined}
             onPointerDown={grabNote('move')} onPointerMove={dragNote} onPointerUp={dropNote}
             onPointerCancel={() => { noteGrab.current = null; setNoteLive(null) }}>
             {olderThan(m) && <span className="mk-older-tag">{drawnOn(m)}</span>}
-            {handles && (['nw', 'ne', 'se', 'sw'] as const).map((c) => (
-              <span key={c} className={`mk-note-corner ${c}`} title="Drag to make the note and its words larger or smaller"
+            {handles && !(sel.length > 1 && isOn(m.id)) && (['nw', 'ne', 'se', 'sw'] as const).map((c) => (
+              <span key={c} className={`mk-note-corner ${c}`} title="Drag to make the box larger or smaller; the words wrap to it"
                 onPointerDown={grabNote(c)} onPointerMove={dragNote} onPointerUp={dropNote} />
             ))}
             {handles && (
               <button className={`mk-note-lead${pointing === m.id ? ' on' : ''}`}
-                title={g.leader ? 'Point the leader somewhere else — then click where it points' : 'Add a leader — then click where it points'}
-                aria-label={g.leader ? 'Move the leader' : 'Add a leader'}
+                title="Add a leader — then click where it points (any number, from any side)"
+                aria-label="Add a leader"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); setPointing(pointing === m.id ? null : m.id) }}>
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h9" /><path d="M12 6 19 17" /><path d="M15.5 16.5 19 17l.4-3.6" /></svg>
               </button>
             )}
-            {handles && g.leader && (
-              <button className="mk-note-unlead" title="Take the leader off" aria-label="Take the leader off"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
+            {/* Each leader's tip: drag it to point elsewhere, double-click it to take that leader off. */}
+            {handles && leadersOf(g).map((tip, i) => (
+              <span key={`tip${i}`} className="mk-leader-tip" title="Drag to point elsewhere · double-click to take this leader off"
+                style={{ left: `${((tip.x - g.x) / g.w) * 100}%`, top: `${((tip.y - g.y) / g.h) * 100}%`, borderColor: stroke(m) }}
+                onPointerDown={(e) => {
+                  e.stopPropagation(); e.preventDefault()
+                  try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* not fatal */ }
+                  tipGrab.current = { id: m.id, i, moved: false }
+                }}
+                onPointerMove={(e) => {
+                  const t = tipGrab.current
+                  if (!t || t.id !== m.id || t.i !== i) return
+                  e.stopPropagation(); t.moved = true
+                  const tips = leadersOf(m.geometry as NoteBox); tips[i] = at(e)
+                  setNoteLive({ id: m.id, size, g: withLeaders(m.geometry as NoteBox, tips) })
+                }}
+                onPointerUp={(e) => {
+                  const t = tipGrab.current
+                  if (!t || t.id !== m.id || t.i !== i) return
+                  e.stopPropagation(); tipGrab.current = null
+                  const done = noteLive?.id === m.id ? noteLive.g : null
+                  setNoteLive(null)
+                  if (t.moved && done) keepGeometry(m, done)
+                }}
+                onDoubleClick={(e) => {
                   e.stopPropagation()
-                  const next: Geometry = { x: g.x, y: g.y, w: g.w, h: g.h }
-                  onChange(markups.map((x) => (x.id === m.id ? { ...x, geometry: next } : x)))
-                  if (!isScratch(m.id)) store.edit(m.id, { geometry: next }).catch((err) => onTrouble?.(message(err)))
-                }}>×</button>
+                  keepGeometry(m, withLeaders(m.geometry as NoteBox, leadersOf(m.geometry as NoteBox).filter((_, k) => k !== i)))
+                }} />
+            ))}
+            {/* While typing: the words larger or smaller (12/17). */}
+            {editing?.id === m.id && (
+              <span className="mk-note-size" onPointerDown={(e) => { e.stopPropagation(); e.preventDefault() }}>
+                <button aria-label="Smaller text" title="Smaller text" onMouseDown={(e) => e.preventDefault()} onClick={() => resize(m, 1 / 1.2)}>−</button>
+                <button aria-label="Larger text" title="Larger text" onMouseDown={(e) => e.preventDefault()} onClick={() => resize(m, 1.2)}>+</button>
+              </span>
             )}
             {editing?.id === m.id ? (
               <textarea
@@ -667,18 +786,20 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
       {/* Select: something to click on each markup, then handles on the one that's picked up. */}
       {/* A note is moved, scaled and selected by itself (12/17), so it has no stand-in here. */}
       {tool === 'select' && markups.filter((m) => m.kind !== 'text').map((m) => {
-        const shown = dragGeom?.id === m.id ? dragGeom.geometry : m.geometry
-        const box = pad(boundsOf(shown))
+        const box = pad(boundsOf(geomOf(m)))
         const can = mineToEdit(m)
         return (
-          <button key={`s${m.id}`} className={`mk-pickable${selected === m.id ? ' on' : ''}${can ? ' movable' : ''}`} style={pct(box)}
+          <button key={`s${m.id}`} className={`mk-pickable${isOn(m.id) ? ' on' : ''}${can ? ' movable' : ''}`} style={pct(box)}
             aria-label={`Select this ${m.kind}`}
             title={can ? 'Drag to move' : undefined}
             // Pressing picks it up; dragging from there moves it. A press that does not travel
             // is just a selection — nothing is saved unless the shape actually went somewhere.
             onPointerDown={(e) => {
               e.stopPropagation()
-              onSelect?.(m.id)
+              // Shift-click adds or takes away; on a touch screen (no Shift) a tap on another adds it.
+              if (several(e) || (e.pointerType === 'touch' && sel.length > 0 && !isOn(m.id))) { toggle(m.id); return }
+              if (sel.length > 1 && isOn(m.id)) { startGroup(e, 'move'); return }
+              onSelect?.([m.id])
               if (!can) return
               try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* move anyway */ }
               grabbed.current = { id: m.id, handle: 'move', from: m.geometry, at: at(e) }
@@ -701,6 +822,20 @@ export function MarkupLayer({ store = SHEET_STORE, markups, tool, colour, width 
           onPointerUp={up}
         />
       ))}
+
+      {/* Several picked up: one frame round them all — drag it to move them, a corner to scale them. */}
+      {groupBox && tool === 'select' && (
+        <div className="mk-group" style={pct(groupBox)} onPointerDown={(e) => startGroup(e, 'move')} onPointerMove={move} onPointerUp={up}
+          title={`${groupIds.length} picked up — drag to move them, a corner to make them larger or smaller`}>
+          {(['nw', 'ne', 'se', 'sw'] as const).map((c) => (
+            <span key={c} className={`mk-note-corner ${c}`} onPointerDown={(e) => startGroup(e, c)} onPointerMove={move} onPointerUp={up} />
+          ))}
+          <span className="mk-group-count">{groupIds.length}</span>
+        </div>
+      )}
+      {marquee && (
+        <div className="mk-marquee" style={pct({ x: Math.min(marquee.a.x, marquee.b.x), y: Math.min(marquee.a.y, marquee.b.y), w: Math.abs(marquee.b.x - marquee.a.x), h: Math.abs(marquee.b.y - marquee.a.y) })} />
+      )}
 
       {/* In erase mode every markup gets something to hit. */}
       {tool === 'erase' && markups.map((m) => {
@@ -795,7 +930,11 @@ function shifted(g: Geometry, dx: number, dy: number): Geometry {
  */
 
 /** A note's box, with the point its arrow is pointing at when it has one. */
-type NoteBox = { x: number; y: number; w: number; h: number; leader?: Point }
+/** A note's box; `leaders` are the points its arrows run to (12/17: several), `leader` the one older notes have. */
+type NoteBox = { x: number; y: number; w: number; h: number; leader?: Point; leaders?: Point[] }
+const leadersOf = (g: NoteBox): Point[] => [...(g.leaders ?? []), ...(g.leader ? [g.leader] : [])]
+/** A note's box with these leaders, the older single `leader` folded in. */
+const withLeaders = (g: NoteBox, leaders: Point[]): NoteBox => { const { leader: _old, leaders: _was, ...box } = g; void _old; void _was; return leaders.length ? { ...box, leaders } : box }
 
 /**
  * The line from a note to the thing it is about.
@@ -804,11 +943,12 @@ type NoteBox = { x: number; y: number; w: number; h: number; leader?: Point }
  * it carries the same arrowhead an arrow markup does. The head is drawn in page fractions with
  * the aspect divided back out of x, or it would be a flattened arrow on a landscape sheet.
  */
-function Leader({ box, tip, aspect, colour }: {
+function Leader({ box, tip, aspect, colour, width = 2 }: {
   box: NoteBox
   tip: Point
   aspect: number
   colour: string
+  width?: number
 }) {
   const cx = box.x + box.w / 2
   // Where the line leaves the box: the point on its edge nearest the tip.
@@ -829,7 +969,8 @@ function Leader({ box, tip, aspect, colour }: {
   const [ax, ay] = wing(0.4)
   const [bx, by] = wing(-0.4)
   const common = {
-    stroke: colour, strokeWidth: 0.0018, fill: 'none',
+    // In screen pixels (non-scaling): it was 0.0018 — a line too thin to see (12/17).
+    stroke: colour, strokeWidth: width, fill: 'none',
     vectorEffect: 'non-scaling-stroke' as const,
     strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const,
   }
@@ -839,4 +980,14 @@ function Leader({ box, tip, aspect, colour }: {
       <path {...common} d={`M ${ax} ${ay} L ${tip.x} ${tip.y} L ${bx} ${by}`} />
     </g>
   )
+}
+
+/** A geometry moved by (dx, dy) and scaled by k about (ax, ay) — several markups moved or scaled together (12/17). */
+function transform(g: Geometry, t: { dx: number; dy: number; k: number; ax: number; ay: number }): Geometry {
+  const X = (x: number) => t.ax + (x - t.ax) * t.k + t.dx
+  const Y = (y: number) => t.ay + (y - t.ay) * t.k + t.dy
+  const P = (p: Point) => ({ x: X(p.x), y: Y(p.y) })
+  if ('points' in g) return { points: g.points.map((p) => [X(p[0]), Y(p[1]), ...p.slice(2)] as unknown as InkPoint) } as Geometry
+  if ('from' in g) return { from: P(g.from), to: P(g.to) }
+  return { x: X(g.x), y: Y(g.y), w: g.w * t.k, h: g.h * t.k, ...(g.leader ? { leader: P(g.leader) } : {}), ...(g.leaders ? { leaders: g.leaders.map(P) } : {}) }
 }

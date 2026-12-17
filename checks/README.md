@@ -24,7 +24,9 @@ from fixtures in `common.py`, so nothing here reads or writes the production dat
     python3 t_phoneacts.py [phone]                  # Save/Cancel on the circle menu of a punch item; kept above a keyboard
     python3 t_punchby.py                            # punch list: Made by (one person's items)
     python3 t_punchsel.py                           # punch items: ctrl/shift-click, right-click copy/cut/paste/delete, across lists
-    python3 t_notes.py                              # drawing notes: sized for the zoom, dragged by the frame, scaled with their words by a corner, Leader button
+    python3 t_notes.py                              # drawing notes: + and − text size, corner resizes the box and wraps, words in the box colour, several leaders (tip drag, double-click off, undo)
+    python3 t_multisel.py                           # Shift-select on drawings: restyle, move, scale, one undo, Shift-sweep, Delete
+    python3 t_padgroup.py                           # sketch pad: Shift-click several, scale by the frame corner, one undo
     python3 t_manualmark.py                         # project manual: Mark up on a section (shared tools), saved by section and page; no button without the table
     python3 t_marktools.py                          # drawing markup: Undo/Redo over every change, weights (and after drawing), highlighter
     python3 t_padundo.py                            # sketch pad (PHONE=1 for the circle bar): shared tools, undo of a re-weighting, highlighter weights, Ctrl+Z

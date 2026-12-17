@@ -26,7 +26,7 @@ export type Geometry =
   | { points: InkPoint[] }                  // ink, area
   | { from: Point; to: Point }              // line, arrow, dimension
   /** rect, cloud, text. A note may carry a leader: the point its arrow is pointing at. */
-  | { x: number; y: number; w: number; h: number; leader?: Point }
+  | { x: number; y: number; w: number; h: number; leader?: Point; leaders?: Point[] }
 
 export interface Markup {
   id: string
