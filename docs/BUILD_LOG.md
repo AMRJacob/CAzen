@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-17 — Phone menu: the notebooks in their colours
+
+In the phone's circle menu, the three notebooks carry their desktop shelf colours, faded right back (Jacob): Field Notes green (#3f5a48), Punch List rust (#8a3b2c), and Meeting Notes navy (#2f3a52, on the More page). Each has an 8% wash behind it and its icon and label tinted. The one you're in gets a 16% wash and the full colour.
+
+---
+
 ## 2026-12-17 — The "newer version" bar, every release
 
 Jacob stopped seeing the bar that says a newer version is live. The live `version.json` was right; the app only ever announced one newer build per session. Once it had (whether reloaded later or passed over with "Not now"), it never looked again until the page was fully reloaded, so a copy left open for days heard nothing of later releases. It now remembers which live build it last announced and announces each newer one, bringing the bar back even after "Not now" for an earlier one. Check: `checks/t_newerbuild.py`.
