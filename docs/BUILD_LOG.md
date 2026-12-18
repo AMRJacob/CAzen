@@ -11,6 +11,20 @@ from it.
 
 ---
 
+## 2026-12-18 (later) — Field report photo sheet follows the page's photo order
+
+Asked for: the field report's photo attachment should come in the order of the documentation
+photos on the field notes page by default; rearranging on the sheet afterwards still allowed.
+
+- `sheetFor` (sheetState.ts) records the pages' order it was made from (`pageOrder`). The first
+  time, and whenever the pages' order changes since, the sheet takes the pages' order (and drops
+  rows arranged by hand, which belonged to the old order). An order arranged on the sheet stays,
+  with new photos on the end, until the pages' order changes.
+- A sheet kept before this (no `pageOrder`) follows the pages unless its rows were arranged by hand.
+- Grouped reports: the pages in the report's order, each page's photos in its order.
+
+---
+
 ## 2026-12-18 (later) — Several documentation photos moved at once
 
 Asked for: Shift-select several documentation photos and drag them.
