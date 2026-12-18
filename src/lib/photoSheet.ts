@@ -81,7 +81,47 @@ export function placed(rows: HandRow[], id: string, drop: Drop): HandRow[] {
   const marked = rows.map((r) => ({ ...r, ids: r.ids.map((x) => (x === id ? gone : x)) }))
   if ('into' in drop) marked[drop.into]?.ids.splice(drop.at, 0, id)
   else marked.splice(drop.before, 0, { ids: [id] })
-  return marked.map((r) => ({ ...r, ids: r.ids.filter((x) => x !== gone) })).filter((r) => r.ids.length)
+  return settled(marked.map((r) => ({ ...r, ids: r.ids.filter((x) => x !== gone) })), rows)
+}
+
+/**
+ * Rows after a change, with any row whose photographs changed back at the height that shows them
+ * whole (Jacob, 12/18: a photograph left alone in a row kept the row's old height and printed as a
+ * thin strip). Only a row whose edge was dragged, and that has kept its photographs since, trims.
+ * Moving within a row keeps its height: the same photographs fill the same width.
+ */
+function settled(next: HandRow[], before: HandRow[]): HandRow[] {
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
+  return next.filter((r) => r.ids.length).map((r) => {
+    if (r.high == null || before.some((b) => b.high === r.high && same(b.ids, r.ids))) return r
+    const { high: _h, ...rest } = r
+    void _h
+    return rest
+  })
+}
+
+/** Most photographs one row takes by hand. */
+export const MOST_ACROSS = 6
+
+/** One fewer in a row (Jacob, 12/18: "changing up the number of images in a row"): its last goes to the start of the next row, or a row of its own. */
+export function fewerIn(rows: HandRow[], i: number): HandRow[] {
+  const r = rows[i]
+  if (!r || r.ids.length < 2) return rows
+  const last = r.ids[r.ids.length - 1]
+  const next = rows.map((x) => ({ ...x, ids: [...x.ids] }))
+  next[i].ids.pop()
+  if (next[i + 1] && next[i + 1].ids.length < MOST_ACROSS) next[i + 1].ids.unshift(last)
+  else next.splice(i + 1, 0, { ids: [last] })
+  return settled(next, rows)
+}
+
+/** One more in a row: the first of the next row comes up to its end. */
+export function moreIn(rows: HandRow[], i: number): HandRow[] {
+  const r = rows[i]
+  if (!r || !rows[i + 1] || r.ids.length >= MOST_ACROSS) return rows
+  const next = rows.map((x) => ({ ...x, ids: [...x.ids] }))
+  next[i].ids.push(next[i + 1].ids.shift()!)
+  return settled(next, rows)
 }
 
 /** No row's photographs are made lower than this, in points. */

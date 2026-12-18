@@ -11,6 +11,15 @@ from it.
 
 ---
 
+## 2026-12-18 — Photo table: how many in a row; no strips left behind
+
+Jacob's report had a photo printed as a thin strip after the others were dragged out of its row: the row kept the height it had with more photos in it, so the lone photo was trimmed to fill the width.
+- **A row whose photographs change goes back to showing them whole** (`settled`): drop in, drag out, − or +. Only a row whose edge was dragged, and that has kept its photographs since, trims. A photo moved within its own row keeps the row's height. A strip already saved stays until its row is touched, or its edge double-clicked.
+- **− and + beside each row** (in the page's right margin, on hover; always shown on touch screens), with the count between them. − sends the row's last photo to the start of the next row (a row of its own if that one is full or there isn't one); + brings the next row's first photo up (up to 6 across). Only those two rows change; nothing else moves (`fewerIn`, `moreIn`).
+- Checks: `checks/handrows.test.ts` (extended), `checks/t_rowcount.py`.
+
+---
+
 ## 2026-12-18 — Photo table: slide a trimmed photo in its frame
 
 When a row's height trims its photos, each can be slid within its cell to choose what shows (Jacob). Pressing on the picture of a trimmed photo and dragging moves it (the cell is outlined while you do); a click still opens it to crop, caption or leave out. A trimmed photo moves to another place by its caption strip, and one shown whole still drags to another place from anywhere, as before. With a finger or pencil, hold a moment before dragging. The place (`focus`, 0–1 across and down, the middle when unset) is kept with the item in the report's saved photo-table state, and the layout puts the picture there in the preview and the PDF alike. Check: `checks/t_photopan.py`.

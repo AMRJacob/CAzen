@@ -5278,3 +5278,12 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .psheet-cell.trimmed .psheet-photo { cursor: grab; }
 .psheet-cell.panning .psheet-photo { cursor: grabbing; outline: 2px solid var(--moss); outline-offset: -2px; }
 .psheet-cell.trimmed .psheet-cap { cursor: move; }
+
+/* Photo table: how many in a row, in the right margin (12/18). */
+.psheet-rowcount { position: absolute; z-index: 3; transform: translate(6px, -50%); display: flex; flex-direction: column; align-items: center; gap: 1px; opacity: 0; transition: opacity .12s; }
+.psheet-page:hover .psheet-rowcount, .psheet-rowcount:focus-within { opacity: 1; }
+.psheet-rowcount button { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 13px; line-height: 1; color: var(--ink); }
+.psheet-rowcount button:hover:not(:disabled) { border-color: var(--moss); color: var(--moss); }
+.psheet-rowcount button:disabled { opacity: .35; }
+.psheet-rowcount > span { font-size: 11px; color: var(--muted); font-weight: 600; }
+@media (hover: none) { .psheet-rowcount { opacity: .85; } }

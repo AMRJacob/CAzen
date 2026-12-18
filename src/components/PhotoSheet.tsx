@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectStore } from '../lib/files'
 import { photoUrl } from '../lib/photos'
-import { captionOf, layOut, LOWEST, ratioOf, whole, type Crop, type Drop, type HandRow, type SheetRow, placed } from '../lib/photoSheet'
+import { captionOf, layOut, LOWEST, ratioOf, whole, type Crop, type Drop, type HandRow, type SheetRow, placed, fewerIn, moreIn, MOST_ACROSS } from '../lib/photoSheet'
 import type { SheetItem, SheetState } from '../lib/photoSheetBytes'
 import { SHEET, sheetRoom } from '../lib/templates/photoPages'
 import { PAGE_H, PAGE_W } from '../lib/templates/types'
@@ -240,7 +240,7 @@ export function PhotoSheet({ project, state, onChange }: {
               {waiting ? ` · opening ${waiting} more` : ''}
             </span>
           </div>
-          <p className="muted small">Click a photograph to crop it, caption it, or leave it out. Drag it to another place, or between rows for a row of its own; drag a row’s lower edge to make it taller or shorter — its photos trim evenly to keep the row across the page.</p>
+          <p className="muted small">Click a photograph to crop it, caption it, or leave it out. Drag it to another place, or between rows for a row of its own; use − and + beside a row to send its last photo down or bring the next one up; drag a row’s lower edge to make it taller or shorter — its photos trim to keep the row across the page, and dragging a trimmed photo picks what shows. A row whose photos change shows them whole again.</p>
 
           <div className={`psheet-pages${drag ? ' dragging' : ''}`} ref={pagesEl}>
             {Array.from({ length: pages }, (_, p) => (
@@ -269,6 +269,16 @@ export function PhotoSheet({ project, state, onChange }: {
                     </button>
                   )
                 })}
+                {/* How many in a row, by hand (Jacob, 12/18): − sends its last photo down to the next row, + brings the next row's first up. */}
+                {rows.map((r, i) => r.page === p && (
+                  <span key={`n${i}`} className="psheet-rowcount" style={{ top: pct(top + r.y + r.total / 2, PAGE_H), left: pct(PAGE_W - SHEET.margin, PAGE_W) }}>
+                    <button type="button" disabled={r.ids.length < 2} aria-label={`Fewer photos in row ${i + 1}`}
+                      title="One fewer in this row: its last photo goes to the start of the next row" onClick={() => onChange(withRows(fewerIn(handRows(), i)))}>−</button>
+                    <span aria-label={`${r.ids.length} across`}>{r.ids.length}</span>
+                    <button type="button" disabled={!rows[i + 1] || r.ids.length >= MOST_ACROSS} aria-label={`More photos in row ${i + 1}`}
+                      title="One more in this row: the next row's first photo comes up" onClick={() => onChange(withRows(moreIn(handRows(), i)))}>+</button>
+                  </span>
+                ))}
                 {rows.map((r, i) => r.page === p && (
                   <span key={`g${i}`} className="psheet-rowgrip" role="separator" aria-orientation="horizontal" aria-label={`Row ${i + 1} height`}
                     title="Drag to make this row taller or shorter (its photos trim to fit) · double-click to show them whole"

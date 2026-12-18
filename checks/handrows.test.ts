@@ -47,3 +47,20 @@ assert.ok(Math.abs(sb.fw - sb.pw) < 0.01 && sb.fh > sb.ph && Math.abs(sb.fy + (s
 const nb = auto.boxes[0]
 assert.ok(Math.abs(nb.fw - nb.pw) < 0.01 && Math.abs(nb.fh - nb.ph) < 0.01, 'whole at its own height')
 console.log('handrows ok')
+
+// A row whose photographs change goes back to showing them whole (12/18); − and + per row.
+{
+  const { placed: put, fewerIn, moreIn } = await import('../src/lib/photoSheet.ts')
+  const R = [{ ids: ['a', 'b'], high: 80 }, { ids: ['c', 'd', 'e'], high: 120 }]
+  const out = put(R, 'b', { before: 2 })
+  assert.equal(out[0].high, undefined, 'a left alone: its old height dropped, so it isn\'t a thin strip')
+  assert.equal(out[1].high, 120, 'a row not touched keeps its height')
+  assert.equal(put(R, 'a', { into: 0, at: 2 })[0].high, 80, 'moved within its own row: kept')
+  assert.deepEqual(fewerIn(R, 0).map((r) => r.ids), [['a'], ['b', 'c', 'd', 'e']])
+  assert.deepEqual(fewerIn(R, 1).map((r) => r.ids), [['a', 'b'], ['c', 'd'], ['e']], 'the last row: into a row of its own')
+  assert.deepEqual(moreIn(R, 0).map((r) => r.ids), [['a', 'b', 'c'], ['d', 'e']])
+  assert.deepEqual(moreIn([{ ids: ['a'] }, { ids: ['b'] }], 0).map((r) => r.ids), [['a', 'b']], 'an emptied row goes')
+  assert.equal(moreIn(R, 1), R, 'the last row has nothing to take')
+  assert.ok(fewerIn(R, 0).every((r) => r.high === undefined), 'both rows changed: both whole again')
+  console.log('row counts ok')
+}
