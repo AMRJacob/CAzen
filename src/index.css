@@ -5265,3 +5265,11 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .nbd-menu .nb-size-row .small { margin-right: 4px; }
 .nbd-menu .nb-size-row button { padding: 2px 8px; font-size: 12px; border-radius: 4px; width: auto; }
 .nbd-menu .nb-size-row button.on { background: var(--ink, #2b2b2b); color: #fff; }
+
+/* Documentation photos chosen together to move (12/18). */
+.nb-shot.picked { outline: 3px solid var(--accent, #2f6f8f); outline-offset: -3px; }
+.nb-shot.picked::after { content: '✓'; position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent, #2f6f8f); color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
+.nb-gallery .nb-shot-say { grid-column: 1 / -1; font-size: 12px; color: var(--muted, #6b6b6b); }
+.nb-shot-count { position: fixed; z-index: 1000; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; pointer-events: none;
+  background: var(--accent, #2f6f8f); color: #fff; font-size: 12px; font-weight: 600; line-height: 22px; text-align: center; }

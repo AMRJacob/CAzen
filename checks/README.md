@@ -111,6 +111,7 @@ Needs Python Playwright and Chrome. Screenshots are written beside the scripts a
 - `weather.test.ts` — weather: conditions and temperature each from the nearest reading that has it (12/14)
 - `t_dragphotos.py` / `dragorder.test.ts` — documentation photos dragged into order, mouse and finger (12/14)
     python3 t_hidephoto.py                          # documentation photos: right-click Hide from field report (faded, saved), Show again, preview size
+    python3 t_multiphotos.py                        # documentation photos: Ctrl/Shift-click several, drag one to move them all
 - `t_scansignin.py` — notes from a scan with a sign-in sheet: asked for, written as Name | Company | Email, added to the attendees (12/15)
 - `t_dropfiles.py` — documentation photos dropped in from the computer's files (12/17)
 - `t_newerbuild.py` — the newer-version bar comes up for each new release, even after Not now (12/17)

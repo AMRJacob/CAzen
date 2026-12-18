@@ -11,6 +11,19 @@ from it.
 
 ---
 
+## 2026-12-18 (later) — Several documentation photos moved at once
+
+Asked for: Shift-select several documentation photos and drag them.
+
+- `useDragOrder` (DragOrder.tsx) now chooses: Shift-click for a run, Ctrl/⌘-click for one more.
+  Dragging any chosen photo moves all of them, kept in their order (`placedAllAt`); a count
+  follows the pointer. A plain click opens one and lets the choice go, as do Escape and a click
+  on the gallery's empty space.
+- Right-click on one of several chosen: Hide from / Show in field report applies to all of them.
+- Check: `t_multiphotos.py`.
+
+---
+
 ## 2026-12-18 (later) — Hide documentation photos from the field report; preview sizes
 
 Asked for: hide a photo from the field report from the documentation photos block, by

@@ -819,8 +819,10 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   )
   const [shotMenu, setShotMenu] = useState<{ path: string; x: number; y: number } | null>(null)
   const hideFromReport = (path: string, hide: boolean) => {
-    const now = hiddenPhotos(widgetsNow.current).filter((x) => x !== path && page.photos.includes(x))
-    const next: Widgets = { ...widgetsNow.current, [HIDDEN_PHOTOS]: { hidden: hide ? [...now, path] : now } }
+    // Right-clicked on one of several chosen: all of them.
+    const these = shots.isPicked(path) && shots.picked.length > 1 ? shots.picked : [path]
+    const now = hiddenPhotos(widgetsNow.current).filter((x) => !these.includes(x) && page.photos.includes(x))
+    const next: Widgets = { ...widgetsNow.current, [HIDDEN_PHOTOS]: { hidden: hide ? [...now, ...these] : now } }
     widgetsNow.current = next
     change({ widgets: next })
   }
@@ -1267,9 +1269,9 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
                 <div className="padctx nbd-menu" role="menu" onPointerDown={(e) => e.stopPropagation()}
                   style={{ left: Math.min(shotMenu.x, window.innerWidth - 250), top: Math.min(shotMenu.y, window.innerHeight - 120) }}>
                   {offReport.has(shotMenu.path)
-                    ? <button role="menuitem" onClick={() => { hideFromReport(shotMenu.path, false); setShotMenu(null) }}>Show in field report</button>
+                    ? <button role="menuitem" onClick={() => { hideFromReport(shotMenu.path, false); setShotMenu(null) }}>Show in field report{shots.isPicked(shotMenu.path) && shots.picked.length > 1 ? ` (${shots.picked.length})` : ''}</button>
                     : <button role="menuitem" disabled={!canHoldWidgets()} title={canHoldWidgets() ? 'It stays on this page' : 'Needs the database update for added blocks'}
-                        onClick={() => { hideFromReport(shotMenu.path, true); setShotMenu(null) }}>Hide from field report</button>}
+                        onClick={() => { hideFromReport(shotMenu.path, true); setShotMenu(null) }}>Hide from field report{shots.isPicked(shotMenu.path) && shots.picked.length > 1 ? ` (${shots.picked.length})` : ''}</button>}
                   <button role="menuitem" onClick={() => { setViewing({ path: shotMenu.path, fresh: false }); setShotMenu(null) }}>Open</button>
                   {sizeItems(() => setShotMenu(null))}
                 </div>
@@ -1281,13 +1283,17 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
               onAdd={(paths) => { setRecovering(false); change({ photos: [...page.photos, ...paths.filter((x) => !page.photos.includes(x))] }) }} />
           )}
           {!page.photos.length ? <p className="nb-none">None yet — take one, or drag photos here from your computer.</p> : (
-            <div className={`nb-gallery shots-${shotSize}${shots.drag ? ' dragging' : ''}`} ref={shots.host}>
+            <div className={`nb-gallery shots-${shotSize}${shots.drag ? ' dragging' : ''}`} ref={shots.host}
+              onClick={(e) => { if (e.target === e.currentTarget) shots.clear() }}
+              onKeyDown={(e) => { if (e.key === 'Escape' && shots.picked.length) { e.stopPropagation(); shots.clear() } }}>
+              {shots.picked.length > 1 && <span className="nb-shot-say">{shots.picked.length} chosen — drag one to move them together</span>}
               {page.photos.map((p) => (
-                <button key={p} data-order={p} className={`nb-shot${cover === p ? ' cover' : ''}${shots.drag?.id === p ? ' lifted' : ''}${offReport.has(p) ? ' off-report' : ''}`}
-                  onClick={() => { if (!shots.wasDrag()) setViewing({ path: p, fresh: false }) }}
+                <button key={p} data-order={p} className={`nb-shot${cover === p ? ' cover' : ''}${shots.drag && (shots.drag.id === p || (shots.drag.count > 1 && shots.isPicked(p))) ? ' lifted' : ''}${offReport.has(p) ? ' off-report' : ''}${shots.isPicked(p) ? ' picked' : ''}`}
+                  aria-pressed={shots.picked.length ? shots.isPicked(p) : undefined}
+                  onClick={(e) => { if (shots.wasDrag() || shots.pick(e, p)) return; shots.clear(); setViewing({ path: p, fresh: false }) }}
                   onContextMenu={(e) => { e.preventDefault(); setShotMenu({ path: p, x: e.clientX, y: e.clientY }) }}
                   onPointerDown={(e) => shots.start(e, p)} onDragStart={(e) => e.preventDefault()}
-                  aria-label={label(p) || 'Photograph'} title="Click to open · drag to move">
+                  aria-label={label(p) || 'Photograph'} title="Click to open · drag to move · Shift-click to choose several">
                   <Thumb project={project} path={p} />
                   {label(p) && <span className="nb-shot-label">{label(p)}</span>}
                   {offReport.has(p) && <span className="nb-shot-off">Not in field report</span>}
@@ -1295,6 +1301,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
               ))}
               {(() => { const b = shots.bar(); return b && <span className="nb-shot-bar" style={b} /> })()}
               {shots.drag?.img && <img className="psheet-ghost" src={shots.drag.img} alt="" style={{ left: shots.drag.x, top: shots.drag.y }} />}
+              {shots.drag && shots.drag.count > 1 && <span className="nb-shot-count" style={{ left: shots.drag.x + 14, top: shots.drag.y - 10 }}>{shots.drag.count}</span>}
             </div>
           )}
         </section>
