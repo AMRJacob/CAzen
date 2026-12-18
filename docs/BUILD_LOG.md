@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-18 — Photo table: slide a trimmed photo in its frame
+
+When a row's height trims its photos, each can be slid within its cell to choose what shows (Jacob). Pressing on the picture of a trimmed photo and dragging moves it (the cell is outlined while you do); a click still opens it to crop, caption or leave out. A trimmed photo moves to another place by its caption strip, and one shown whole still drags to another place from anywhere, as before. With a finger or pencil, hold a moment before dragging. The place (`focus`, 0–1 across and down, the middle when unset) is kept with the item in the report's saved photo-table state, and the layout puts the picture there in the preview and the PDF alike. Check: `checks/t_photopan.py`.
+
+---
+
 ## 2026-12-18 (later) — Field report photo sheet follows the page's photo order
 
 Asked for: the field report's photo attachment should come in the order of the documentation

@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb } from 'pdf-lib'
-import { captionOf, layOut, type HandRow, type SheetBox } from '../photoSheet'
+import { captionOf, layOut, type Focus, type HandRow, type SheetBox } from '../photoSheet'
 import { PAGE_H, PAGE_W } from './types'
 import { safe, wrap } from './render'
 
@@ -17,6 +17,8 @@ export interface PagePhoto {
   width: number
   height: number
   label: string
+  /** Where it sits in a cell that trims it (12/18). */
+  focus?: Focus | null
 }
 
 /** The page the table is set on, in points. Shared with the preview. */
@@ -42,7 +44,7 @@ export async function appendPhotoPages(report: Uint8Array, photos: PagePhoto[], 
   // wide as any number the table will hold.
   const text = (n: number, id: string) => safe(captionOf(n, byId.get(id)?.label ?? ''))
   const { boxes, pages } = layOut(
-    photos.map((p) => ({ id: p.id, ratio: p.width / p.height })),
+    photos.map((p) => ({ id: p.id, ratio: p.width / p.height, focus: p.focus })),
     {
       ...sheetRoom(), perRow: opts.perRow, rows: opts.rows, pad: SHEET.pad, line: SHEET.line,
       lines: (id, width) => Math.max(1, wrap(text(0, id), font, SHEET.size, width).length),

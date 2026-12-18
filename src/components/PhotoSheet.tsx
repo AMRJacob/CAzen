@@ -50,7 +50,7 @@ export function PhotoSheet({ project, state, onChange }: {
   const waiting = state.items.filter((i) => i.use && !seen[i.path]).length
 
   const { boxes, pages, rows } = useMemo(() => layOut(
-    used.map((i) => ({ id: i.path, ratio: ratioOf(seen[i.path].width, seen[i.path].height, i.crop) })),
+    used.map((i) => ({ id: i.path, ratio: ratioOf(seen[i.path].width, seen[i.path].height, i.crop), focus: i.focus })),
     {
       ...sheetRoom(), perRow: state.perRow, rows: state.rows, pad: SHEET.pad, line: SHEET.line,
       // Near enough to the printed wrap for the preview: Helvetica capitals run about 0.6 em.
@@ -97,8 +97,50 @@ export function PhotoSheet({ project, state, onChange }: {
     const cells = boxes.filter((b) => hit.r.ids.includes(b.id))
     return { into: hit.i, at: cells.filter((b) => b.x + b.w / 2 < sx).length }
   }
+  /**
+   * A photograph trimmed to its cell slides within it (Jacob, 12/18: "click and drag drags the
+   * photo within the crop"): pressed on the picture itself, a drag moves what shows; a click still
+   * opens it. Its caption strip still drags it to another place, as does the picture of one that
+   * shows whole.
+   */
+  const trimmed = (b: (typeof boxes)[number]) => b.fw - b.pw > 0.5 || b.fh - b.ph > 0.5
+  function startPan(e: React.PointerEvent, b: (typeof boxes)[number]) {
+    const page = (e.currentTarget as HTMLElement).closest('.psheet-page')?.getBoundingClientRect()
+    if (!page) return
+    const ppp = page.width / PAGE_W, x0 = e.clientX, y0 = e.clientY, touch = e.pointerType !== 'mouse'
+    const item = state.items.find((i) => i.path === b.id)
+    const from = { x: item?.focus?.x ?? 0.5, y: item?.focus?.y ?? 0.5 }
+    const ox = b.fw - b.pw, oy = b.fh - b.ph
+    let live = false, held = !touch
+    dragged.current = false
+    const hold = touch ? window.setTimeout(() => { held = true; live = true; dragged.current = true; setPanning(b.id) }, 280) : 0
+    const at = (x: number, y: number) => {
+      if (!live) {
+        if (Math.hypot(x - x0, y - y0) < 4) return
+        if (!held) { stop(); return }
+        live = true; dragged.current = true; setPanning(b.id)
+      }
+      // The picture follows the pointer: moved right, more of its left edge shows.
+      const fx = ox > 0.5 ? Math.min(1, Math.max(0, from.x - (x - x0) / ppp / ox)) : from.x
+      const fy = oy > 0.5 ? Math.min(1, Math.max(0, from.y - (y - y0) / ppp / oy)) : from.y
+      onChange({ ...state, items: state.items.map((i) => (i.path === b.id ? { ...i, focus: { x: +fx.toFixed(3), y: +fy.toFixed(3) } } : i)) })
+    }
+    const pm = (ev: PointerEvent) => at(ev.clientX, ev.clientY)
+    const tm = (ev: TouchEvent) => { if (live) { ev.preventDefault(); at(ev.touches[0].clientX, ev.touches[0].clientY) } }
+    const stop = () => {
+      window.clearTimeout(hold); setPanning(null)
+      window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', stop)
+      window.removeEventListener('touchmove', tm); window.removeEventListener('touchend', stop)
+    }
+    window.addEventListener('pointermove', pm); window.addEventListener('pointerup', stop)
+    window.addEventListener('touchmove', tm, { passive: false }); window.addEventListener('touchend', stop)
+  }
+  const [panning, setPanning] = useState<string | null>(null)
+
   function startDrag(e: React.PointerEvent, id: string) {
     if (e.button !== 0) return
+    const b = boxes.find((x) => x.id === id)
+    if (b && trimmed(b) && (e.target as HTMLElement).closest('.psheet-photo')) { startPan(e, b); return }
     const x0 = e.clientX, y0 = e.clientY, touch = e.pointerType !== 'mouse'
     let live = false, held = !touch
     dragged.current = false
@@ -208,7 +250,8 @@ export function PhotoSheet({ project, state, onChange }: {
                   const it = used.find((i) => i.path === b.id)!
                   const c: Crop = whole(it.crop) ? { x: 0, y: 0, w: 1, h: 1 } : it.crop!
                   return (
-                    <button key={b.id} type="button" className={`psheet-cell${drag?.id === b.id ? ' lifted' : ''}`} title="Click to crop, caption or leave out · drag to move"
+                    <button key={b.id} type="button" className={`psheet-cell${drag?.id === b.id ? ' lifted' : ''}${trimmed(b) ? ' trimmed' : ''}${panning === b.id ? ' panning' : ''}`}
+                      title={trimmed(b) ? 'Click to crop, caption or leave out · drag the picture to choose what shows · drag its caption to move it' : 'Click to crop, caption or leave out · drag to move'}
                       style={{ left: pct(SHEET.margin + b.x, PAGE_W), top: pct(top + b.y, PAGE_H), width: pct(b.w, PAGE_W), height: pct(b.h, PAGE_H) }}
                       onPointerDown={(e) => startDrag(e, b.id)} onDragStart={(e) => e.preventDefault()}
                       onClick={() => { if (dragged.current) { dragged.current = false; return } setEditing(b.id) }}>

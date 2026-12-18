@@ -35,7 +35,7 @@ export async function photosForPdf(project: ProjectStore, state: SheetState): Pr
     raw.close?.()
     const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.82))
     if (!blob) throw new Error('This browser will not prepare photographs for printing.')
-    out.push({ id: item.path, bytes: new Uint8Array(await blob.arrayBuffer()), width, height, label: item.label })
+    out.push({ id: item.path, bytes: new Uint8Array(await blob.arrayBuffer()), width, height, label: item.label, focus: item.focus })
   }
   return out
 }

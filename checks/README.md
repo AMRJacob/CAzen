@@ -117,3 +117,4 @@ Needs Python Playwright and Chrome. Screenshots are written beside the scripts a
 - `t_newerbuild.py` — the newer-version bar comes up for each new release, even after Not now (12/17)
 - `t_duocover.py` — iPhone Duo cover display: the full width for a home-screen app; nothing else changes (12/17)
 - `t_carryover.py` — field report: open observations from earlier visits added in the preview, printed with when first observed, kept with the report (12/18)
+- `t_photopan.py` — photo table: a trimmed photo slid within its cell; click still opens it; kept and printed so (12/18)

@@ -17,7 +17,15 @@ export interface SheetPhoto {
   id: string
   /** Width over height, after any crop. */
   ratio: number
+  /**
+   * Where it sits in a cell that trims it, from 0 (its left or top edge showing) to 1 (its right
+   * or bottom edge); the middle when not set (Jacob, 12/18: drag the photo to choose what shows).
+   */
+  focus?: Focus | null
 }
+
+/** A trimmed photograph's place in its cell, each from 0 to 1. */
+export interface Focus { x: number; y: number }
 
 export interface SheetBox {
   id: string
@@ -190,7 +198,7 @@ export function layOut(photos: SheetPhoto[], o: SheetOptions): { boxes: SheetBox
           id: c.p.id, n, page: at,
           x, y, w: c.w, h: s.total,
           px: x + o.pad, py: y + o.pad, pw: c.pw, ph: s.high,
-          fx: (c.pw - fw) / 2, fy: (s.high - fh) / 2, fw, fh,
+          fx: (c.pw - fw) * (c.p.focus?.x ?? 0.5), fy: (s.high - fh) * (c.p.focus?.y ?? 0.5), fw, fh,
           cy: y + o.pad + s.high + o.pad, ch: s.cap,
         })
         x += c.w

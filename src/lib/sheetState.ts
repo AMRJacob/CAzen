@@ -1,8 +1,10 @@
-import type { Crop, HandRow } from './photoSheet.ts'
+import type { Crop, Focus, HandRow } from './photoSheet.ts'
 
 /** One photograph as the dialog holds it: whether it prints, what it is called, what part of it. */
 export interface SheetItem {
   path: string; label: string; use: boolean; crop?: Crop | null
+  /** Where it sits in a cell that trims it (12/18). */
+  focus?: Focus | null
   /** The photo's caption on its page when this was made, to tell one changed here from one changed there. */
   source?: string
   /** Whether the photo was hidden from the report on its page when this was made (12/18). */

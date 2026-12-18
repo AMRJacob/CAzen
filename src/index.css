@@ -5273,3 +5273,8 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .nb-gallery .nb-shot-say { grid-column: 1 / -1; font-size: 12px; color: var(--muted, #6b6b6b); }
 .nb-shot-count { position: fixed; z-index: 1000; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; pointer-events: none;
   background: var(--accent, #2f6f8f); color: #fff; font-size: 12px; font-weight: 600; line-height: 22px; text-align: center; }
+
+/* Photo table: a trimmed photograph slides within its cell (12/18). */
+.psheet-cell.trimmed .psheet-photo { cursor: grab; }
+.psheet-cell.panning .psheet-photo { cursor: grabbing; outline: 2px solid var(--moss); outline-offset: -2px; }
+.psheet-cell.trimmed .psheet-cap { cursor: move; }
