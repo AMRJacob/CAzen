@@ -11,6 +11,12 @@ from it.
 
 ---
 
+## 2026-12-18 — Field report: open observations from earlier visits
+
+The field report preview's **Observations in this report** card has **Add open observations…** (Jacob). It lists the project's open and in-progress observations that aren't already in the report (closed ones aren't offered), newest first, each with its day, status, room and trade, with a find box once there are more than six and Tick all. Ticked ones are added after the report's own, in the listed order, and print as ribbons like the rest, their notes starting "First observed 11/24/2026." Each shows "from 11/24 · open" in the card, with **Remove** to take it back out. Nothing about the observations themselves changes; they stay on their own pages. The choice is kept with the report (`carried` in the report's saved photo-table state, so on the report's page and on the device), and one that has since been closed or deleted drops out. Check: `checks/t_carryover.py`.
+
+---
+
 ## 2026-12-17 (later) — Shift-select, and notes reworked
 
 Asked for: Shift-select several items to move, change settings or scale together; then on

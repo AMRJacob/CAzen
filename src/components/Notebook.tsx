@@ -572,6 +572,7 @@ function GroupExport({ kind, group, all, observations, onBack }: {
           sheetStore={canHoldWidgets() ? { saved: sheetKept((keeper as SiteVisit).widgets), save: (sh) => { setVisitWidget(keeper.id, PHOTO_SHEET, { sheet: sh }).catch(() => { /* kept on this device meanwhile */ }) } } : undefined}
           photos={[...pages.flatMap((p) => p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '' }))), ...(sketches ?? [])]}
           observations={own}
+          others={observations.filter((o) => o.status !== 'closed')}
           prefill={{
             'fr.date': day,
             ...(first.visited_at ? { 'fr.time': clockTime(first.visited_at) } : {}),
@@ -1139,6 +1140,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
             sheetStore={canHoldWidgets() ? { saved: sheetKept(page.widgets), save: (sh) => { setVisitWidget(page.id, PHOTO_SHEET, { sheet: sh }).catch(() => { /* kept on this device meanwhile */ }) } } : undefined}
             photos={[...page.photos.map((path) => ({ path, label: label(path) })), ...(sketch ? [{ path: sketch, label: 'Sketch', use: false }] : [])]}
             observations={own}
+            others={observations.filter((o) => o.status !== 'closed')}
             prefill={{
             'fr.date': day,
             ...(page.visited_at ? { 'fr.time': clockTime(page.visited_at) } : {}),

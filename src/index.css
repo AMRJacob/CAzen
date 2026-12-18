@@ -5234,3 +5234,15 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .mk-note-size button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 17px; line-height: 1; font-weight: 600; cursor: pointer; }
 .mk-leader-tip { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--paper); border: 2px solid; z-index: 3; cursor: move; touch-action: none; }
 @media (pointer: coarse) { .mk-leader-tip { width: 20px; height: 20px; margin: -10px 0 0 -10px; } .mk-note-size button { width: 36px; height: 36px; } }
+
+/* Field report: open observations from earlier visits (12/18). */
+.ir-carry { margin-top: 8px; }
+.carry-over { max-width: 560px; width: calc(100vw - 32px); }
+.carry-find { width: 100%; margin: 4px 0 8px; }
+.carry-list { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.carry-list li { border-top: 1px solid var(--line); }
+.carry-list li:first-child { border-top: none; }
+.carry-list label { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; padding: 8px 10px; cursor: pointer; }
+.carry-list label input { grid-row: span 2; align-self: center; }
+.carry-t { font-weight: 600; }
+.ir-obs .danger-link { color: var(--danger); }

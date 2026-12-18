@@ -15,7 +15,9 @@ import type { PDFDocument } from 'pdf-lib'
  * observation as a ribbon, as on a punch list — number, room, what it is, notes, status, trade and
  * tags, its photographs and the piece of drawing where it is tagged. Numbered 1, 2, 3 in the report.
  */
-export async function observationsTail(project: ProjectStore, list: Observation[], accent: string, custom: Tag[] = [], onProgress?: (done: number, total: number) => void): Promise<TailBlock[]> {
+export async function observationsTail(project: ProjectStore, list: Observation[], accent: string, custom: Tag[] = [], onProgress?: (done: number, total: number) => void,
+  /** Observations brought in from earlier visits (12/18): their notes start with when they were first seen. */
+  carried: Set<string> = new Set()): Promise<TailBlock[]> {
   if (!list.length) return []
   // Each photograph and each piece of drawing is a step, so a progress bar can follow it (12/1).
   const total = list.reduce((n, o) => n + o.photos.length + (o.sheet_id && o.region ? 1 : 0), 0) || list.length
@@ -35,13 +37,16 @@ export async function observationsTail(project: ProjectStore, list: Observation[
     const drawing = null
     items.push({
       name: String(k + 1), room: o.room ?? null, title: o.title,
-      detail: o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() || null,
+      detail: [carried.has(o.id) ? `First observed ${usDate(o.observed_on)}.` : '', o.detail?.replace(/\n?^Discussed with:.*$/im, '').trim() ?? ''].filter(Boolean).join(' ') || null,
       closed: o.status === 'closed', status: (STATUS_LABELS[o.status] ?? o.status).toUpperCase(),
       trade: o.trade, tags: o.tags ?? [], photos, drawing,
     })
   }
   return tailOf(items, accent)
 }
+
+/** 2026-11-24 as 11/24/2026. */
+const usDate = (iso: string) => { const [y, m, d] = (iso ?? '').slice(0, 10).split('-'); return y && m && d ? `${+m}/${+d}/${y}` : iso }
 
 /** Ribbons under an OBSERVATIONS heading, as blocks to follow a form's body. */
 export function tailOf(items: RibbonItem[], accent: string): TailBlock[] {

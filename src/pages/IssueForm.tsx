@@ -26,6 +26,7 @@ import { observationsTail } from '../lib/obsTail'
 import { LOOK_EVENT } from '../lib/ribbonLook'
 import { ArrangePhotos } from '../components/ArrangePhotos'
 import type { Observation } from '../lib/observations'
+import { CarryOver, shortObsDay } from '../components/CarryOver'
 import { loadLayouts } from '../lib/templates/store'
 import type { FormKind, Layout } from '../lib/templates/types'
 import type { Project } from '../lib/types'
@@ -43,10 +44,12 @@ export interface SheetStore { saved: unknown; save: (sheet: SheetState) => void 
 export interface ReportPhoto { path: string; label: string; use?: boolean }
 
 /** Fill in a form and download it on the firm's template. Most fields fill themselves in. */
-export default function IssueForm({ kind, prefill, photos, sheetKey, sheetStore, onIssued, observations }: {
+export default function IssueForm({ kind, prefill, photos, sheetKey, sheetStore, onIssued, observations, others }: {
   kind: FormKind
   /** A field report's observations, printed as ribbons under its body (Jacob, 12/1). */
   observations?: Observation[]
+  /** Open observations from earlier visits that could be brought into it (12/18). */
+  others?: Observation[]
   /** Fields filled in before anybody types — a report written from the day's observations. */
   prefill?: Record<string, string>
   /** The day's photographs, offered as a table behind the report. */
@@ -59,11 +62,11 @@ export default function IssueForm({ kind, prefill, photos, sheetKey, sheetStore,
   onIssued?: () => void
 }) {
   return isConfigured
-    ? <SignedIn kind={kind} prefill={prefill} photos={photos} sheetKey={sheetKey} sheetStore={sheetStore} onIssued={onIssued} observations={observations} />
+    ? <SignedIn kind={kind} prefill={prefill} photos={photos} sheetKey={sheetKey} sheetStore={sheetStore} onIssued={onIssued} observations={observations} others={others} />
     : <Form kind={kind} brand={PLACEHOLDER_BRAND} layouts={{ general: defaultLayout('general'), [kind]: defaultLayout(kind) }} project={null} signer="" />
 }
 
-function SignedIn({ kind, prefill, photos, sheetKey, sheetStore, onIssued, observations }: { kind: FormKind; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; sheetStore?: SheetStore; onIssued?: () => void; observations?: Observation[] }) {
+function SignedIn({ kind, prefill, photos, sheetKey, sheetStore, onIssued, observations, others }: { kind: FormKind; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; sheetStore?: SheetStore; onIssued?: () => void; observations?: Observation[]; others?: Observation[] }) {
   const { firm } = useFirm()
   const { current } = useProject()
   const { session } = useAuth()
@@ -82,42 +85,16 @@ function SignedIn({ kind, prefill, photos, sheetKey, sheetStore, onIssued, obser
     <>
       {current && <ProjectFolder project={current} compact />}
       <Form key={`${kind}-${current?.id ?? ''}`} kind={kind} brand={brand} layouts={layouts}
-        project={current} signer={signer} prefill={prefill} photos={photos} sheetKey={sheetKey} sheetStore={sheetStore} onIssued={onIssued} observations={observations} />
+        project={current} signer={signer} prefill={prefill} photos={photos} sheetKey={sheetKey} sheetStore={sheetStore} onIssued={onIssued} observations={observations} others={others} />
     </>
   )
 }
 
-function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey, sheetStore, onIssued, observations }: {
+function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey, sheetStore, onIssued, observations: own, others }: {
   kind: FormKind; brand: Brand; layouts: Record<string, Layout>; project: Project | null
   signer: string; prefill?: Record<string, string>; photos?: ReportPhoto[]; sheetKey?: string; sheetStore?: SheetStore; onIssued?: () => void
-  observations?: Observation[]
+  observations?: Observation[]; others?: Observation[]
 }) {
-  // The report's observations as ribbons after its body, once their pictures are ready.
-  const [tail, setTail] = useState<TailBlock[] | undefined>(undefined)
-  const [tailState, setTailState] = useState<'none' | 'making' | 'ready' | 'failed'>('none')
-  // Counted each time the tail is made, so the preview draws again when photos are arranged (12/1).
-  const [tailMade, setTailMade] = useState(0)
-  const [tailProgress, setTailProgress] = useState<{ done: number; total: number } | null>(null)
-  // Made once for a set of observations as they are: not again each time the form redraws, which
-  // in use could start it over before it finished, so the observations never printed (12/1).
-  // Arranging an observation's photos (order, size, crop) makes them again.
-  const [looks, setLooks] = useState(0)
-  useEffect(() => { const on = () => setLooks((n) => n + 1); window.addEventListener(LOOK_EVENT, on); return () => window.removeEventListener(LOOK_EVENT, on) }, [])
-  const [arranging, setArranging] = useState<Observation | null>(null)
-  const obsKey = (observations ?? []).map((o) => `${o.id}:${o.updated_at}`).join(',') + `#${looks}`
-  const latest = useRef({ project, observations })
-  latest.current = { project, observations }
-  useEffect(() => {
-    const { project: pr, observations: list } = latest.current
-    if (!pr || !list?.length) { setTail(undefined); setTailState('none'); return }
-    let gone = false
-    setTailState('making')
-    setTailProgress(null)
-    observationsTail(pr, list, brand.accent, [], (done, total) => { if (!gone) setTailProgress({ done, total }) })
-      .then((t) => { if (!gone) { setTail(t); setTailState('ready'); setTailMade((n) => n + 1) } })
-      .catch((e) => { console.error(e); if (!gone) { setTail(undefined); setTailState('failed') } })
-    return () => { gone = true }
-  }, [project?.id, obsKey, brand.accent]) // eslint-disable-line react-hooks/exhaustive-deps
   const sheetAt = sheetKey ? `cazen.photoSheet.${sheetKey}` : null
   // Kept with the report when it can be (Jacob, 12/3: save the arrangement), and on this device too.
   const [sheet, setSheet] = useState<SheetState>(() => {
@@ -133,6 +110,41 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     window.clearTimeout(sheetSave.current)
     if (sheetStore) sheetSave.current = window.setTimeout(() => sheetStore.save(next), 600)
   }
+
+  // Open observations from earlier visits brought in by hand (Jacob, 12/18), after the report's own,
+  // in the order they were added; one closed or gone since simply drops out.
+  const carriedIds = sheet.carried ?? []
+  const carried = carriedIds.map((id) => (others ?? []).find((o) => o.id === id)).filter((o): o is Observation => !!o && !(own ?? []).some((x) => x.id === o.id))
+  const observations = useMemo(() => [...(own ?? []), ...carried], [own, carried.map((o) => `${o.id}:${o.updated_at}`).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const carriedSet = new Set(carried.map((o) => o.id))
+  const carry = (ids: string[]) => changeSheet({ ...sheet, carried: ids })
+  const [picking, setPicking] = useState(false)
+  // The report's observations as ribbons after its body, once their pictures are ready.
+  const [tail, setTail] = useState<TailBlock[] | undefined>(undefined)
+  const [tailState, setTailState] = useState<'none' | 'making' | 'ready' | 'failed'>('none')
+  // Counted each time the tail is made, so the preview draws again when photos are arranged (12/1).
+  const [tailMade, setTailMade] = useState(0)
+  const [tailProgress, setTailProgress] = useState<{ done: number; total: number } | null>(null)
+  // Made once for a set of observations as they are: not again each time the form redraws, which
+  // in use could start it over before it finished, so the observations never printed (12/1).
+  // Arranging an observation's photos (order, size, crop) makes them again.
+  const [looks, setLooks] = useState(0)
+  useEffect(() => { const on = () => setLooks((n) => n + 1); window.addEventListener(LOOK_EVENT, on); return () => window.removeEventListener(LOOK_EVENT, on) }, [])
+  const [arranging, setArranging] = useState<Observation | null>(null)
+  const obsKey = (observations ?? []).map((o) => `${o.id}:${o.updated_at}`).join(',') + `#${looks}`
+  const latest = useRef({ project, observations, carriedSet })
+  latest.current = { project, observations, carriedSet }
+  useEffect(() => {
+    const { project: pr, observations: list } = latest.current
+    if (!pr || !list?.length) { setTail(undefined); setTailState('none'); return }
+    let gone = false
+    setTailState('making')
+    setTailProgress(null)
+    observationsTail(pr, list, brand.accent, [], (done, total) => { if (!gone) setTailProgress({ done, total }) }, latest.current.carriedSet)
+      .then((t) => { if (!gone) { setTail(t); setTailState('ready'); setTailMade((n) => n + 1) } })
+      .catch((e) => { console.error(e); if (!gone) { setTail(undefined); setTailState('failed') } })
+    return () => { gone = true }
+  }, [project?.id, obsKey, brand.accent]) // eslint-disable-line react-hooks/exhaustive-deps
   // Captions written on the page while this is open print too (12/1).
   const photoKey = (photos ?? []).map((p) => `${p.path}=${p.label}`).join('|')
   useEffect(() => { setSheet((was) => sheetFor(photos ?? [], was)) }, [photoKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -410,16 +422,26 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
         )}
       </div>
       {project && sheet.items.length > 0 && <PhotoSheet project={project} state={sheet} onChange={changeSheet} />}
-      {project && observations && observations.length > 0 && (
+      {project && kind === 'field_report' && (observations.length > 0 || (others ?? []).some((o) => o.status !== 'closed')) && (
         <div className="card ir-obs">
           <h3>Observations in this report</h3>
-          <p className="muted small">Printed after the notes, one ribbon each. Arrange an observation’s photos — order, size, crop — to fit them better or make them easier to see.</p>
-          <ul>
-            {observations.map((o, i) => (
-              <li key={o.id}><span className="ir-obs-n">{i + 1}</span><span className="ir-obs-t">{o.title}</span><span className="muted small">{o.photos.length} photo{o.photos.length === 1 ? '' : 's'}{o.sheet_id ? ' · drawing' : ''}</span>
-                {(o.photos.length > 0 || o.sheet_id) && <button type="button" className="link" onClick={() => setArranging(o)}>Arrange photos…</button>}</li>
-            ))}
-          </ul>
+          {observations.length > 0 && <p className="muted small">Printed after the notes, one ribbon each. Arrange an observation’s photos — order, size, crop — to fit them better or make them easier to see.</p>}
+          {observations.length > 0 && (
+            <ul>
+              {observations.map((o, i) => (
+                <li key={o.id}><span className="ir-obs-n">{i + 1}</span><span className="ir-obs-t">{o.title}</span>
+                  <span className="muted small">{carriedSet.has(o.id) ? `from ${shortObsDay(o.observed_on)} · ${o.status === 'in_progress' ? 'in progress' : 'open'} · ` : ''}{o.photos.length} photo{o.photos.length === 1 ? '' : 's'}{o.sheet_id ? ' · drawing' : ''}</span>
+                  {(o.photos.length > 0 || o.sheet_id) && <button type="button" className="link" onClick={() => setArranging(o)}>Arrange photos…</button>}
+                  {carriedSet.has(o.id) && <button type="button" className="link danger-link" onClick={() => carry(carriedIds.filter((x) => x !== o.id))}>Remove</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="ir-carry" onClick={() => setPicking(true)}>Add open observations…</button>
+          {picking && (
+            <CarryOver open={(others ?? []).filter((o) => o.status !== 'closed' && !observations.some((x) => x.id === o.id))}
+              onAdd={(ids) => { setPicking(false); if (ids.length) carry([...carriedIds, ...ids]) }} onClose={() => setPicking(false)} />
+          )}
           {arranging && <ArrangePhotos project={project} o={arranging} width={tailWidth(layout) ?? undefined} onClose={() => setArranging(null)} />}
         </div>
       )}
