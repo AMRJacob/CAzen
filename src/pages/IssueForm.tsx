@@ -169,8 +169,11 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
   const [printed, setPrinted] = useState<boolean>(() => remembered<boolean>('cazen.pref.formAsPrinted') ?? true)
   const showAs = (v: boolean) => { setPrinted(v); remember('cazen.pref.formAsPrinted', v) }
 
-  const loadLog = useCallback(async () => {
-    if (project) setLog(await listIssued(project.id, kind).catch(() => []))
+  const loadLog = useCallback(async (): Promise<IssuedForm[]> => {
+    if (!project) return []
+    const got = await listIssued(project.id, kind).catch(() => [] as IssuedForm[])
+    setLog(got)
+    return got
   }, [project, kind])
   useEffect(() => { loadLog() }, [loadLog])
   // Made again from a page that was issued before: replace that one, unless told to issue a new one
@@ -325,13 +328,22 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
         const kept = sheetKey ? { ...v, 'doc.source': sheetKey } : v
         if (replacing) await replaceIssued(project, replacing, kept, bytes, name)
         else await saveIssued(project, kind, kept, bytes, name)
-        setOverrides({})
+        // Made from a page, the form goes back to that page's day, time, weather and people, not to
+        // blanks and today's date (Jacob, 12/18: an OAC report issued again from here went out dated
+        // the day it was issued, with no time or weather). A form not made from a page starts over.
+        setOverrides(prefill ?? {})
         setAttachment(null)
-        await loadLog()
+        const got = await loadLog()
+        // Issued again from here, it replaces the one just issued rather than taking a new number.
+        const again = sheetKey ? got.find((f) => f.values?.['doc.source'] === sheetKey) ?? null : null
+        // As when the form opens: its number on the form, so it prints the number it replaces.
+        if (again) replaceWith(again)
+        else setReplacing(null)
         setStatus(replacing
           ? `${FORM_LABELS[kind]} ${replacing.number ?? ''} replaced in ${project.name}. The log opens the new one; the earlier PDF is kept in storage.`
-          : `${FORM_LABELS[kind]} ${num ?? ''} saved to ${project.name}. The next one is ready below.`)
-        setReplacing(null)
+          : again
+            ? `${FORM_LABELS[kind]} ${again.number ?? num ?? ''} saved to ${project.name}. Issuing again from here replaces it.`
+            : `${FORM_LABELS[kind]} ${num ?? ''} saved to ${project.name}. The next one is ready below.`)
         onIssued?.()
       }
     } catch (e) {

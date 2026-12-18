@@ -11,6 +11,14 @@ from it.
 
 ---
 
+## 2026-12-18 — Issuing again from a page keeps the page's day, time and weather
+
+Jacob's Westrock OAC report (FR-002, from the 12/14 page) was issued at 2:19 PM and replaced from the same screen at 4:08 PM; the replacement went out dated 12/18 with no time or weather. The page itself still had them. After issuing, the form cleared every value to make "the next one", so the page's date, time and weather were dropped. The date fell back to today's; participants and notes survived only because they carry over from the report just issued. Issuing again from that screen sent the blanks, and since the replace choice was only offered when the form first opened, a second issue would otherwise have taken a new number.
+
+Now, after issuing from a page, the form goes back to the page's values, and the report just issued is chosen to be replaced (its number on the form), so issuing again from there corrects it rather than adding another. A form not made from a page still starts over. Check: `checks/t_issueagain.py`.
+
+---
+
 ## 2026-12-18 — Photo table: how many in a row; no strips left behind
 
 Jacob's report had a photo printed as a thin strip after the others were dragged out of its row: the row kept the height it had with more photos in it, so the lone photo was trimmed to fill the width.

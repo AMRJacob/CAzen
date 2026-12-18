@@ -119,3 +119,4 @@ Needs Python Playwright and Chrome. Screenshots are written beside the scripts a
 - `t_carryover.py` — field report: open observations from earlier visits added in the preview, printed with when first observed, kept with the report (12/18)
 - `t_photopan.py` — photo table: a trimmed photo slid within its cell; click still opens it; kept and printed so (12/18)
 - `t_rowcount.py` — photo table: − / + per row; a row whose photos change shows them whole (12/18)
+- `t_issueagain.py` — a field report issued twice from its page keeps the page's day, time and weather; the second replaces the first (12/18)
