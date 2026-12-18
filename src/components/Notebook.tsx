@@ -42,7 +42,7 @@ import {
   PAGE_CHANGED,
 } from '../lib/visits'
 import { addPerson, asLine, setPerson, linesOf, listPeople, listPeopleElsewhere, nameIn, type Person } from '../lib/people'
-import { metresBetween, placeAt, weatherAt } from '../lib/weather'
+import { hasTemperature, metresBetween, placeAt, weatherAt, withTemperature } from '../lib/weather'
 import { useDragOrder } from './DragOrder'
 import { readPref, usePref } from '../lib/prefs'
 import { useAuth } from '../lib/auth'
@@ -956,10 +956,14 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           () => done(null),
           { timeout: 6000, maximumAge: 10 * 60_000 })
       })
-      const lat = here?.lat ?? project.latitude, lon = here?.lon ?? project.longitude
       const when = new Date(`${page.visited_on}T${page.visited_at ?? '12:00:00'}`)
+      // Where the phone is only for a visit happening now; a past one is looked up at the project
+      // (12/18: the ↻ pressed back at the office asked about the office, not the job).
+      const now = Math.abs(Date.now() - when.getTime()) < 4 * 3600_000
+      const lat = (now ? here?.lat : null) ?? project.latitude ?? here?.lat, lon = (now ? here?.lon : null) ?? project.longitude ?? here?.lon
       const found = await weatherAt(lat, lon, when)
-      if (found) change({ weather: found })
+      // By hand, the look-up takes the line's place; by itself, a line already there only gains its temperature.
+      if (found) change({ weather: byHand || !page.weather ? found : withTemperature(page.weather, found) })
       // Said only when it was asked for by hand: a page that looks the weather up for itself
       // and cannot simply leaves the line empty.
       else if (lat == null && byHand) onTrouble('No location to look the weather up for: the phone would not give one and the project has none set.')
@@ -992,10 +996,14 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
 
   const askedWeather = useRef(false)
   useEffect(() => {
-    if (!visit || page.weather || askedWeather.current) return
+    if (!visit || askedWeather.current) return
+    // A page with no weather looks it up; one whose weather has no temperature, while the weather
+    // service still keeps that day (its last six), goes back for the temperature (12/18).
+    const age = (Date.now() - new Date(`${page.visited_on}T${page.visited_at ?? '12:00:00'}`).getTime()) / 86_400_000
+    if (page.weather && (hasTemperature(page.weather) || age > 6.4)) return
     askedWeather.current = true
     void lookUpWeather()
-  }, [visit, page.weather, lookUpWeather])
+  }, [visit, page.weather, page.visited_on, page.visited_at, lookUpWeather])
 
   // What the corner menu can add to this page. Set after every render, so the menu always
   // calls the page as it is now; cleared when the page is put away.

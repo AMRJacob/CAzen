@@ -35,3 +35,17 @@ assert.equal(await weatherAt(34.7, -92.3, when), 'Overcast')
 serve({ KLIT: obs([{ min: 1, text: 'Clear', c: 18.5 }]) })
 assert.equal(await weatherAt(34.7, -92.3, when), 'Clear, Mid 60s°F')
 console.log('weather ok')
+
+// A weather line with no temperature gains the one looked up, its own words kept (12/18).
+{
+  const { hasTemperature, withTemperature } = await import('../src/lib/weather.ts')
+  assert.equal(hasTemperature('Mostly Cloudy'), false)
+  assert.equal(hasTemperature('Mostly Cloudy, Mid 40s°F'), true)
+  assert.equal(hasTemperature('Sunny 72°F'), true)
+  assert.equal(withTemperature('Mostly Cloudy', 'Partly Cloudy, Mid 40s°F'), 'Mostly Cloudy, Mid 40s°F', 'the page\'s words stay; only the temperature is added')
+  assert.equal(withTemperature('Windy, cold', 'Clear, Upper 30s°F'), 'Windy, cold, Upper 30s°F')
+  assert.equal(withTemperature('Clear, Mid 60s°F', 'Clear, Upper 60s°F'), 'Clear, Mid 60s°F', 'one with a temperature is left alone')
+  assert.equal(withTemperature('Mostly Cloudy', 'Overcast'), 'Mostly Cloudy', 'nothing to add')
+  assert.equal(withTemperature('', 'Clear, Mid 60s°F'), 'Clear, Mid 60s°F')
+  console.log('temperature added ok')
+}

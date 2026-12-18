@@ -20,7 +20,7 @@ import { defaultLayout } from '../lib/templates/defaults'
 import { exportName } from '../lib/exportName'
 import { replaceIssued } from '../lib/issued'
 import { FORM_LABELS, firmValues, headingsIn, inputFieldsFor, outlineOf, tradeSuggestions, usDate, withHeading, type FieldDef } from '../lib/templates/fields'
-import { momentOf, weatherAt } from '../lib/weather'
+import { hasTemperature, momentOf, weatherAt, withTemperature } from '../lib/weather'
 import { prependTo, renderForm, tailWidth, tableTrouble, FIT_TABLES, type TailBlock } from '../lib/templates/render'
 import { observationsTail } from '../lib/obsTail'
 import { LOOK_EVENT } from '../lib/ribbonLook'
@@ -240,6 +240,14 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     weatherAt(lat, lon, when, stop.signal).then(setWeather).catch(() => setWeather(null))
     return () => stop.abort()
   }, [kind, lat, lon, frDate, frTime])
+
+  // The page's weather without a temperature gets the one looked up here, while it is still as the
+  // page gave it (12/18: "I still don't see a temperature in the weather field").
+  useEffect(() => {
+    const given = prefill?.['fr.weather']
+    if (!weather || !given || hasTemperature(given)) return
+    setOverrides((o) => (o['fr.weather'] === given ? { ...o, 'fr.weather': withTemperature(given, weather) } : o))
+  }, [weather]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The CSI division follows the submittal/section number as it's typed.
   const sectionField = fields.find((f) => f.csi === 'section')

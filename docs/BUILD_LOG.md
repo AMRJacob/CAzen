@@ -11,6 +11,16 @@ from it.
 
 ---
 
+## 2026-12-18 — Temperatures for weather saved without one
+
+Jacob still saw no temperature on the 12/14 OAC report: the page had saved "Mostly Cloudy" before Monday's fix and never asked again.
+- **A page whose weather has no temperature goes back for it** on opening, while the weather service still keeps that day (its last six). The line keeps its own words, with the temperature added after them ("Mostly Cloudy, Mid 40s°F": `withTemperature`). A page past the six days is left as it is.
+- **The report form** adds the looked-up temperature to a page's weather that has none, as long as it hasn't been changed in the form.
+- **Past visits are looked up at the project.** The ↻ and the automatic look-up used where the phone was, which from the office asked about the office. The phone's position is now used only for a visit happening now (within four hours); otherwise it's the project's location.
+- Checks: `checks/weather.test.ts` (extended), `checks/t_temperature.py`.
+
+---
+
 ## 2026-12-18 — Issuing again from a page keeps the page's day, time and weather
 
 Jacob's Westrock OAC report (FR-002, from the 12/14 page) was issued at 2:19 PM and replaced from the same screen at 4:08 PM; the replacement went out dated 12/18 with no time or weather. The page itself still had them. After issuing, the form cleared every value to make "the next one", so the page's date, time and weather were dropped. The date fell back to today's; participants and notes survived only because they carry over from the report just issued. Issuing again from that screen sent the blanks, and since the replace choice was only offered when the form first opened, a second issue would otherwise have taken a new number.

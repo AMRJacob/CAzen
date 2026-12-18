@@ -15,6 +15,20 @@
 
 
 /** A band rather than a number, which is what a field report says. */
+/** Whether a weather line has a temperature in it ("Mid 50s°F", "72°F"). */
+export const hasTemperature = (s: string | null | undefined) => /\d\s*s?\s*°\s*F|°F/i.test(s ?? '')
+
+/**
+ * A weather line without a temperature, with the one from a fresh look-up put after it — the
+ * words already there kept as written (Jacob, 12/18: "we really need" the temperature).
+ */
+export function withTemperature(line: string, found: string | null): string {
+  if (hasTemperature(line) || !found) return line
+  const band = found.split(',').map((x) => x.trim()).find((x) => hasTemperature(x))
+  if (!band) return line
+  return line.trim() ? `${line.trim().replace(/[,;]\s*$/, '')}, ${band}` : found
+}
+
 export function temperatureBand(f: number): string {
   const r = Math.round(f)
   if (r < 0) return `${r}°F`
