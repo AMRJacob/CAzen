@@ -41,7 +41,7 @@ export interface SheetStore { saved: unknown; save: (sheet: SheetState) => void 
 
 /** A photograph that could go in the report's photo table, and what it was labelled. */
 /** A photograph offered for the table behind a report; `use: false` offers it unticked (a sketch). */
-export interface ReportPhoto { path: string; label: string; use?: boolean }
+export interface ReportPhoto { path: string; label: string; use?: boolean; /** Hidden from the report on its page. */ hidden?: boolean }
 
 /** Fill in a form and download it on the firm's template. Most fields fill themselves in. */
 export default function IssueForm({ kind, prefill, photos, sheetKey, sheetStore, onIssued, observations, others }: {
@@ -146,7 +146,7 @@ function Form({ kind, brand, layouts, project, signer, prefill, photos, sheetKey
     return () => { gone = true }
   }, [project?.id, obsKey, brand.accent]) // eslint-disable-line react-hooks/exhaustive-deps
   // Captions written on the page while this is open print too (12/1).
-  const photoKey = (photos ?? []).map((p) => `${p.path}=${p.label}`).join('|')
+  const photoKey = (photos ?? []).map((p) => `${p.path}=${p.label}${p.hidden ? '#h' : ''}`).join('|')
   useEffect(() => { setSheet((was) => sheetFor(photos ?? [], was)) }, [photoKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const layout = layouts[kind]
   const fields = useMemo(() => inputFieldsFor(kind, layout), [kind, layout])

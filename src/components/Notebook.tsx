@@ -15,7 +15,7 @@ import { glowOf } from '../lib/tags'
 import { NoteBoard } from './NoteBoard'
 import { NoteSpread } from './NoteSpread'
 import { ArrangeMenu, CheckBlock, InFrame, PageGrid, shownBlocks, TextBlock, usePageLayout, useScreen } from './PageGrid'
-import { ADDED, BUILT_IN, COLS, holds, LABEL, ON, onOf, PHOTO_SHEET, sheetKept, settle, SPREAD, spreadOf, widgetsForReport, type Block, type BlockKind, type Layout, type Widget, type Widgets } from '../lib/pageLayout'
+import { ADDED, BUILT_IN, COLS, HIDDEN_PHOTOS, hiddenPhotos, holds, LABEL, ON, onOf, PHOTO_SHEET, sheetKept, settle, SPREAD, spreadOf, widgetsForReport, type Block, type BlockKind, type Layout, type Widget, type Widgets } from '../lib/pageLayout'
 import { tearOut } from '../lib/tearOut'
 import IssueForm from '../pages/IssueForm'
 import { usDate as usDateOf } from '../lib/templates/fields'
@@ -44,7 +44,7 @@ import {
 import { addPerson, asLine, setPerson, linesOf, listPeople, listPeopleElsewhere, nameIn, type Person } from '../lib/people'
 import { metresBetween, placeAt, weatherAt } from '../lib/weather'
 import { useDragOrder } from './DragOrder'
-import { readPref } from '../lib/prefs'
+import { readPref, usePref } from '../lib/prefs'
 import { useAuth } from '../lib/auth'
 import { useFirm } from '../lib/firm'
 import { message } from '../lib/errors'
@@ -570,7 +570,7 @@ function GroupExport({ kind, group, all, observations, onBack }: {
       {kind === 'visit' && sketches === null ? <p className="muted">Getting the sketches ready…</p> : kind === 'visit' ? (
         <IssueForm key={`${group.id}:${pages.map((p) => p.id).join(',')}`} kind="field_report" sheetKey={`group:${group.id}`}
           sheetStore={canHoldWidgets() ? { saved: sheetKept((keeper as SiteVisit).widgets), save: (sh) => { setVisitWidget(keeper.id, PHOTO_SHEET, { sheet: sh }).catch(() => { /* kept on this device meanwhile */ }) } } : undefined}
-          photos={[...pages.flatMap((p) => p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '' }))), ...(sketches ?? [])]}
+          photos={[...pages.flatMap((p) => { const off = hiddenPhotos(p.widgets); return p.photos.map((path) => ({ path, label: p.photo_labels?.[path] ?? '', hidden: off.includes(path) })) }), ...(sketches ?? [])]}
           observations={own}
           others={observations.filter((o) => o.status !== 'closed')}
           prefill={{
@@ -805,6 +805,25 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
   const [recovering, setRecovering] = useState(false)
   // Documentation photos put in order by dragging (Jacob, 12/14).
   const shots = useDragOrder(page.photos, (photos) => change({ photos }))
+  /** Documentation photos kept on the page but left out of its field report (Jacob, 12/18). */
+  const offReport = new Set(hiddenPhotos(page.widgets))
+  // How big the documentation photos' previews are drawn, kept for the person (Jacob, 12/18).
+  const [shotSize, setShotSize] = usePref<'small' | 'medium' | 'large'>('cazen.nb.shotSize', 'small')
+  const sizeItems = (close: () => void) => (
+    <span className="nb-size-row" role="group" aria-label="Photo preview size">
+      <span className="small muted">Preview size</span>
+      {(['small', 'medium', 'large'] as const).map((z) => (
+        <button key={z} role="menuitemradio" aria-checked={shotSize === z} className={shotSize === z ? 'on' : ''} onClick={() => { setShotSize(z); close() }}>{z[0].toUpperCase() + z.slice(1)}</button>
+      ))}
+    </span>
+  )
+  const [shotMenu, setShotMenu] = useState<{ path: string; x: number; y: number } | null>(null)
+  const hideFromReport = (path: string, hide: boolean) => {
+    const now = hiddenPhotos(widgetsNow.current).filter((x) => x !== path && page.photos.includes(x))
+    const next: Widgets = { ...widgetsNow.current, [HIDDEN_PHOTOS]: { hidden: hide ? [...now, path] : now } }
+    widgetsNow.current = next
+    change({ widgets: next })
+  }
   /** The observation being written or changed, in the same form the sheets and the list use. */
   const [observing, setObserving] = useState<Observation | 'new' | null>(null)
   /** The shape of the sketch's frame, so the still fills it instead of sitting in a letterbox. */
@@ -1138,7 +1157,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
         {visit && sketch === undefined ? <p className="muted">Getting the sketch ready…</p> : visit ? (
           <IssueForm key={page.id} kind="field_report" sheetKey={page.id}
             sheetStore={canHoldWidgets() ? { saved: sheetKept(page.widgets), save: (sh) => { setVisitWidget(page.id, PHOTO_SHEET, { sheet: sh }).catch(() => { /* kept on this device meanwhile */ }) } } : undefined}
-            photos={[...page.photos.map((path) => ({ path, label: label(path) })), ...(sketch ? [{ path: sketch, label: 'Sketch', use: false }] : [])]}
+            photos={[...page.photos.map((path) => ({ path, label: label(path), hidden: offReport.has(path) })), ...(sketch ? [{ path: sketch, label: 'Sketch', use: false }] : [])]}
             observations={own}
             others={observations.filter((o) => o.status !== 'closed')}
             prefill={{
@@ -1242,19 +1261,36 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
               <button className="primary-lite" data-help="nb-photo" disabled={working} onClick={() => takePhoto(camera.current, (f) => void taken(f))}>{working ? 'Keeping…' : 'Take a photo'}</button>
             </span>
           </div>
+          {shotMenu && (
+            <InFrame>
+              <div className="nbd-menu-back" onPointerDown={() => setShotMenu(null)} onContextMenu={(e) => { e.preventDefault(); setShotMenu(null) }}>
+                <div className="padctx nbd-menu" role="menu" onPointerDown={(e) => e.stopPropagation()}
+                  style={{ left: Math.min(shotMenu.x, window.innerWidth - 250), top: Math.min(shotMenu.y, window.innerHeight - 120) }}>
+                  {offReport.has(shotMenu.path)
+                    ? <button role="menuitem" onClick={() => { hideFromReport(shotMenu.path, false); setShotMenu(null) }}>Show in field report</button>
+                    : <button role="menuitem" disabled={!canHoldWidgets()} title={canHoldWidgets() ? 'It stays on this page' : 'Needs the database update for added blocks'}
+                        onClick={() => { hideFromReport(shotMenu.path, true); setShotMenu(null) }}>Hide from field report</button>}
+                  <button role="menuitem" onClick={() => { setViewing({ path: shotMenu.path, fresh: false }); setShotMenu(null) }}>Open</button>
+                  {sizeItems(() => setShotMenu(null))}
+                </div>
+              </div>
+            </InFrame>
+          )}
           {recovering && (
             <RecoverPhotos project={project} onClose={() => setRecovering(false)}
               onAdd={(paths) => { setRecovering(false); change({ photos: [...page.photos, ...paths.filter((x) => !page.photos.includes(x))] }) }} />
           )}
           {!page.photos.length ? <p className="nb-none">None yet — take one, or drag photos here from your computer.</p> : (
-            <div className={`nb-gallery${shots.drag ? ' dragging' : ''}`} ref={shots.host}>
+            <div className={`nb-gallery shots-${shotSize}${shots.drag ? ' dragging' : ''}`} ref={shots.host}>
               {page.photos.map((p) => (
-                <button key={p} data-order={p} className={`nb-shot${cover === p ? ' cover' : ''}${shots.drag?.id === p ? ' lifted' : ''}`}
+                <button key={p} data-order={p} className={`nb-shot${cover === p ? ' cover' : ''}${shots.drag?.id === p ? ' lifted' : ''}${offReport.has(p) ? ' off-report' : ''}`}
                   onClick={() => { if (!shots.wasDrag()) setViewing({ path: p, fresh: false }) }}
+                  onContextMenu={(e) => { e.preventDefault(); setShotMenu({ path: p, x: e.clientX, y: e.clientY }) }}
                   onPointerDown={(e) => shots.start(e, p)} onDragStart={(e) => e.preventDefault()}
                   aria-label={label(p) || 'Photograph'} title="Click to open · drag to move">
                   <Thumb project={project} path={p} />
                   {label(p) && <span className="nb-shot-label">{label(p)}</span>}
+                  {offReport.has(p) && <span className="nb-shot-off">Not in field report</span>}
                 </button>
               ))}
               {(() => { const b = shots.bar(); return b && <span className="nb-shot-bar" style={b} /> })()}
@@ -1346,6 +1382,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
                   <button role="menuitem" disabled={!notes.trim()} onClick={() => { close(); setChecking(true) }}>Check with AI</button>
                   <button role="menuitem" onClick={() => { close(); setScanning(true) }}>Notes from a scan…</button>
                 </>}
+                {b.kind === 'photos' && sizeItems(close)}
                 <button role="menuitem" disabled={!canChoose} onClick={() => { close(); hideBlock(b.id) }}
                   title={canChoose ? 'What is in it stays with the page and in its report' : 'Needs the database update for added blocks'}>Hide on this page</button>
                 {added && <button role="menuitem" className="danger" disabled={!canChoose} onClick={() => {

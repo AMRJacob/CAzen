@@ -11,6 +11,24 @@ from it.
 
 ---
 
+## 2026-12-18 (later) — Hide documentation photos from the field report; preview sizes
+
+Asked for: hide a photo from the field report from the documentation photos block, by
+right-click, with the picture faded; and larger previews chosen from the menu.
+
+- Right-click a documentation photo: Hide from field report / Show in field report, Open, and
+  Small / Medium / Large. A hidden photo stays on the page, faded, tagged "Not in field report".
+- Kept with the page in `widgets._hidden` (`HIDDEN_PHOTOS`, `hiddenPhotos`); undo takes it back.
+- The report: `ReportPhoto.hidden` → `sheetFor` leaves it out of the photo sheet. The page's
+  choice wins whenever it changes (`SheetItem.hiddenOnPage`); putting it back in the report
+  itself still works until the page changes it again. Grouped reports read each page's list.
+- Preview size: `usePref('cazen.nb.shotSize')`, per person; also in the Documentation photos
+  block's title menu. Small is the size it was.
+- Check: `t_hidephoto.py`. (`t_notebook.py` fails at `main .nb-tome` with or without this
+  change: stale.)
+
+---
+
 ## 2026-12-18 — Create new document takes dropped PDFs, through the Drawings upload
 
 Asked for: on Change Documents, the box with Create new document should take any document

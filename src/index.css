@@ -5252,3 +5252,16 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .new-doc-drop.over { border-color: var(--accent, #2f6f8f); background: color-mix(in srgb, var(--accent, #2f6f8f) 8%, transparent); }
 .new-doc-drop .new-doc-hint { flex: 1; }
 .new-doc-drop .new-doc-other { margin-left: auto; }
+
+/* Documentation photos hidden from the field report (12/18): faded, and said so. */
+.nb-shot.off-report img, .nb-shot.off-report .nb-shot-label { opacity: .35; }
+.nb-shot-off { position: absolute; top: 5px; left: 5px; padding: 1px 6px; border-radius: 3px; font-size: 10.5px; line-height: 1.5;
+  background: rgba(40, 40, 40, .72); color: #fff; pointer-events: none; }
+
+/* Documentation photo previews, sized from the photo or block menu (12/18). */
+.nb-gallery.shots-medium { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.nb-gallery.shots-large { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.nbd-menu .nb-size-row { display: flex; align-items: center; gap: 4px; padding: 6px 10px 4px; border-top: 1px solid rgba(0,0,0,.08); margin-top: 2px; }
+.nbd-menu .nb-size-row .small { margin-right: 4px; }
+.nbd-menu .nb-size-row button { padding: 2px 8px; font-size: 12px; border-radius: 4px; width: auto; }
+.nbd-menu .nb-size-row button.on { background: var(--ink, #2b2b2b); color: #fff; }

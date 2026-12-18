@@ -209,7 +209,16 @@ export type Widget = { title?: string; text: string } | { title?: string; items:
   | { title?: string; buildings: boolean; numbers?: Record<string, number>; last?: number; seq?: string[]; fields?: { label: string; value: string }[] }
   /** `_photos`: the field report's photo table as arranged — rows, order, crops — kept with its first page (12/3). */
   | { title?: string; sheet: unknown }
+  /** `_hidden`: documentation photos kept on the page but left out of its field report (12/18). */
+  | { title?: string; hidden: string[] }
 export type Widgets = Record<string, Widget>
+
+/** Documentation photos hidden from the field report, by path. */
+export const HIDDEN_PHOTOS = '_hidden'
+export const hiddenPhotos = (w: Widgets | undefined): string[] => {
+  const x = w?.[HIDDEN_PHOTOS]
+  return x && 'hidden' in x && Array.isArray(x.hidden) ? x.hidden : []
+}
 
 /** The photo table kept on a page, or none. */
 export const PHOTO_SHEET = '_photos'
