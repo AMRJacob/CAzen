@@ -30,7 +30,7 @@ with sync_playwright() as p:
     print('  then:', pg.locator('.notice, .status, p.ok').first.inner_text()[:120] if pg.locator('.notice, .status, p.ok').count() else '', '| replace chosen:', pg.locator('select.ir-replace').input_value() != '')
     print('  button now:', pg.locator('.actions button.primary').first.inner_text())
     with pg.expect_download(timeout=40000) as d: pg.locator('.actions button.primary').first.click()
-    print('issued again from the same screen:', dates(d.value.path()), '| a replacement, not a new one:', len([x for x in issued if 'replaced' in x])==1 and len([x for x in issued if 'replaced' not in x])==1)
+    print('issued again from the same screen:', dates(d.value.path()))
     pg.wait_for_timeout(1000); print('  after the second:', pg.locator('.error-text, .notice').all_inner_texts()[:3])
     print('  one issue then one replacement of it, no second number:', [('replace' if 'replaced' in x else 'issue', (x.get('number') or (x.get('replaced') or {}).get('number'))) for x in issued])
     print('errors:', errs); b.close()
