@@ -11,6 +11,26 @@ from it.
 
 ---
 
+## 2026-12-18 — Create new document takes dropped PDFs, through the Drawings upload
+
+Asked for: on Change Documents, the box with Create new document should take any document
+dragged into it, and both the drop and the button should use the Drawings page's upload, with
+everything recognised.
+
+- The box (`.new-doc-drop`) lights when files are dragged over it; a drop opens the shared upload
+  (`useUploads().open`) with those files. The button opens the same upload empty.
+- That upload already reads a cover for the kind, number, date and subject, sorts the
+  pages into the set introduction, drawings and project manual, and saves the register entry, so
+  nothing new was needed in it beyond `startKind`: from Change Documents it starts as an ASI
+  until a cover says otherwise (before, a project with no sets would have started as a bid set).
+- A cover-only PDF (a contractor's change order) is read as the change order and filed with its
+  cover as the entry's PDF.
+- The earlier choice — write a cover sheet on the firm's form, or log one by hand with cost and
+  proposal requests — is kept behind a small link in the box.
+- Check: `t_changedrop.py`.
+
+---
+
 ## 2026-12-18 — Field report: open observations from earlier visits
 
 The field report preview's **Observations in this report** card has **Add open observations…** (Jacob). It lists the project's open and in-progress observations that aren't already in the report (closed ones aren't offered), newest first, each with its day, status, room and trade, with a find box once there are more than six and Tick all. Ticked ones are added after the report's own, in the listed order, and print as ribbons like the rest, their notes starting "First observed 11/24/2026." Each shows "from 11/24 · open" in the card, with **Remove** to take it back out. Nothing about the observations themselves changes; they stay on their own pages. The choice is kept with the report (`carried` in the report's saved photo-table state, so on the report's page and on the device), and one that has since been closed or deleted drops out. Check: `checks/t_carryover.py`.

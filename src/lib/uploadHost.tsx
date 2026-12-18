@@ -23,6 +23,8 @@ export interface UploadRequest {
   reopen?: string
   /** Sheets uploaded for a change document already in the register: the set is filed under it. */
   forEntry?: ForEntry
+  /** What the upload is taken to be until its cover says otherwise (Change Documents starts at an ASI). */
+  startKind?: IssuanceKind
 }
 
 /** A change register entry an upload is for (started from Change Documents). */
@@ -78,6 +80,7 @@ export function UploadHost({ children }: { children: ReactNode }) {
             initialFiles={req.initialFiles}
             reopen={req.reopen}
             forEntry={req.forEntry}
+            startKind={req.startKind}
             onDone={(what) => {
               setReq(null)
               setDone(what ?? 'Upload saved')

@@ -5246,3 +5246,9 @@ html.duo-cover .content::before { content: ''; float: right; width: var(--duo-co
 .carry-list label input { grid-row: span 2; align-self: center; }
 .carry-t { font-weight: 600; }
 .ir-obs .danger-link { color: var(--danger); }
+
+/* Change Documents: the Create new document box takes dropped PDFs (12/18). */
+.new-doc-drop { border: 1.5px dashed var(--line, #cfcac2); transition: background .12s, border-color .12s; min-height: 64px; }
+.new-doc-drop.over { border-color: var(--accent, #2f6f8f); background: color-mix(in srgb, var(--accent, #2f6f8f) 8%, transparent); }
+.new-doc-drop .new-doc-hint { flex: 1; }
+.new-doc-drop .new-doc-other { margin-left: auto; }

@@ -1027,7 +1027,9 @@ function RolePick({ value, onChange, label }: { value: PageRole; onChange: (r: P
   )
 }
 
-export function UploadIssuance({ project, firmId, order, existingNumbers, existingTitles, initialFiles, onDone, onCancel, reopen, forEntry }: {
+export function UploadIssuance({ project, firmId, order, existingNumbers, existingTitles, initialFiles, onDone, onCancel, reopen, forEntry, startKind }: {
+  /** Taken to be this until its cover says what it is (started from Change Documents). */
+  startKind?: IssuanceKind
   /** Sheets for a change document already in the register (Change Documents → Upload sheets). */
   forEntry?: ForEntry
   /** The project's current sheets' titles by number, to fill a title when its number is typed. */
@@ -1044,7 +1046,7 @@ export function UploadIssuance({ project, firmId, order, existingNumbers, existi
   onCancel: () => void
 }) {
   // Started from a change document: what it is, its number, date and subject are the entry's.
-  const [kind, setKind] = useState<IssuanceKind>(forEntry?.kind ?? (existingNumbers.size ? 'addendum' : 'bid_set'))
+  const [kind, setKind] = useState<IssuanceKind>(forEntry?.kind ?? startKind ?? (existingNumbers.size ? 'addendum' : 'bid_set'))
   const [number, setNumber] = useState(forEntry?.number ?? '')
   // The sets already on this project, so the next one can be named without being asked for.
   const [sets, setSets] = useState<{ kind: IssuanceKind; number: string | null }[]>([])

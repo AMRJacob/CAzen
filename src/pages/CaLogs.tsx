@@ -229,6 +229,27 @@ export default function CaLogs() {
       })
     } catch (e) { setError(message(e)) }
   }
+  /**
+   * Create new document: the same upload as the Drawings page, with whatever was dropped on the
+   * box (or nothing, to choose files there). The cover is read for what the document is, its
+   * number, date and subject; its sheets and manual pages are sorted out; saving it makes the
+   * register entry.
+   */
+  async function startUpload(files?: File[]) {
+    if (!current || !firm) return
+    if (uploads.busy) { setError('An upload is already open — finish or cancel it first.'); return }
+    try {
+      const sheets = await listCurrentSheets(current.id)
+      uploads.open({
+        project: current, firmId: firm.id, order: effectiveOrder(firm.discipline_order, current.discipline_order),
+        existingNumbers: new Set(sheets.map((s) => s.number)),
+        existingTitles: new Map(sheets.filter((s) => s.title).map((s) => [s.number.toUpperCase(), s.title!])),
+        initialFiles: files, startKind: 'asi',
+      })
+    } catch (e) { setError(message(e)) }
+  }
+  const [dropOver, setDropOver] = useState(false)
+  const carriesFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files')
   // An upload saved from here (it carries on in the corner) brings the register up to date.
   useEffect(() => {
     const on = () => { void load() }
@@ -279,9 +300,21 @@ export default function CaLogs() {
         </div>
       </div>
 
-      <div className="card new-doc">
+      <div className={`card new-doc${!creating ? ' new-doc-drop' : ''}${dropOver ? ' over' : ''}`} data-help="new-doc"
+        onDragOver={(e) => { if (creating || !carriesFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropOver(true) }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropOver(false) }}
+        onDrop={(e) => {
+          if (creating || !carriesFiles(e)) return
+          e.preventDefault(); setDropOver(false)
+          const files = [...e.dataTransfer.files]
+          if (files.length) void startUpload(files)
+        }}>
         {!creating ? (
-          <button className="primary" onClick={() => setCreating(true)}>Create new document</button>
+          <>
+            <button className="primary" onClick={() => void startUpload()}>Create new document</button>
+            <span className="muted small new-doc-hint">{dropOver ? 'Let go to read it' : 'or drop its PDFs here — the cover, drawings and manual pages are read and sorted as they are on the Drawings page.'}</span>
+            <button className="link small new-doc-other" onClick={() => setCreating(true)}>Write a cover sheet, or log one by hand</button>
+          </>
         ) : current && (
           <NewDocument project={current} rows={rows ?? []} loose={loose}
             onCancel={() => setCreating(false)}
