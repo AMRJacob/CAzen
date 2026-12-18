@@ -46,8 +46,9 @@ export function useDragOrder(ids: string[], onOrder: (next: string[]) => void) {
     setPicked((cur) => {
       const n = new Set(cur)
       const from = last.current ? ids.indexOf(last.current) : -1, to = ids.indexOf(id)
-      if (e.shiftKey && from >= 0 && to >= 0) for (let k = Math.min(from, to); k <= Math.max(from, to); k++) n.add(ids[k])
-      else if (n.has(id)) n.delete(id)
+      // A chosen one clicked again, Shift held or not, is let go (Jacob, 12/18).
+      if (n.has(id)) n.delete(id)
+      else if (e.shiftKey && from >= 0 && to >= 0) for (let k = Math.min(from, to); k <= Math.max(from, to); k++) n.add(ids[k])
       else n.add(id)
       return n
     })
@@ -69,7 +70,13 @@ export function useDragOrder(ids: string[], onOrder: (next: string[]) => void) {
     })
     if (!best) return null
     const b = best as { i: number; d: number; r: DOMRect }
-    if (b.d > 60) return null
+    // The empty space after the last one — the rest of its row, or the blank rows under it — is
+    // the end (Jacob, 12/18), anywhere inside the gallery.
+    const lastR = els[els.length - 1].getBoundingClientRect()
+    const box = host.current!.getBoundingClientRect()
+    const inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    if (inside && (y > lastR.bottom || (y >= lastR.top && x > lastR.right))) return els.length
+    if (b.d > 60 && !inside) return null
     return x > b.r.left + b.r.width / 2 ? b.i + 1 : b.i
   }
 

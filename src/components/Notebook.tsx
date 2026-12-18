@@ -1284,7 +1284,7 @@ function Page({ project, page, turn, bar, adds, pages, earlier, observations, ty
           )}
           {!page.photos.length ? <p className="nb-none">None yet — take one, or drag photos here from your computer.</p> : (
             <div className={`nb-gallery shots-${shotSize}${shots.drag ? ' dragging' : ''}`} ref={shots.host}
-              onClick={(e) => { if (e.target === e.currentTarget) shots.clear() }}
+              onClick={(e) => { if (e.target === e.currentTarget && !shots.wasDrag()) shots.clear() }}
               onKeyDown={(e) => { if (e.key === 'Escape' && shots.picked.length) { e.stopPropagation(); shots.clear() } }}>
               {shots.picked.length > 1 && <span className="nb-shot-say">{shots.picked.length} chosen — drag one to move them together</span>}
               {page.photos.map((p) => (

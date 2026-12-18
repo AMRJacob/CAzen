@@ -20,6 +20,10 @@ Asked for: Shift-select several documentation photos and drag them.
   follows the pointer. A plain click opens one and lets the choice go, as do Escape and a click
   on the gallery's empty space.
 - Right-click on one of several chosen: Hide from / Show in field report applies to all of them.
+- Later the same day: Shift-click (or Ctrl-click) on a chosen photo lets it go; the blank space
+  after the last photo — the rest of its row and the empty rows under it — is the end of the list
+  for a drop; the choice now stays after a drag (letting go over another photo had counted as a
+  click on the gallery's empty space and cleared it).
 - Check: `t_multiphotos.py`.
 
 ---

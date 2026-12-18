@@ -42,6 +42,19 @@ def run(phone):
         shot(2).click(modifiers=['Shift']); shot(4).click(modifiers=['Shift']); pg.wait_for_timeout(200)
         print('Shift-click a run (3rd to 5th): chosen', [b for b,c in zip(order(), pg.locator('.nb-shot').evaluate_all("bs=>bs.map(b=>b.classList.contains('picked'))")) if c])
         print('dragged to the front:', drag(3, 0, right=False), '| order', order(), '| saved', saved())
+        print('chosen before:', [b for b,c in zip(order(), pg.locator('.nb-shot').evaluate_all("bs=>bs.map(b=>b.classList.contains('picked'))")) if c])
+        shot(0).click(modifiers=['Shift']); pg.wait_for_timeout(200)
+        print('Shift-click a chosen one again lets it go: chosen', [b for b,c in zip(order(), pg.locator('.nb-shot').evaluate_all("bs=>bs.map(b=>b.classList.contains('picked'))")) if c])
+        g=pg.locator('.nb-gallery').bounding_box(); L=shot(4).bounding_box(); F=shot(0).bounding_box()
+        def drag_to(i, x, y):
+            c=shot(i).bounding_box(); pg.mouse.move(c['x']+c['width']/2,c['y']+c['height']/2); pg.mouse.down(); pg.mouse.move(c['x']+c['width']/2+20,c['y']+c['height']/2,steps=3)
+            pg.mouse.move(x,y,steps=8); pg.wait_for_timeout(120); bar=pg.locator('.nb-shot-bar').count(); pg.mouse.up(); pg.wait_for_timeout(500); return bar
+        print('gallery', [round(g[k]) for k in ('y','height')], '| last photo bottom', round(L['y']+L['height']))
+        print('dragged into the space right of the last photo: bar', drag_to(1, min(g['x']+g['width']-8, L['x']+L['width']+40), L['y']+L['height']/2), '| order', order(), '| saved', saved())
+        below=L['y']+L['height']+25
+        if below < g['y']+g['height']:
+            print('dragged into a blank row under the first column: bar', drag_to(1, F['x']+10, below), '| order', order(), '| saved', saved())
+        else: print('no blank row under the photos in this layout')
         pg.screenshot(path='multiphotos.png')
         print('  errors:',errs); b.close()
 run(False)
